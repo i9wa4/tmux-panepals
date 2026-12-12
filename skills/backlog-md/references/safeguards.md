@@ -22,6 +22,18 @@ or mail. It waits up to `BACKLOG_LOCK_TIMEOUT` seconds (default 30) and then
 exits 75. It does not make direct CLI or Web UI edits, or shared
 operating-system credentials, safe.
 
+A task created outside the lock (a direct CLI or Web UI edit, or a task made
+on another branch) can take an ID that is already in use. `backlog doctor`
+lists duplicate IDs. Its `--fix` renames the duplicate task files, which
+changes their IDs, and also moves archived tasks kept outside the archive
+folder. It is a mutation: run it through the lock helper (`--yes` skips the
+prompt), check the references it reports, and commit only the paths it
+changed:
+
+```sh
+<resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- backlog doctor --fix --yes
+```
+
 ## 2. Scoped commits
 
 - Name the paths you changed and commit only those:
