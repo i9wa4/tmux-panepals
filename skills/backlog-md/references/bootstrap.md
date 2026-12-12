@@ -35,7 +35,7 @@ Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
 ```sh
 git -C "$BACKLOG_ROOT" init -b main
 <resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- \
-  backlog init Backlog --defaults --integration-mode none \
+  backlog init <name> --defaults --integration-mode none \
   --check-branches false --include-remote false --auto-open-browser false \
   --backlog-dir all-projects
 ```
@@ -75,9 +75,9 @@ so quote every path.
 
 Use it only when the board is missing, is not its own repository, or the
 `backlog` command is missing or is not 1.57.4. Then read with `git` and `cat`
-and write nothing. Until `backlog` is installed and allowed on the machine,
-agents cannot run it, and the board stays readable with `git` and plain file
-reads. An unset `PANEPALS_BACKLOG_ROOT` is not a reason for read-only mode.
+and write nothing. If `backlog` is not installed, the board stays readable with
+`git` and plain file reads. An unset `PANEPALS_BACKLOG_ROOT` is not a reason
+for read-only mode.
 
 ## 5. Keep private data private
 

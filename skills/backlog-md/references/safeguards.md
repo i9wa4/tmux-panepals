@@ -9,9 +9,8 @@ check, Backlog.md mutation, path validation and commit under one short lock:
 <resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- backlog task edit <id> [options]
 ```
 
-The helper sets `BACKLOG_CWD` itself. Write commands may need the user's
-approval each time, so do not assume writes run unprompted; reads with
-`--plain` or `--json` are the expected everyday form.
+The helper sets `BACKLOG_CWD` itself. Keep writes few and deliberate; reads
+with `--plain` or `--json` are the everyday form.
 
 The helper takes an exclusive kernel lock (`flock`, through `perl`) on a file
 inside the repository's Git directory, refuses a root that is not its own
