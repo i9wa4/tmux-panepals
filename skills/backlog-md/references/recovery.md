@@ -18,7 +18,8 @@ from the board alone.
    human correction recorded in it, the acceptance criteria, the notes on
    decisions and failed attempts, and the next action.
 5. Check `git -C "$BACKLOG_ROOT" status --porcelain` for an interrupted write
-   before continuing.
+   before continuing. A modified or staged task file is an edit that was not
+   committed: report it; do not commit it by hand.
 6. List outstanding PanePals replies separately; the backlog does not replace
    mail. A missed notification is recovered from the tags, not from memory.
 7. Review child deliverables before accepting an integrated parent outcome.

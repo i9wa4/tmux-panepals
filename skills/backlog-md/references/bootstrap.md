@@ -34,29 +34,31 @@ Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
 
 ```sh
 git -C "$BACKLOG_ROOT" init -b main
-<resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- \
-  backlog init <name> --defaults --integration-mode none \
+cd "$BACKLOG_ROOT"
+backlog init <name> --defaults --integration-mode none \
   --check-branches false --include-remote false --auto-open-browser false \
   --backlog-dir all-projects
 ```
 
 The board lives in `all-projects/` (created with the first task) and the
 settings in `backlog.config.yml` at the root. Keep the generated file and set
-the values below. The default of Backlog.md 1.57.4 has no `In Review` status, so
-this step adds it; the other values were already the defaults. Add the
-`projects:` list, one entry per repository:
+the values below. The default of Backlog.md 1.57.4 has no `In Review` status and
+has `auto_commit: false`, so this step changes those two; the other values were
+already the defaults. Add the `projects:` list, one entry per repository:
 
 ```yaml
 statuses: ["To Do", "In Progress", "In Review", "Done"]
 default_status: "To Do"
-auto_commit: false
+auto_commit: true
 remote_operations: false
 check_active_branches: false
 filesystem_only: false
 projects: ["<repo>"]
 ```
 
-Commit the initial configuration locally, with explicit paths. On a rerun, if
+With `auto_commit: true`, each task create or edit commits itself, but `init`
+and edits to `backlog.config.yml` do not. Commit the initial configuration
+locally, with explicit paths. On a rerun, if
 `"$BACKLOG_ROOT"` already is its own repository root with this configuration,
 change nothing; preserve existing settings and report any difference instead of
 overwriting it. Copy default policy or a sanitized config template only when
@@ -66,10 +68,9 @@ the corresponding file is absent.
 
 Create every task with `--project <repo> -l team:<team>`. Backlog.md rejects a
 project that is not in `projects:` ("Invalid project"). Add a new repository to
-`projects:` first, under `scripts/backlog-lock`, and commit
-`backlog.config.yml` with explicit paths. Task files are named
-`task-<n> - <title>.md` under `all-projects/tasks/`; the names contain spaces,
-so quote every path.
+`projects:` first and commit `backlog.config.yml` with explicit paths. Task
+files are named `task-<n> - <title>.md` under `all-projects/tasks/`; the names
+contain spaces, so quote every path.
 
 ## 4. Read-only mode
 
@@ -91,7 +92,7 @@ Agents stay in their source checkout. To read, change into the board in its own
 step, `cd "$BACKLOG_ROOT"`, then run `backlog task list --plain`,
 `backlog task view <id> --plain` or the same with `--json`. These work from the
 board folder or any folder below it; from anywhere else `backlog` finds no
-project. Every write goes through `scripts/backlog-lock`, which sets
-`BACKLOG_CWD` itself. Address Git with `git -C "$BACKLOG_ROOT"`. One backlog is
+project. Write the same way, from the board folder: each create or edit
+commits itself. Address Git with `git -C "$BACKLOG_ROOT"`. One backlog is
 shared across tmux sessions, roles and project worktrees; one agent may own
 several tasks.

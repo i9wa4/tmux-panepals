@@ -4,11 +4,14 @@ The reviewer must see the original agreement and one task's changes without
 unrelated work on the same board. Local Git history provides the snapshots.
 Names below are a proposal from the design issue's open question. The flow was
 run by hand in a throwaway folder (checked with Backlog.md 1.57.4 via the pinned
-nix run), with no helper.
+nix run).
+
+Backlog.md commits each create or edit itself, so agents do not commit task
+edits.
 
 - Assign: save request A, constraints, criteria, owner and acceptor. The
   reviewer sees the original agreement.
-- Work: commit as often as useful. The board is shared, so it also shows
+- Work: edit the task as often as useful. The board is shared, so it also shows
   unrelated tasks.
 - Submit n: create the annotated tag `review/<task-id>/<n>` on the commit that
   holds the evidence and sets status In Review. The reviewer sees A to this tag
@@ -18,6 +21,11 @@ nix run), with no helper.
 - Accept n: on the commit that sets Done and writes the final summary, create
   the tag `decision/<task-id>/<n>-accept`. The reviewer sees the accepted
   revision and rationale.
+
+Tag the hash from `git log -1 --format=%H -- "<task file>"`, not HEAD: with
+`auto_commit` on, HEAD may be another task's commit. Give that command the
+file's current path, taken from the `File:` line of
+`backlog task view <id> --plain`, and resolve it again after any title edit.
 
 Submit n pins the submission. The tag message names the task ID, the
 assignee, the acceptor and the commit of request A. The notice to the acceptor
@@ -53,9 +61,10 @@ Accept only when all hold; otherwise reject the decision and say which failed:
   change, even one that does not touch the criteria.
 - The evidence in the final summary was reproduced, not just read.
 
-Record the decision and set Done in one commit, then tag it. An existing tag
-name is never moved: a repeated or delayed decision for submission 1 after a
-return or a resubmission fails because its binding no longer matches. Keep
-cancellation distinct from acceptance, and keep earlier decisions readable
+Record the decision and set Done in one `backlog task edit` call, which makes
+one commit, and tag that commit. If it took two calls, tag the last one. An
+existing tag name is never moved: a repeated or delayed decision for submission
+1 after a return or a resubmission fails because its binding no longer matches.
+Keep cancellation distinct from acceptance, and keep earlier decisions readable
 after a reopen: reopening adds a new submission number, it does not delete
 tags.
