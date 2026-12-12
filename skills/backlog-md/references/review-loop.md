@@ -26,9 +26,9 @@ goes through PanePals and carries the tag name; the notice is not the record.
 Show the reviewer, for one task only:
 
 ```sh
-git -C "$LOGBOOK_ROOT" diff -M <A> review/<task-id>/<n> -- "<task file at A>" "<task file at the tag>"
-git -C "$LOGBOOK_ROOT" diff -M review/<task-id>/<n-1> review/<task-id>/<n> -- "<task file at n-1>" "<task file at n>"
-git -C "$LOGBOOK_ROOT" log --follow --oneline -- "<current task file>"
+git -C "$BACKLOG_ROOT" diff -M <A> review/<task-id>/<n> -- "<task file at A>" "<task file at the tag>"
+git -C "$BACKLOG_ROOT" diff -M review/<task-id>/<n-1> review/<task-id>/<n> -- "<task file at n-1>" "<task file at n>"
+git -C "$BACKLOG_ROOT" log --follow --oneline -- "<current task file>"
 ```
 
 with the original criteria beside it, the exact artifact revision, reproduction

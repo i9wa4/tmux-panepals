@@ -6,7 +6,7 @@ Prose cannot prevent races between sessions. Run every ID allocation, revision
 check, Backlog.md mutation, path validation and commit under one short lock:
 
 ```sh
-<resources>/skills/backlog-md/scripts/logbook-lock "$LOGBOOK_ROOT" -- <command> [args...]
+<resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- <command> [args...]
 ```
 
 The helper takes an exclusive kernel lock (`flock`, through `perl`) on a file
@@ -15,18 +15,18 @@ repository top level, exports `BACKLOG_CWD` to the command and runs it. The
 lock is released when the helper exits, including a crash or `kill -9`; there
 is no lock file to clean up. Without `perl` it stops with an error and has no
 fallback. Keep the command short; do not hold the lock while waiting for people
-or mail. It waits up to `LOGBOOK_LOCK_TIMEOUT` seconds (default 30) and then
+or mail. It waits up to `BACKLOG_LOCK_TIMEOUT` seconds (default 30) and then
 exits 75. It does not make direct CLI or Web UI edits, or shared
 operating-system credentials, safe.
 
 ## 2. Scoped commits
 
 - Name the paths you changed and commit only those:
-  `git -C "$LOGBOOK_ROOT" add -- <paths>` then
-  `git -C "$LOGBOOK_ROOT" commit -m "<message>" -- <paths>`.
+  `git -C "$BACKLOG_ROOT" add -- <paths>` then
+  `git -C "$BACKLOG_ROOT" commit -m "<message>" -- <paths>`.
 - Never `add -A`, `commit -a` or a bare commit. Unrelated edits stay uncommitted
   for their owner.
-- Before the commit, check `git -C "$LOGBOOK_ROOT" status --porcelain`. A path
+- Before the commit, check `git -C "$BACKLOG_ROOT" status --porcelain`. A path
   you did not touch, an unfinished merge or a stray lock means an interrupted or
   out-of-band edit: stop and report it instead of continuing.
 

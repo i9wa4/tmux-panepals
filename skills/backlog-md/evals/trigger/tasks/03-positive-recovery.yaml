@@ -1,7 +1,7 @@
 id: backlog-md-3
 name: positive 3
 inputs:
-  prompt: After a restart, recover my assigned Logbook tasks and any submissions waiting for my review.
+  prompt: After a restart, recover my assigned backlog tasks and any submissions waiting for my review.
 expected:
   should_trigger: true
 graders:

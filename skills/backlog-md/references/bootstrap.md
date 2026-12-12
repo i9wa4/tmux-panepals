@@ -1,30 +1,34 @@
 # Bootstrap and scope
 
 Every Backlog.md command and setting below was checked with Backlog.md 1.57.4
-via the pinned nix run, in a throwaway folder outside every repository. Confirm
-with `backlog --version`, and with `backlog <command> --help` before relying on
-a flag.
+via the pinned nix run, in a throwaway folder outside every repository. Agents
+call `backlog` plainly. Confirm with `backlog --version`, and with
+`backlog <command> --help` before relying on a flag.
 
-## 1. Resolve the root once
+## 1. Place
 
-Use the existing Logbook root (`POSTMAN_LOGBOOK_ROOT`, then `MKMD_BASE_DIR`,
-then `${XDG_STATE_HOME:-$HOME/.local/state}/panepals/%logbook`) and keep the
-Backlog.md Logbook in its own directory below it, for example
-`"$LOGBOOK_ROOT"` set to `<logbook root>/backlog`. The path must be absolute.
-Directory ancestry helps locate sessions but grants no authority. Do not
-depend on ghq.
+The backlog is a separate folder, `$HOME/backlog` by default:
+
+```sh
+BACKLOG_ROOT="${PANEPALS_BACKLOG_ROOT:-$HOME/backlog}"
+```
+
+The default is the rule. The variable is only an override, for tests:
+`PANEPALS_BACKLOG_ROOT=/other/path <command>`. The path must be absolute. An
+unset variable is normal. Directory ancestry helps locate sessions but grants no
+authority. Do not depend on ghq.
 
 The directory must be new or empty. Create it, then check that it is not inside
 another repository, before `git init`:
 
 ```sh
-mkdir -p "$LOGBOOK_ROOT"
-git -C "$LOGBOOK_ROOT" rev-parse --show-toplevel
+mkdir -p "$BACKLOG_ROOT"
+git -C "$BACKLOG_ROOT" rev-parse --show-toplevel
 ```
 
 On first use the second command must FAIL ("not a git repository"). If it
-succeeds, stop: either the directory is already this Logbook (its top level is
-`"$LOGBOOK_ROOT"` itself; skip initialization, see the next section) or it is
+succeeds, stop: either the directory is already this backlog (its top level is
+`"$BACKLOG_ROOT"` itself; skip initialization, see the next section) or it is
 inside another repository and must not be used. In the second case remove the
 empty directories you just created, deepest first, with `rmdir` (it refuses a
 non-empty one). Never initialize or commit in an enclosing project repository.
@@ -34,15 +38,17 @@ non-empty one). Never initialize or commit in an enclosing project repository.
 Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
 
 ```sh
-git -C "$LOGBOOK_ROOT" init -b main
-BACKLOG_CWD="$LOGBOOK_ROOT" backlog init Logbook --defaults \
+git -C "$BACKLOG_ROOT" init -b main
+BACKLOG_CWD="$BACKLOG_ROOT" backlog init Backlog --defaults \
   --integration-mode none --check-branches false --include-remote false \
-  --auto-open-browser false
+  --auto-open-browser false --backlog-dir all-projects
 ```
 
-Keep the generated `backlog/config.yml` and set the values below. The default of
-Backlog.md 1.57.4 has no `In Review` status, so this step adds it; the other
-values were already the defaults.
+The board lives in `all-projects/` (created with the first task) and the
+settings in `backlog.config.yml` at the root. Keep the generated file and set
+the values below. The default of Backlog.md 1.57.4 has no `In Review` status, so
+this step adds it; the other values were already the defaults. Add the
+`projects:` list, one entry per repository:
 
 ```yaml
 statuses: ["To Do", "In Progress", "In Review", "Done"]
@@ -51,23 +57,41 @@ auto_commit: false
 remote_operations: false
 check_active_branches: false
 filesystem_only: false
+projects: ["<repo>"]
 ```
 
 Commit the initial configuration locally, with explicit paths. On a rerun, if
-`"$LOGBOOK_ROOT"` already is its own repository root with this configuration,
+`"$BACKLOG_ROOT"` already is its own repository root with this configuration,
 change nothing; preserve existing settings and report any difference instead of
 overwriting it. Copy default policy or a sanitized config template only when
 the corresponding file is absent.
 
-## 3. Keep private data private
+## 3. Projects and labels
+
+Create every task with `--project <repo> -l team:<team>`. Backlog.md rejects a
+project that is not in `projects:` ("Invalid project"). Add a new repository to
+`projects:` first, under `scripts/backlog-lock`, and commit
+`backlog.config.yml` with explicit paths. Task files are named
+`task-<n> - <title>.md` under `all-projects/tasks/`; the names contain spaces,
+so quote every path.
+
+## 4. Read-only mode
+
+Use it only when the board is missing, is not its own repository, or the
+`backlog` command is missing or is not 1.57.4. Then read with `git` and `cat`
+and write nothing. Until `backlog` is installed and allowed on the machine,
+agents cannot run it, and the board stays readable with `git` and plain file
+reads. An unset `PANEPALS_BACKLOG_ROOT` is not a reason for read-only mode.
+
+## 5. Keep private data private
 
 Generic team policy and a sanitized template may live in public dotfiles.
 Actual records, evidence, identities and remote configuration stay private. A
 remote backup, if any, is user-managed and never on the write path.
 
-## 4. Scope
+## 6. Scope
 
 Agents stay in their source checkout. Set `BACKLOG_CWD` for Skill operations
-only, and address Git with `git -C "$LOGBOOK_ROOT"`. One Logbook is shared
+only, and address Git with `git -C "$BACKLOG_ROOT"`. One backlog is shared
 across tmux sessions, roles and project worktrees; one agent may own several
 tasks.
