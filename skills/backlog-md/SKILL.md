@@ -28,9 +28,9 @@ Rules:
   `-l team:<team>`. Use stable scope/role assignees, parent and dependency IDs,
   criteria, decisions and next action. The acceptor is named on the task and
   differs from the assignee.
-- Record each human request and correction in the task, with its time and
-  words, instead of rewriting the original agreement. A changed criterion
-  invalidates an earlier submission.
+- Record each human request and correction in the task, with its source and
+  route, time and words, instead of rewriting the original agreement. A
+  changed criterion invalidates an earlier submission.
 - Call `backlog` plainly: change into the board folder, then read. Write only
   through `scripts/backlog-lock`, with explicit paths, and never commit
   unrelated edits. Use `git -C "$BACKLOG_ROOT"`.
