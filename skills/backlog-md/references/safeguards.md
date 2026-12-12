@@ -39,18 +39,17 @@ Task edits commit themselves. Commit by hand only what Backlog.md does not
 
 ## 4. Revision binding
 
-A decision names the task, the submission number and the tag. Compare them with
-the current state. A stale or duplicate decision after an edit, return,
-reassignment or reopen is rejected. Unrelated commits do not invalidate a
-submission.
+A decision names the task and the submitted hash. Compare the hash with the task
+file's latest commit (`git log -1 --format=%H -- "<task file>"`). A stale or
+duplicate decision after an edit, title change, return, reassignment or reopen
+differs and is rejected. Commits that touch other tasks do not matter.
 
 ## 5. Interrupted writes
 
 After an interruption, check `git -C "$BACKLOG_ROOT" status --porcelain`. A
 modified or staged task file is an edit that was not committed: stop and report
 it (section 1). Rerun a step only when the status is clean and the step did not
-already commit. Finish or revert only the section 3 paths you changed. A tag
-that exists must not be recreated.
+already commit. Finish or revert only the section 3 paths you changed.
 
 ## 6. Limits
 

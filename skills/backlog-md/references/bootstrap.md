@@ -9,9 +9,18 @@ call `backlog` plainly. Confirm with `backlog --version`, and with
 
 The backlog is a separate folder, `$HOME/backlog`. The default is the rule. The
 environment variable `PANEPALS_BACKLOG_ROOT`, set to another absolute path, is
-only an override, for tests; an unset variable is normal. Below, `$BACKLOG_ROOT`
-means that folder. Directory ancestry helps locate sessions but grants no
-authority. Do not depend on ghq.
+only an override, for tests or to pin the folder explicitly; an unset variable
+is normal. Only this Skill's text reads it. Below, `$BACKLOG_ROOT` means:
+
+```sh
+BACKLOG_ROOT="${PANEPALS_BACKLOG_ROOT:-$HOME/backlog}"
+```
+
+Backlog.md itself reads `BACKLOG_CWD`: when it is set, `backlog` uses that
+folder, even if the current folder is another one; otherwise it uses the
+current folder. If you set both variables, point them at the same folder; if
+`BACKLOG_CWD` is unset, change into the board folder first. Directory ancestry
+helps locate sessions but grants no authority. Do not depend on ghq.
 
 The directory must be new or empty. Create it, then check that it is not inside
 another repository, before `git init`:
@@ -68,9 +77,10 @@ the corresponding file is absent.
 
 Create every task with `--project <repo> -l team:<team>`. Backlog.md rejects a
 project that is not in `projects:` ("Invalid project"). Add a new repository to
-`projects:` first and commit `backlog.config.yml` with explicit paths. Task
-files are named `task-<n> - <title>.md` under `all-projects/tasks/`; the names
-contain spaces, so quote every path.
+`projects:` first (for example `projects: ["tmux-panepals", "dotfiles"]`) and
+commit `backlog.config.yml` with explicit paths. Task files are named
+`task-<n> - <title>.md` under `all-projects/tasks/`; the names contain spaces,
+so quote every path.
 
 ## 4. Read-only mode
 
@@ -92,7 +102,21 @@ Agents stay in their source checkout. To read, change into the board in its own
 step, `cd "$BACKLOG_ROOT"`, then run `backlog task list --plain`,
 `backlog task view <id> --plain` or the same with `--json`. These work from the
 board folder or any folder below it; from anywhere else `backlog` finds no
-project. Write the same way, from the board folder: each create or edit
-commits itself. Address Git with `git -C "$BACKLOG_ROOT"`. One backlog is
-shared across tmux sessions, roles and project worktrees; one agent may own
-several tasks.
+project unless `BACKLOG_CWD` names the board. Write the same way, from the board
+folder: each create or edit commits itself. Address Git with
+`git -C "$BACKLOG_ROOT"`. One backlog is shared across tmux sessions, roles and
+project worktrees; one agent may own several tasks.
+
+## 7. Check the setup
+
+After a first setup, or when unsure, run these from the board folder. The
+output was checked with Backlog.md 1.57.4 via the pinned nix run:
+
+- `git -C "$BACKLOG_ROOT" log --oneline` shows the configuration commit and,
+  after the first task, a create commit for it (`Create task <id>`). Each later
+  edit adds an `Update task <id>` commit.
+- `backlog task list --plain` runs without an error; "No tasks found." is
+  normal on a new board.
+- `backlog doctor` reports no duplicate IDs, self-referential dependencies or
+  dependency cycles.
+- `git -C "$BACKLOG_ROOT" status --porcelain` is empty.
