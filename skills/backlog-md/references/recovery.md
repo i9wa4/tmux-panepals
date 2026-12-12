@@ -7,20 +7,21 @@ from the board alone.
 1. Resolve `"$BACKLOG_ROOT"` as in the bootstrap. If the board is missing, is
    not its own repository, or `backlog` is missing or not 1.57.4, use the
    read-only mode there and write nothing.
-2. List your assigned tasks that are not Done, and the submissions that wait for
+2. Change into the board folder: `cd "$BACKLOG_ROOT"`.
+3. List your assigned tasks that are not Done, and the submissions that wait for
    you as acceptor: tasks In Review whose latest `review/<task-id>/<n>` tag has
    no decision tag. Use `backlog task list --plain` (checked with Backlog.md
    1.57.4 via the pinned nix run) and
    `git -C "$BACKLOG_ROOT" tag --list 'review/*'`. In read-only mode, read the
    task files under `all-projects/tasks/` with `cat`.
-3. For each, read the task in full, its parent and dependency tasks, the latest
+4. For each, read the task in full, its parent and dependency tasks, the latest
    human correction recorded in it, the acceptance criteria, the notes on
    decisions and failed attempts, and the next action.
-4. Check `git -C "$BACKLOG_ROOT" status --porcelain` for an interrupted write
+5. Check `git -C "$BACKLOG_ROOT" status --porcelain` for an interrupted write
    before continuing.
-5. List outstanding PanePals replies separately; the backlog does not replace
+6. List outstanding PanePals replies separately; the backlog does not replace
    mail. A missed notification is recovered from the tags, not from memory.
-6. Review child deliverables before accepting an integrated parent outcome.
+7. Review child deliverables before accepting an integrated parent outcome.
 
 Check a recovery with a fresh context, for example a fresh subagent given only
 the board: it should name the same next action for each task.

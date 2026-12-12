@@ -7,15 +7,10 @@ call `backlog` plainly. Confirm with `backlog --version`, and with
 
 ## 1. Place
 
-The backlog is a separate folder, `$HOME/backlog` by default:
-
-```sh
-BACKLOG_ROOT="${PANEPALS_BACKLOG_ROOT:-$HOME/backlog}"
-```
-
-The default is the rule. The variable is only an override, for tests:
-`PANEPALS_BACKLOG_ROOT=/other/path <command>`. The path must be absolute. An
-unset variable is normal. Directory ancestry helps locate sessions but grants no
+The backlog is a separate folder, `$HOME/backlog`. The default is the rule. The
+environment variable `PANEPALS_BACKLOG_ROOT`, set to another absolute path, is
+only an override, for tests; an unset variable is normal. Below, `$BACKLOG_ROOT`
+means that folder. Directory ancestry helps locate sessions but grants no
 authority. Do not depend on ghq.
 
 The directory must be new or empty. Create it, then check that it is not inside
@@ -39,9 +34,10 @@ Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
 
 ```sh
 git -C "$BACKLOG_ROOT" init -b main
-BACKLOG_CWD="$BACKLOG_ROOT" backlog init Backlog --defaults \
-  --integration-mode none --check-branches false --include-remote false \
-  --auto-open-browser false --backlog-dir all-projects
+<resources>/skills/backlog-md/scripts/backlog-lock "$BACKLOG_ROOT" -- \
+  backlog init Backlog --defaults --integration-mode none \
+  --check-branches false --include-remote false --auto-open-browser false \
+  --backlog-dir all-projects
 ```
 
 The board lives in `all-projects/` (created with the first task) and the
@@ -91,7 +87,11 @@ remote backup, if any, is user-managed and never on the write path.
 
 ## 6. Scope
 
-Agents stay in their source checkout. Set `BACKLOG_CWD` for Skill operations
-only, and address Git with `git -C "$BACKLOG_ROOT"`. One backlog is shared
-across tmux sessions, roles and project worktrees; one agent may own several
-tasks.
+Agents stay in their source checkout. To read, change into the board in its own
+step, `cd "$BACKLOG_ROOT"`, then run `backlog task list --plain`,
+`backlog task view <id> --plain` or the same with `--json`. These work from the
+board folder or any folder below it; from anywhere else `backlog` finds no
+project. Every write goes through `scripts/backlog-lock`, which sets
+`BACKLOG_CWD` itself. Address Git with `git -C "$BACKLOG_ROOT"`. One backlog is
+shared across tmux sessions, roles and project worktrees; one agent may own
+several tasks.

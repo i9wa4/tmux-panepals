@@ -31,9 +31,9 @@ Rules:
 - Record each human request and correction in the task, with its time and
   words, instead of rewriting the original agreement. A changed criterion
   invalidates an earlier submission.
-- Call `backlog` plainly. Mutate only through `scripts/backlog-lock` with
-  explicit paths. Never commit unrelated edits. Use `git -C "$BACKLOG_ROOT"`;
-  set `BACKLOG_CWD` only for Backlog.md calls.
+- Call `backlog` plainly: change into the board folder, then read. Write only
+  through `scripts/backlog-lock`, with explicit paths, and never commit
+  unrelated edits. Use `git -C "$BACKLOG_ROOT"`.
 - Board status is a view, not proof. A checked box, a status edit or a
   notification cannot accept work; only a recorded decision bound to a
   submission can.
