@@ -11,11 +11,11 @@ description: |
 
 # Shared backlog (Backlog.md)
 
-One local Git repository at `${PANEPALS_BACKLOG_ROOT:-$HOME/backlog}` holds the
-shared backlog for all projects: one `main` branch, one working tree, one board
-of Backlog.md task files. No per-task clones, branches or worktrees, and no
-network, credentials, GitHub Issues, PRs or daemon on the internal loop. Link
-project Issues and PRs from tasks.
+One local Git repository at `$HOME/backlog` holds the shared backlog for all
+projects: one `main` branch, one working tree, one board of Backlog.md task
+files. No per-task clones, branches or worktrees, and no network, credentials,
+GitHub Issues, PRs or daemon on the internal loop. Link project Issues and PRs
+from tasks.
 
 Read [bootstrap](references/bootstrap.md) before the first use or when the
 backlog is missing. Read [review](references/review-loop.md) to submit, return
@@ -31,14 +31,12 @@ Rules:
 - Record each human request and correction in the task, with its source and
   route, time and words, instead of rewriting the original agreement. A
   changed criterion invalidates an earlier submission.
-- Call `backlog` plainly: change into the board folder, then read. Write only
-  through `scripts/backlog-lock`, with explicit paths, and never commit
-  unrelated edits. Use `git -C "$BACKLOG_ROOT"`.
+- Call `backlog` plainly: change into the board folder, then run it. Each
+  create or edit commits itself; do not commit task edits by hand. If an edit
+  was not committed, stop and report. Use `git -C "$HOME/backlog"`.
 - Board status is a view, not proof. A checked box, a status edit or a
   notification cannot accept work; only a recorded decision bound to a
   submission can.
 - A task decision does not authorize execution or discharge unrelated mail.
   Notify through PanePals; the backlog is not a mailbox.
 - Report any guarantee this Skill cannot enforce instead of relaxing it.
-
-Get the helper path from `panepals resources` when needed.

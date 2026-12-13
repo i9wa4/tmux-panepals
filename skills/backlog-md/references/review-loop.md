@@ -1,61 +1,88 @@
 # Review loop
 
 The reviewer must see the original agreement and one task's changes without
-unrelated work on the same board. Local Git history provides the snapshots.
-Names below are a proposal from the design issue's open question. The flow was
-run by hand in a throwaway folder (checked with Backlog.md 1.57.4 via the pinned
-nix run), with no helper.
+unrelated work on the same board. Local Git history provides the snapshots;
+there are no tags. The flow was run by hand in a throwaway folder (checked with
+Backlog.md 1.57.4 via the pinned nix run).
 
-- Assign: save request A, constraints, criteria, owner and acceptor. The
-  reviewer sees the original agreement.
-- Work: commit as often as useful. The board is shared, so it also shows
-  unrelated tasks.
-- Submit n: create the annotated tag `review/<task-id>/<n>` on the commit that
-  holds the evidence and sets status In Review. The reviewer sees A to this tag
-  for this task only.
-- Return n: record the reason, unmet criteria and next action in the task,
-  create the tag `decision/<task-id>/<n>-return` and set status In Progress.
-- Accept n: on the commit that sets Done and writes the final summary, create
-  the tag `decision/<task-id>/<n>-accept`. The reviewer sees the accepted
-  revision and rationale.
-
-Submit n pins the submission. The tag message names the task ID, the
-assignee, the acceptor and the commit of request A. The notice to the acceptor
-goes through PanePals and carries the tag name; the notice is not the record.
-
-Show the reviewer, for one task only:
+Backlog.md commits each create or edit itself, so agents do not commit task
+edits. Every step below is one `backlog task edit` call, which makes one commit,
+and that commit of the task file is the record. Find the latest one with:
 
 ```sh
-git -C "$BACKLOG_ROOT" diff -M <A> review/<task-id>/<n> -- "<task file at A>" "<task file at the tag>"
-git -C "$BACKLOG_ROOT" diff -M review/<task-id>/<n-1> review/<task-id>/<n> -- "<task file at n-1>" "<task file at n>"
-git -C "$BACKLOG_ROOT" log --follow --oneline -- "<current task file>"
+git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"
 ```
 
-with the original criteria beside it, the exact artifact revision, reproduction
-steps and observed results. A checked box alone is insufficient.
+Use this, not HEAD: with `auto_commit` on, HEAD may be another task's commit.
+Give the command the file's current path, taken from the `File:` line of
+`backlog task view <id> --plain`, and resolve it again after any title edit. The
+names contain spaces: quote every path.
 
-A title edit renames the task file (`task-<n> - <title>.md`). A diff limited to
-the old path then shows only a deletion, and one limited to the new path shows a
-whole new file. Give both paths with `-M`, as above, or follow one file's
-history with `--follow`. The names contain spaces: quote every path.
+- Assign: create the task with request A, constraints, criteria, owner and
+  acceptor. The creation commit is A; the reviewer sees the original agreement.
+- Work: edit the task as often as useful. The board is shared, so it also shows
+  unrelated tasks.
+- Submit: one edit writes the evidence and sets status In Review. That commit is
+  the submission. The submitter mails the acceptor two hashes: the previous
+  decision commit (the last Return or Accept of this task, or its creation
+  commit for a first submission) and the submitted commit. The mail is a notice,
+  not the record.
+- Return: one edit writes the reason, unmet criteria and next action, and sets
+  status In Progress.
+- Accept: see Acceptance.
 
-## 1. Acceptance
+Children use the same loop, with the coordinator as acceptor.
 
-Accept only when all hold; otherwise reject the decision and say which failed:
+## 1. Review
+
+First check that `<previous>` really is the latest Return or Accept commit of
+that file, or its creation commit; if not, ask the submitter. Then show the
+reviewer, for this task only:
+
+```sh
+git -C "$HOME/backlog" log -p -M <previous>..<submitted> -- "all-projects/tasks/task-<n> - *"
+git -C "$HOME/backlog" log -p --diff-filter=A -- "all-projects/tasks/task-<n> - *"
+```
+
+The second command prints the creation commit, request A, as a whole new file;
+read it beside the range, which leaves out `<previous>` itself. `<n>` is the
+number in the task ID. A title edit renames the task file
+(`task-<n> - <title>.md`); the pattern matches the file under every title it
+ever had, so the range keeps the commits before the rename. Do not use
+`--follow` here: it also follows copies, so a new task can show another task's
+history. Read the output with the original criteria beside it, the exact
+artifact revision, reproduction steps and observed results. A checked box alone
+is insufficient.
+
+## 2. Acceptance
+
+Accept only when all hold; otherwise do not accept, say which failed and ask for
+a new submission:
 
 - The acceptor differs from the assignee and is the one named on the task.
-- `review/<task-id>/<n>` is the latest submission and has no return decision.
-- The task's assignee and criteria are the same as at that tag. Commits that
-  touch other tasks do not matter.
-- The task file has no edits since the tag
-  (`git diff --quiet <tag> HEAD -- "<task file>"`). Every Backlog.md edit
-  rewrites the file, including its updated time, so any edit counts as a
-  change, even one that does not touch the criteria.
+- The task is In Review and the submitted hash equals the task file's latest
+  commit (the command at the top). Every Backlog.md edit rewrites the file,
+  including its updated time, so any later edit, even one that does not touch
+  the criteria, makes them differ. Commits that touch other tasks do not matter.
 - The evidence in the final summary was reproduced, not just read.
 
-Record the decision and set Done in one commit, then tag it. An existing tag
-name is never moved: a repeated or delayed decision for submission 1 after a
-return or a resubmission fails because its binding no longer matches. Keep
-cancellation distinct from acceptance, and keep earlier decisions readable
-after a reopen: reopening adds a new submission number, it does not delete
-tags.
+Then one edit writes the decision, the final summary and Done:
+
+```sh
+backlog task edit <id> -s Done --final-summary "<summary>" \
+  --append-notes "Accepted after checking submission <hash>"
+```
+
+After it lands, run:
+
+```sh
+git -C "$HOME/backlog" log -2 --format=%H -- "<task file>"
+```
+
+The second line must be the submitted hash; if not, the accept is not valid:
+report it and ask for a new submission.
+
+A repeated or delayed decision for a submission after a return, a resubmission
+or an accept fails the same check, because the latest commit is no longer that
+submission. Keep cancellation distinct from acceptance. Reopening is a new edit
+and a new submission; earlier decisions stay readable in the file's history.
