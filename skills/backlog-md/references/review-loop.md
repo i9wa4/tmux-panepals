@@ -10,7 +10,7 @@ edits. Every step below is one `backlog task edit` call, which makes one commit,
 and that commit of the task file is the record. Find the latest one with:
 
 ```sh
-git -C "$BACKLOG_ROOT" log -1 --format=%H -- "<task file>"
+git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"
 ```
 
 Use this, not HEAD: with `auto_commit` on, HEAD may be another task's commit.
@@ -40,8 +40,8 @@ that file, or its creation commit; if not, ask the submitter. Then show the
 reviewer, for this task only:
 
 ```sh
-git -C "$BACKLOG_ROOT" log -p -M <previous>..<submitted> -- "all-projects/tasks/task-<n> - *"
-git -C "$BACKLOG_ROOT" log -p --diff-filter=A -- "all-projects/tasks/task-<n> - *"
+git -C "$HOME/backlog" log -p -M <previous>..<submitted> -- "all-projects/tasks/task-<n> - *"
+git -C "$HOME/backlog" log -p --diff-filter=A -- "all-projects/tasks/task-<n> - *"
 ```
 
 The second command prints the creation commit, request A, as a whole new file;
@@ -76,7 +76,7 @@ backlog task edit <id> -s Done --final-summary "<summary>" \
 After it lands, run:
 
 ```sh
-git -C "$BACKLOG_ROOT" log -2 --format=%H -- "<task file>"
+git -C "$HOME/backlog" log -2 --format=%H -- "<task file>"
 ```
 
 The second line must be the submitted hash; if not, the accept is not valid:

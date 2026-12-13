@@ -29,11 +29,11 @@ Task edits commit themselves. Commit by hand only what Backlog.md does not
 (`backlog.config.yml`, or the paths `doctor --fix` changed):
 
 - Name the paths you changed and commit only those:
-  `git -C "$BACKLOG_ROOT" add -- <paths>` then
-  `git -C "$BACKLOG_ROOT" commit -m "<message>" -- <paths>`.
+  `git -C "$HOME/backlog" add -- <paths>` then
+  `git -C "$HOME/backlog" commit -m "<message>" -- <paths>`.
 - Never `add -A`, `commit -a` or a bare commit. Unrelated edits stay uncommitted
   for their owner.
-- Before the commit, check `git -C "$BACKLOG_ROOT" status --porcelain`. A path
+- Before the commit, check `git -C "$HOME/backlog" status --porcelain`. A path
   you did not touch, an unfinished merge or a stray lock means an interrupted or
   out-of-band edit: stop and report it instead of continuing.
 
@@ -46,7 +46,7 @@ differs and is rejected. Commits that touch other tasks do not matter.
 
 ## 5. Interrupted writes
 
-After an interruption, check `git -C "$BACKLOG_ROOT" status --porcelain`. A
+After an interruption, check `git -C "$HOME/backlog" status --porcelain`. A
 modified or staged task file is an edit that was not committed: stop and report
 it (section 1). Rerun a step only when the status is clean and the step did not
 already commit. Finish or revert only the section 3 paths you changed.

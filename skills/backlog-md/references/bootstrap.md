@@ -7,32 +7,30 @@ call `backlog` plainly. Confirm with `backlog --version`, and with
 
 ## 1. Place
 
-The backlog is a separate folder, `$HOME/backlog`. The default is the rule. The
-environment variable `PANEPALS_BACKLOG_ROOT`, set to another absolute path, is
-only an override, for tests or to pin the folder explicitly; an unset variable
-is normal. Only this Skill's text reads it. Below, `$BACKLOG_ROOT` means:
-
-```sh
-BACKLOG_ROOT="${PANEPALS_BACKLOG_ROOT:-$HOME/backlog}"
-```
+The backlog is a separate folder, `$HOME/backlog`, always. There is no setting
+to move it.
 
 Backlog.md itself reads `BACKLOG_CWD`: when it is set, `backlog` uses that
 folder, even if the current folder is another one; otherwise it uses the
-current folder. If you set both variables, point them at the same folder; if
-`BACKLOG_CWD` is unset, change into the board folder first. Directory ancestry
-helps locate sessions but grants no authority. Do not depend on ghq.
+current folder. Set `BACKLOG_CWD=$HOME/backlog` as an environment variable (the
+agents' environment does this; the user does not need to set it by hand), and
+`backlog` acts on `$HOME/backlog` from any folder. If `BACKLOG_CWD` is unset,
+change into `$HOME/backlog` before running `backlog`: it then starts from the
+current folder, looks upward for the board's configuration, and otherwise falls
+back to the Git top level. Directory ancestry helps locate sessions but grants
+no authority. Do not depend on ghq.
 
 The directory must be new or empty. Create it, then check that it is not inside
 another repository, before `git init`:
 
 ```sh
-mkdir -p "$BACKLOG_ROOT"
-git -C "$BACKLOG_ROOT" rev-parse --show-toplevel
+mkdir -p "$HOME/backlog"
+git -C "$HOME/backlog" rev-parse --show-toplevel
 ```
 
 On first use the second command must FAIL ("not a git repository"). If it
 succeeds, stop: either the directory is already this backlog (its top level is
-`"$BACKLOG_ROOT"` itself; skip initialization, see the next section) or it is
+`$HOME/backlog` itself; skip initialization, see the next section) or it is
 inside another repository and must not be used. In the second case remove the
 empty directories you just created, deepest first, with `rmdir` (it refuses a
 non-empty one). Never initialize or commit in an enclosing project repository.
@@ -42,8 +40,8 @@ non-empty one). Never initialize or commit in an enclosing project repository.
 Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
 
 ```sh
-git -C "$BACKLOG_ROOT" init -b main
-cd "$BACKLOG_ROOT"
+git -C "$HOME/backlog" init -b main
+cd "$HOME/backlog"
 backlog init <name> --defaults --integration-mode none \
   --check-branches false --include-remote false --auto-open-browser false \
   --backlog-dir all-projects
@@ -68,7 +66,7 @@ projects: ["<repo>"]
 With `auto_commit: true`, each task create or edit commits itself, but `init`
 and edits to `backlog.config.yml` do not. Commit the initial configuration
 locally, with explicit paths. On a rerun, if
-`"$BACKLOG_ROOT"` already is its own repository root with this configuration,
+`$HOME/backlog` already is its own repository root with this configuration,
 change nothing; preserve existing settings and report any difference instead of
 overwriting it. Copy default policy or a sanitized config template only when
 the corresponding file is absent.
@@ -87,8 +85,7 @@ so quote every path.
 Use it only when the board is missing, is not its own repository, or the
 `backlog` command is missing or is not 1.57.4. Then read with `git` and `cat`
 and write nothing. If `backlog` is not installed, the board stays readable with
-`git` and plain file reads. An unset `PANEPALS_BACKLOG_ROOT` is not a reason
-for read-only mode.
+`git` and plain file reads.
 
 ## 5. Keep private data private
 
@@ -99,12 +96,12 @@ remote backup, if any, is user-managed and never on the write path.
 ## 6. Scope
 
 Agents stay in their source checkout. To read, change into the board in its own
-step, `cd "$BACKLOG_ROOT"`, then run `backlog task list --plain`,
+step, `cd "$HOME/backlog"`, then run `backlog task list --plain`,
 `backlog task view <id> --plain` or the same with `--json`. These work from the
 board folder or any folder below it; from anywhere else `backlog` finds no
 project unless `BACKLOG_CWD` names the board. Write the same way, from the board
 folder: each create or edit commits itself. Address Git with
-`git -C "$BACKLOG_ROOT"`. One backlog is shared across tmux sessions, roles and
+`git -C "$HOME/backlog"`. One backlog is shared across tmux sessions, roles and
 project worktrees; one agent may own several tasks.
 
 ## 7. Check the setup
@@ -112,11 +109,11 @@ project worktrees; one agent may own several tasks.
 After a first setup, or when unsure, run these from the board folder. The
 output was checked with Backlog.md 1.57.4 via the pinned nix run:
 
-- `git -C "$BACKLOG_ROOT" log --oneline` shows the configuration commit and,
+- `git -C "$HOME/backlog" log --oneline` shows the configuration commit and,
   after the first task, a create commit for it (`Create task <id>`). Each later
   edit adds an `Update task <id>` commit.
 - `backlog task list --plain` runs without an error; "No tasks found." is
   normal on a new board.
 - `backlog doctor` reports no duplicate IDs, self-referential dependencies or
   dependency cycles.
-- `git -C "$BACKLOG_ROOT" status --porcelain` is empty.
+- `git -C "$HOME/backlog" status --porcelain` is empty.
