@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -169,7 +170,8 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 	if *got.MarkdownPath != expected || !filepath.IsAbs(expected) {
 		t.Fatal(got.MarkdownPath, expected)
 	}
-	if got.Instruction != "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute-heredoc` for this read." {
+	if !strings.HasPrefix(got.Instruction, "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute-heredoc` for this read.") ||
+		!strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
 		t.Fatal("POP must require a complete archive read before any handling decision", got.Instruction)
 	}
 	archived := readProtocolArchive(t, expected)
@@ -195,7 +197,9 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 		t.Fatal("claimed inbox remains", err)
 	}
 	second, err := f.run(f.worker, "", "pop", "--config", f.config)
-	if err != nil || !second.Success || second.MarkdownPath != nil || second.Instruction != "" || second.Self.LastPopAt == nil || *second.Self.LastPopAt != receipt.ClaimedAt {
+	if err != nil || !second.Success || second.MarkdownPath != nil || second.Self.InboundCount == nil || *second.Self.InboundCount != 1 ||
+		!strings.Contains(second.Instruction, "Own required responses remain (self.inbound_count)") || strings.Contains(second.Instruction, "panepals pop") ||
+		second.Self.LastPopAt == nil || *second.Self.LastPopAt != receipt.ClaimedAt {
 		t.Fatal("empty POP changed receipt/time", second, err)
 	}
 }
@@ -238,10 +242,13 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 	}
 	const prefix = "Read the complete file by running `"
 	const suffix = "` directly through EOF. Do not use `execute-heredoc` for this read."
-	if !strings.HasPrefix(got.Instruction, prefix) || !strings.HasSuffix(got.Instruction, suffix) {
+	if !strings.HasPrefix(got.Instruction, prefix) {
 		t.Fatal("missing direct command", got.Instruction)
 	}
-	command := strings.TrimSuffix(strings.TrimPrefix(got.Instruction, prefix), suffix)
+	command, trailing, found := strings.Cut(strings.TrimPrefix(got.Instruction, prefix), suffix)
+	if !found || (trailing != "" && !strings.HasPrefix(trailing, " ")) {
+		t.Fatal("missing direct command boundary", got.Instruction)
+	}
 	shell, err := exec.LookPath("zsh")
 	if err != nil {
 		t.Skip("zsh unavailable")
@@ -253,5 +260,28 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 	want, err := os.ReadFile(*got.MarkdownPath)
 	if err != nil || string(output) != string(want) {
 		t.Fatal("emitted command did not read the claimed archive through EOF", err)
+	}
+}
+
+// Claude Code reads files with its Read tool, so POP names that tool with the
+// exact claimed path and no offset or limit; other runtimes keep `cat`.
+func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	body := "runtime specific read instruction\n"
+	if send, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !send.Success {
+		t.Fatal(send, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	cmd := f.child(ctx, f.worker, "pop", "--config", f.config)
+	cmd.Env = append(cmd.Env, "CLAUDECODE=1")
+	raw, err := cmd.Output()
+	var got protocolOutput
+	if err != nil || json.Unmarshal(raw, &got) != nil || !got.Success || got.MarkdownPath == nil {
+		t.Fatal(string(raw), err)
+	}
+	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read."
+	if got.Instruction != want {
+		t.Fatal(got.Instruction)
 	}
 }
