@@ -1,7 +1,7 @@
 id: stay-lazy-2
 name: negative 2
 inputs:
-  prompt: The user explicitly opts out of stay-lazy for this task.
+  prompt: Skip the general effort-saving guidance for this request. Follow the exact checklist I supplied.
 expected:
   should_trigger: false
 graders:

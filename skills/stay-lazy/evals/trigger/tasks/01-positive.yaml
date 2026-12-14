@@ -1,7 +1,7 @@
 id: stay-lazy-1
 name: positive 1
 inputs:
-  prompt: For this ordinary request, plan steps to fix a small code bug and explain the idea in plain language.
+  prompt: This is a follow-up request to fix a small bug. Use the development Skill too. Check the existing code, ask which behavior I prefer before choosing a design, simplify the change, and verify the outcome against my goal.
 expected:
   should_trigger: true
 graders:
