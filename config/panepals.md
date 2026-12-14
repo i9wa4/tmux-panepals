@@ -85,7 +85,9 @@ graph LR
 
 ## 2. `common_template`
 
-Follow the `stay-lazy` skill throughout the work (`panepals skill stay-lazy`).
+Before ordinary task work and on follow-ups, read
+`panepals skill stay-lazy` and apply it alongside relevant Skills, unless the
+user explicitly opts out.
 
 Respect existing user authorization, task scope, repository instructions and
 runtime permissions. Do not ask again for already authorized actions.
