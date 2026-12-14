@@ -46,6 +46,12 @@ func externalHash(s string) string { sum := sha256.Sum256([]byte(s)); return fmt
 func (b ExternalBinding) key() string {
 	return externalHash(b.Root + "\x00" + b.Workspace + "\x00" + b.Session + "\x00" + b.Node)
 }
+
+// Key is the binding's stable identity: the SHA-256 of its root, workspace,
+// session and interface node. Local records that belong to one binding use it
+// as their name.
+func (b ExternalBinding) Key() string { return b.key() }
+
 func externalRole(key string) string { return "external-" + key[:16] }
 func hashString(s string) bool {
 	raw, err := hex.DecodeString(s)
@@ -80,15 +86,23 @@ func validateExternalMessage(m Message) error {
 		if x.SourceMessageID != "" && !messageID(x.SourceMessageID) {
 			return ErrUnknown
 		}
-		if _, timestamped := messageid.Timestamp(m.ID); timestamped && x.SourceMessageID == "" {
+		if _, timestamped := messageid.Timestamp(m.ID); timestamped && x.SourceMessageID == "" && x.State != remoteMessageState {
 			return errors.New("timestamped external report lacks its exact source message")
 		}
-		if x.State == "pending" {
+		switch x.State {
+		case remoteMessageState, remoteReplyState:
+			// A reply names its claimed source; a fresh message has none.
+			if x.Scope != "" || (x.State == remoteReplyState) != (x.SourceMessageID != "") {
+				return ErrUnknown
+			}
+		case "pending":
 			if !hashString(x.Scope) {
 				return ErrUnknown
 			}
-		} else if (x.State != "done" && x.State != "blocked") || x.Scope != "" {
-			return ErrUnknown
+		default:
+			if (x.State != "done" && x.State != "blocked") || x.Scope != "" {
+				return ErrUnknown
+			}
 		}
 	default:
 		return ErrUnknown
@@ -161,10 +175,37 @@ func externalReports(ctx context.Context, ws *os.Root, b ExternalBinding) ([]Mes
 	return reports, nil
 }
 
+// ExternalReportCommitted verifies an exact report in the durable sent box.
+// A returned candidate ID alone does not prove that ReportExternal committed.
+func (m Mail) ExternalReportCommitted(ctx context.Context, rt ExternalRuntime, b ExternalBinding, candidate Message) (bool, error) {
+	if candidate.ID == "" || candidate.External == nil || candidate.External.Direction != "out" {
+		return false, nil
+	}
+	committed := false
+	err := m.Store.withView(ctx, rt, func(ws *os.Root, s Snapshot) error {
+		if err := b.verify(rt, s); err != nil {
+			return err
+		}
+		reports, err := externalReports(ctx, ws, b)
+		if err != nil {
+			return err
+		}
+		for _, report := range reports {
+			if report.ID == candidate.ID && sameMessage(report, candidate) {
+				committed = true
+				break
+			}
+		}
+		return nil
+	})
+	return committed, err
+}
+
 func latestExternal(reports []Message, exchange string) *Message {
 	var latest *Message
 	for i := range reports {
-		if reports[i].External.ExchangeID == exchange {
+		// Conversation to `remote` never supersedes or closes a report.
+		if reports[i].External.ExchangeID == exchange && !remoteConversation(reports[i].External.State) {
 			latest = &reports[i]
 		}
 	}
@@ -489,6 +530,9 @@ func resumeExternalDraft(ctx context.Context, ws *os.Root, candidate Message) (M
 
 func externalReportText(msg Message) string {
 	x := msg.External
+	if remoteConversation(x.State) {
+		return remoteProjection(msg)
+	}
 	text := fmt.Sprintf("# %s\n\nExchange: %s\nReport: %s\nState: %s\n\n%s", x.State, x.ExchangeID, msg.ID, x.State, msg.Body)
 	if x.State == "pending" {
 		text += fmt.Sprintf("\n\nScope SHA256: %s\nPublish your reason as plain text in exactly one of these inbox files:\n- %s\n- %s\n", x.Scope, decisionFilename(msg.ID, x.Scope, "approve"), decisionFilename(msg.ID, x.Scope, "decline"))

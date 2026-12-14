@@ -9,10 +9,10 @@ type Config struct {
 
 type Handlers struct {
 	Resources        func([]string) error
-	Migrate          func([]string) error
 	Skill            func([]string) error
 	LaunchAgents     func([]string) error
 	ChannelSync      func([]string) error
+	GithubSync       func([]string) error
 	ChannelReport    func([]string) error
 	Pop              func([]string) error
 	GetSessionStatus func([]string) error
@@ -39,9 +39,6 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 	var handler func([]string) error
 	workspaceCommand := true
 	switch command {
-	case "migrate":
-		handler = h.Migrate
-		workspaceCommand = false
 	case "resources":
 		handler = h.Resources
 		workspaceCommand = false
@@ -52,6 +49,8 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.LaunchAgents
 	case "channel-sync":
 		handler = h.ChannelSync
+	case "github-sync":
+		handler = h.GithubSync
 	case "channel-report-heredoc":
 		handler = h.ChannelReport
 	case "pop":

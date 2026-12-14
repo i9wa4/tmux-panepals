@@ -22,10 +22,14 @@ Read tool is the reliable way to read the whole archive there. In Claude Code
 > with no offset or limit, through EOF. Do not use `execute-heredoc` for this
 > read.
 
-A successful empty POP omits instruction because there is no file to read.
-A successful empty POP has markdown_absolute_path=null. A claimed message has
-an existing absolute read path and a durable matching .pop.json receipt.
-The path remains valid after claim; failed stdout cannot resurrect delivery.
+A successful empty POP omits archive-reading and immediate repeat-POP advice
+because there is no file to read or immediate POP to repeat. A failed POP also
+gives no immediate repeat-POP advice; if it returned a committed archive path,
+that archive still requires full reading. A successful empty POP has
+markdown_absolute_path=null. A claimed message has an existing absolute read
+path and a durable matching .pop.json receipt. The path remains valid after
+claim; failed stdout cannot resurrect delivery. Known positive inbound
+obligations may still produce response guidance on empty or failed POP.
 
 Read that complete Markdown through EOF, including its generated reply
 instructions. The notification does not select the POP result.

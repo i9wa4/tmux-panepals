@@ -13,6 +13,7 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
+	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -45,18 +46,7 @@ func finishMail(c *workspaceCommand, out *mailOutput, operationErr error) (retEr
 			out.facts.Capture = result.Status
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		summarySpan := trace.Start("self_summary")
-		out.Workspace, out.AsOf, out.Self = c.mail.Summary(diagnostic.With(ctx, trace), c.boundRuntime(), c.caller.Caller.Role)
-		summaryOutcome := "ok"
-		if out.Self.Reason != "" {
-			summaryOutcome = "unknown"
-		}
-		summarySpan.End(summaryOutcome)
-		if out.Workspace == "" {
-			out.Workspace = c.caller.Root
-		}
+		out.Workspace, out.AsOf, out.Self = collectPostOperationSelf(c, trace)
 	} else if operationErr != nil {
 		out.Self.Reason = operationErr.Error()
 	}
@@ -66,9 +56,13 @@ func finishMail(c *workspaceCommand, out *mailOutput, operationErr error) (retEr
 	if operationErr != nil {
 		out.Reason = operationErr.Error()
 	}
-	if out.Success && out.MarkdownPath != nil && *out.MarkdownPath != nil && out.Self.UnreadCount != nil && *out.Self.UnreadCount > 0 {
-		out.Instruction += fmt.Sprintf(" Remaining unread messages after this POP: %d (self.unread_count). After fully reading and handling this archive, run `panepals pop` again without waiting for another notification. Continue only while the latest operation reports a positive self.unread_count; stop on zero, unknown, or an empty POP. Do not poll an empty inbox.", *out.Self.UnreadCount)
+	operation := "mail"
+	claimed := false
+	if out.MarkdownPath != nil {
+		operation = "pop"
+		claimed = *out.MarkdownPath != nil
 	}
+	out.Instruction = resultGuidance(out.Self, operation, out.Success, claimed, out.Instruction, false, false)
 	outputSpan := trace.Start("result_output")
 	writeErr := json.NewEncoder(os.Stdout).Encode(out)
 	outputSpan.Error(writeErr)
@@ -194,16 +188,21 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	}
 	c = &opened
 	c.attachDiagnostic(ctx, trace)
+	remoteReply := false
 	if isReply {
 		sources, err := c.mail.ReplySources(ctx, c.boundRuntime(), ids)
 		if err != nil {
 			return err
 		}
 		first := sources[0]
+		remoteReply = first.External != nil && first.External.Direction == "in"
 		*to = first.From
 		if first.FromSession != "" {
 			*to = first.FromSession + ":" + first.From
 		}
+	}
+	if remoteReply || (!isReply && *to == workspace.RemoteRecipient) {
+		return c.sendRemote(ctx, trace, &out, isReply, ids, body)
 	}
 	recipient := *to
 	if _, role, cross := strings.Cut(*to, ":"); cross {
@@ -291,6 +290,58 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		}
 		retErr = err
 	}
+	noteMessage(trace, msg, c.caller.Caller.Role)
+	if retErr == nil {
+		out.facts.Mail = "committed"
+	} else {
+		out.facts.Mail = "unknown"
+	}
+	if retErr != nil && msg.ID != "" {
+		out.RecoveryMessageID = msg.ID
+	}
+	return retErr
+}
+
+// sendRemote handles the virtual `remote` recipient. It is visible only to the
+// verified interface node, publishes to the external outbox, and never
+// notifies a pane.
+func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Recorder, out *mailOutput, isReply bool, ids []string, body string) (retErr error) {
+	if isReply && len(ids) != 1 {
+		return errors.New("a reply to remote accepts exactly one claimed message ID")
+	}
+	// Other nodes get the same answer as for any unconfigured recipient.
+	if c.topology.ExternalRoot == "" || c.caller.Caller.Role != c.topology.InterfaceNode {
+		return errors.New("recipient is not a configured outgoing edge")
+	}
+	rt, b, err := c.externalBinding(ctx)
+	if err != nil {
+		return err
+	}
+	if !isReply {
+		// A new message needs an Issue to go to; nothing waits unaddressed.
+		claimPath, err := githubSyncBinding(b)
+		if err != nil {
+			return err
+		}
+		if _, _, err := githubsync.ReadClaim(claimPath); errors.Is(err, os.ErrNotExist) {
+			return errors.New("no Issue is bound yet; run github-sync ISSUE_URL first")
+		} else if err != nil {
+			return err
+		}
+	}
+	span := trace.Start("mail_operation")
+	defer func() { span.Error(retErr) }()
+	out.RefreshEligible = true
+	var msg workspace.Message
+	retErr = retryWorkspaceAdmission(ctx, func() (bool, error) {
+		var err error
+		if isReply {
+			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
+		} else {
+			msg, err = c.mail.SendRemote(ctx, rt, b, body)
+		}
+		return msg.ID == "", err
+	})
 	noteMessage(trace, msg, c.caller.Caller.Role)
 	if retErr == nil {
 		out.facts.Mail = "committed"
