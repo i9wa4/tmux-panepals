@@ -247,10 +247,11 @@ establish cross-process FIFO or order mixed legacy history. Output fields are
 filename or the claim time.
 
 A non-null path also returns `instruction` with the exact claimed path and the
-direct `cat` command for reading through EOF. Empty POP and failed POP without
-an archive omit archive-reading and immediate repeat-POP advice even if a
-concurrent summary observes unread mail. Known positive inbound obligations may
-still produce response guidance.
+direct `cat` command for reading through EOF. When `CLAUDECODE=1` is set, it
+names Claude Code's Read tool on that path with no offset or limit instead.
+Empty POP and failed POP without an archive omit archive-reading and immediate
+repeat-POP advice even if a concurrent summary observes unread mail. Known
+positive inbound obligations may still produce response guidance.
 
 `self.unread_count` counts messages remaining after this POP, excluding the
 claimed message. A known positive count is also named in `instruction`: fully
