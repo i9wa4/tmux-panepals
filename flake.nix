@@ -81,6 +81,8 @@
               ./scripts/validation/test-skill-triggers.py
               ./scripts/generate-skills.py
               ./scripts/validation/test-generated-skills.py
+              ./scripts/validation/validate-skill-metadata.sh
+              ./scripts/validation/test-skill-metadata.py
             ];
           };
           generateSkills = pkgs.writeShellApplication {
@@ -376,6 +378,7 @@
                   export WAZA_BIN=${waza}/bin/waza
                   python3 ${triggerSource}/scripts/generate-skills.py --root ${triggerSource} --check
                   python3 ${triggerSource}/scripts/validation/test-generated-skills.py
+                  python3 ${triggerSource}/scripts/validation/test-skill-metadata.py
                   python3 ${triggerSource}/scripts/validation/test-skill-triggers.py
                   python3 ${triggerSource}/scripts/validation/validate-skill-triggers.py --root ${triggerSource}
                   touch "$out"
