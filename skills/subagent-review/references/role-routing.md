@@ -1,8 +1,10 @@
 # Role routing
 
-Check the caller's PanePals role before coordinating a review. The role is
-`self.node` in the JSON of `panepals pop` or `panepals get-status`, and the
-recipient of a claimed mail names it too.
+Check the caller's PanePals role before coordinating a review. Prefer the
+read-only `panepals get-status` response's `self.node`. A `panepals pop`
+response also names `self.node` if pop was already run; do not pop just to
+inspect the role, because pop claims unread mail. A claimed mail names its
+recipient too.
 
 - `review-lead`, `review-peer` and a caller with no PanePals role coordinate
   native subagents, as the Skill describes.
