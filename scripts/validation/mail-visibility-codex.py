@@ -17,8 +17,8 @@ from codex_smoke_model import ModelFixture
 from mail_visibility import observe
 
 
-def run_case(codex, root, archive, delivery, omit_middle, over_cap=False):
-    name = delivery + ("-over-cap" if over_cap else "-omitted" if omit_middle else "-intact")
+def run_case(codex, root, archive, delivery, omit_middle, over_cap=False, failed=False):
+    name = delivery + ("-failed" if failed else "-over-cap" if over_cap else "-omitted" if omit_middle else "-intact")
     work = root / name
     work.mkdir()
     home = work / "home"
@@ -46,7 +46,8 @@ def run_case(codex, root, archive, delivery, omit_middle, over_cap=False):
 
     model = ModelFixture("/unused", trace,
                          mail_probe=probe,
-                         command="cat " + shlex.quote(str(delivered)), max_output_tokens=30000)
+                         command="false" if failed else "cat " + shlex.quote(str(delivered)),
+                         max_output_tokens=30000)
     try:
         (config_home / "config.toml").write_text(
             'model_provider = "mail_visibility"\nmodel = "gpt-6-luna"\n'
@@ -64,14 +65,34 @@ def run_case(codex, root, archive, delivery, omit_middle, over_cap=False):
         delivered_observations = [row for row in observations if row.get("reason") != "missing or ambiguous tool result"]
         result = {"case": name, "exit_code": process.returncode, "observations": observations,
                   "stderr_tail": process.stderr[-1000:], "raw_tool_results": raw_results}
-        expected = "incomplete" if omit_middle or over_cap else "complete"
-        if (process.returncode or len(delivered_observations) != 1
-                or delivered_observations[0]["status"] != expected
-                or (over_cap and delivered_observations[0].get("reason") != "tool result is truncated")):
+        expected = "incomplete" if omit_middle or over_cap or failed else "complete"
+        if process.returncode or len(delivered_observations) != 1:
             raise RuntimeError(json.dumps(result))
         proof = delivered_observations[0]
+        if proof["status"] != expected:
+            raise RuntimeError(json.dumps(result))
+        if omit_middle:
+            actual = presented.encode("utf-8")
+            omitted_start = len(original[:middle].encode("utf-8"))
+            omitted_end = len(original[:end].encode("utf-8"))
+            if (proof.get("reason") != "presented content differs from archive"
+                    or proof.get("presented_bytes") != len(actual)
+                    or proof.get("presented_sha256") != hashlib.sha256(actual).hexdigest()
+                    or not isinstance(proof.get("first_difference"), int)
+                    or not omitted_start <= proof["first_difference"] < omitted_end):
+                raise RuntimeError(json.dumps(result))
+        elif over_cap:
+            if proof.get("reason") != "tool result is truncated" or proof.get("presented_sha256") is not None:
+                raise RuntimeError(json.dumps(result))
+        elif failed:
+            if proof.get("reason") != "tool command failed" or proof.get("presented_sha256") is not None:
+                raise RuntimeError(json.dumps(result))
+        elif (proof.get("presented_bytes") != len(original.encode("utf-8"))
+              or proof.get("presented_sha256") != proof["archive_sha256"]):
+            raise RuntimeError(json.dumps(result))
         return {"case": name, "status": expected, "reason": proof.get("reason"),
                 "archive_bytes": proof["archive_bytes"], "presented_bytes": proof.get("presented_bytes"),
+                "first_difference": proof.get("first_difference"),
                 "archive_sha256": proof["archive_sha256"],
                 "presented_sha256": proof.get("presented_sha256")}
     finally:
@@ -95,6 +116,7 @@ def main():
         over_cap_archive = root / "m-over-cap.md"
         over_cap_archive.write_text(archive.read_text() + common * 6)
         results.append(run_case(codex, root, over_cap_archive, "read", False, over_cap=True))
+        results.append(run_case(codex, root, archive, "read", False, failed=True))
         print(json.dumps({"archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
                           "results": results}, indent=2))
 

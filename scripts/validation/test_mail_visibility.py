@@ -20,14 +20,15 @@ class MailVisibilityTest(unittest.TestCase):
                      + "EOF_MARKER\n")
         self.archive.write_text(self.mail)
 
-    def request(self, delivered, delivery="read", duplicate=False, raw=False, missing=False, codex=False, warning=False):
+    def request(self, delivered, delivery="read", duplicate=False, raw=False, missing=False, codex=False, warning=False, exit_code=0):
         trace = []
         model = ModelFixture("/unused", trace,
                              mail_probe=lambda data: observe(data, self.archive, "mail-read", delivery))
         self.addCleanup(model.close)
-        output = delivered if raw else json.dumps({"output": delivered, "exit_code": 0})
+        output = delivered if raw else json.dumps({"output": delivered, "exit_code": exit_code})
         if codex:
-            output = ("Chunk ID: abc123\nWall time: 0.001 seconds\nProcess exited with code 0\n"
+            output = ("Chunk ID: abc123\nWall time: 0.001 seconds\nProcess exited with code "
+                      + str(exit_code) + "\n"
                       "Original token count: 100\nOutput:\n"
                       + ("Warning: truncated output (original token count: 100)\n" if warning else "")
                       + delivered)
@@ -55,6 +56,8 @@ class MailVisibilityTest(unittest.TestCase):
         incomplete = self.request(omitted)
         self.assertEqual(incomplete["status"], "incomplete")
         self.assertEqual(incomplete["reason"], "presented content differs from archive")
+        self.assertEqual(incomplete["presented_bytes"], len(omitted.encode()))
+        self.assertEqual(incomplete["first_difference"], start)
         self.assertTrue(omitted.startswith(self.mail[:start]))
         self.assertTrue(omitted.endswith(self.mail[start + 400:]))
 
@@ -71,6 +74,9 @@ class MailVisibilityTest(unittest.TestCase):
         self.assertEqual(self.request("", duplicate=True)["status"], "incomplete")
         self.assertEqual(self.request(self.mail, missing=True)["reason"], "missing or ambiguous tool result")
         self.assertEqual(self.request(json.dumps({"markdown": self.mail}), "pop")["status"], "incomplete")
+        self.assertEqual(self.request(self.mail, exit_code=7)["reason"], "tool command failed")
+        self.assertEqual(self.request(self.mail, codex=True, exit_code=7)["reason"], "tool command failed")
+        self.assertEqual(self.request("Chunk ID: malformed", raw=True)["reason"], "unrecognized Codex tool wrapper")
 
 
 if __name__ == "__main__":
