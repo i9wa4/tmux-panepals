@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/i9wa4/tmux-panepals/internal/config"
 )
@@ -37,7 +38,7 @@ func SourceApprovalResolver(source config.Source) ApprovalResolver {
 			return "", nil
 		}
 		if topology.Reviewer == s.Caller.Role {
-			return "", ErrUnknown
+			return "", fmt.Errorf("caller %q is the configured command approver; execute-heredoc cannot self-approve; run it from another role", s.Caller.Role)
 		}
 		for _, b := range s.Bindings {
 			if b.Role == topology.Reviewer {
