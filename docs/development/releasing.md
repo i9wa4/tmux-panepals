@@ -78,5 +78,5 @@ completion. A successful release has:
 After release, confirm install discovery works:
 
 ```bash
-gh skill preview i9wa4/panepals panepals-send-message@vX.Y.Z
+gh skill preview i9wa4/tmux-panepals panepals-send-message@vX.Y.Z
 ```
