@@ -121,7 +121,8 @@
         "git-hooks": "git-hooks",
         "markdown-formatter": "markdown-formatter",
         "nixpkgs": "nixpkgs",
-        "treefmt-nix": "treefmt-nix"
+        "treefmt-nix": "treefmt-nix",
+        "waza-overlay": "waza-overlay"
       }
     },
     "treefmt-nix": {
@@ -141,6 +142,26 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "waza-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797306671,
+        "narHash": "sha256-NJ2yE3dVvkglloWRETreCt8UCt9+pEoZcgfZ+nthE1s=",
+        "owner": "i9wa4",
+        "repo": "waza-overlay",
+        "rev": "6c23f4e7aab3e62ea80e22b65359c1ab10d5476c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "i9wa4",
+        "repo": "waza-overlay",
         "type": "github"
       }
     }
