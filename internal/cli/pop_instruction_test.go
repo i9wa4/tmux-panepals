@@ -16,7 +16,7 @@ func TestPopReadInstructionMatchesTheRuntimeReader(t *testing.T) {
 		}
 	}
 	cat := popReadInstruction(path, env(""))
-	if want := "Read the complete file by running `cat '/home/example/it'\\''s/m-1.md'` directly through EOF. Do not use `execute-heredoc` for this read."; cat != want {
+	if want := "Read the complete file by running `cat '/home/example/it'\\''s/m-1.md'` directly through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."; cat != want {
 		t.Fatal(cat)
 	}
 	for _, value := range []string{"0", "true", "yes"} {
@@ -25,10 +25,10 @@ func TestPopReadInstructionMatchesTheRuntimeReader(t *testing.T) {
 		}
 	}
 	read := popReadInstruction(path, env("1"))
-	if want := "Read the complete file by calling the Read tool on `/home/example/it's/m-1.md` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read."; read != want {
+	if want := "Read the complete file by calling the Read tool on `/home/example/it's/m-1.md` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."; read != want {
 		t.Fatal(read)
 	}
-	if strings.Contains(read, "cat") {
+	if strings.Contains(read, "`cat ") {
 		t.Fatal("Read-tool wording must not suggest a shell command", read)
 	}
 }

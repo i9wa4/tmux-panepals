@@ -7,12 +7,14 @@ import "strings"
 // length limit, so the Read tool is the reliable way to read the whole archive.
 const claudeCodeEnv = "CLAUDECODE"
 
+const incompleteReadWarning = " If the tool result is truncated or omits any part, treat the message as incomplete."
+
 // popReadInstruction tells the agent how to read the whole claimed archive with
 // the file reader its runtime has. Other runtimes read files with `cat`.
 func popReadInstruction(path string, getenv func(string) string) string {
 	if getenv(claudeCodeEnv) == "1" {
-		return "Read the complete file by calling the Read tool on `" + path + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read."
+		return "Read the complete file by calling the Read tool on `" + path + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read." + incompleteReadWarning
 	}
 	quoted := "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
-	return "Read the complete file by running `cat " + quoted + "` directly through EOF. Do not use `execute-heredoc` for this read."
+	return "Read the complete file by running `cat " + quoted + "` directly through EOF. Do not use `execute-heredoc` for this read." + incompleteReadWarning
 }

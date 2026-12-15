@@ -31,6 +31,11 @@ path and a durable matching .pop.json receipt. The path remains valid after
 claim; failed stdout cannot resurrect delivery. Known positive inbound
 obligations may still produce response guidance on empty or failed POP.
 
+A partial or truncated tool result is an incomplete message. Read the full
+archive before claiming its contents were delivered. Each message includes
+the common recipient instructions so role, routing, and reply rules travel
+with the sender request.
+
 Read that complete Markdown through EOF, including its generated reply
 instructions. The notification does not select the POP result.
 No FIFO ordering is promised. POP does not close reply obligations. Both a
