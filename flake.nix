@@ -23,6 +23,10 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    waza-overlay = {
+      url = "github:i9wa4/waza-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     markdown-formatter = {
       url = "github:i9wa4/markdown-formatter";
       inputs = {
@@ -69,7 +73,7 @@
           fixtureBinary = config.packages.default.overrideAttrs (_: {
             doCheck = false;
           });
-          waza = pkgs.callPackage ./nix/packages/waza.nix { inherit system; };
+          waza = inputs.waza-overlay.packages.${system}.waza;
           actionsLock = pkgs.callPackage ./nix/packages/gh-actions-lock.nix { };
           triggerPython = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
           triggerSource = pkgs.lib.fileset.toSource {
