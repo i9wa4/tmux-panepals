@@ -57,8 +57,7 @@ an `editor` shell on the left and the `agent` role with its original explicit
 Codex command on the right. The original VDE `current-window` setting maps to
 a new window in the invoking session, or a dedicated session outside tmux; no
 existing window is modified. The same default `panepals.md` contains
-vde-layout's `env-a` and `env-b`: two
-columns of four and three roles, preserving their exact client, model, effort
-and permission arguments. Use `--dry-run` to inspect the selected commands.
+`env-a` and `env-b`, each with two columns of four and three roles.
+Use `--dry-run` to inspect the selected commands.
 Custom presets and both clients remain supported. Inspect `help config` before
 exporting a complete custom configuration.
