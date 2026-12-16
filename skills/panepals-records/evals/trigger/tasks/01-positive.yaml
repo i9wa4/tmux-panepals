@@ -1,7 +1,7 @@
 id: panepals-records-1
-name: positive 1
+name: consult shared approval record
 inputs:
-  prompt: Resume a task from its verified canonical work record.
+  prompt: Record this scoped human approval decision in shared approvals.md, including its source and limits, for the next handoff.
 expected:
   should_trigger: true
 graders:

@@ -1,7 +1,7 @@
 id: panepals-records-3
-name: resume known handoff record
+name: recall earlier PanePals exchange
 inputs:
-  prompt: Resume our ongoing task from the verified canonical work record named in the handoff after the chat context was lost.
+  prompt: Reconstruct my earlier PanePals exchange after lost chat context, using my own archived correspondence.
 expected:
   should_trigger: true
 graders:
