@@ -40,3 +40,22 @@
 4. Combine IDs only when they are all your claimed mail from the same sender
    and return route, and one response actually resolves all of them. Otherwise
    reply separately. Consult installed help for syntax and limits.
+
+## 2. Check a self-authored task update
+
+Before sending an update you wrote, check its material claims against the
+evidence you actually inspected. Name the issue, PR, commit or test in ordinary
+words beside its link or result; distinguish an observed outcome from an
+inference and say what remains unknown. Do not turn a sent message, passing
+local check or reviewer opinion into evidence of a later outcome.
+
+If the reader must decide something now, ask one concrete current question and
+name the choice it controls. Otherwise state the result or next action without
+adding a question. For consequential or disputed claims, use the existing
+review route to check the update against its sources before sending; report an
+evidence limit when a source is unavailable. This is a judgment check, not a
+transport guarantee or a required message format. It does not authorize a
+reviewer, send, or publication that the task has not otherwise authorized.
+
+This check applies to text you compose. When forwarding a supplied body
+unchanged, preserve its bytes as required in step 2 instead of rewriting it.
