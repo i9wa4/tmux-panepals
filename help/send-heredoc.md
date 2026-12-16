@@ -18,7 +18,10 @@ Use the same quoted opening and unquoted closing delimiter. A collision ends
 stdin early and can execute following body lines in the sender shell. This
 also applies to reply and external report heredocs.
 
-Required: --to <node|session:interface|POP'd-message-id[,POP'd-message-id...]>.
+Required: --to <node|session:node|POP'd-message-id[,POP'd-message-id...]>.
+An own-session `session:node` address follows the same local route as `node` for
+any sender that can reach that node by its bare name. A different-session
+address still requires the verified interface route.
 Optional: `--config <absolute-path>`. No positional arguments or reply flags.
 The nonterminal stdin body is 1–61440 bytes; JSON escaping and recovery metadata
 must also fit the durable-record limit, so some bodies have a smaller limit.
