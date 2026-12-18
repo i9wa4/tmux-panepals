@@ -12,7 +12,7 @@ daemon:
 
         Remind owners of overdue work and ask them to confirm their next action and a revised date. Follow up when agreed or when circumstances change.
 
-        Keep unresolved work open and follow it through the required checks and acceptance steps. Reply with what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision. If nothing needs action, say so briefly.
+        Keep unresolved work open and follow it through the required checks and acceptance steps. Record what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision in Backlog.md.
 presets:
   dev:
     columns:
@@ -76,6 +76,7 @@ clients or local models. No daemon or constant supervisor is started.
 graph LR
     agent --- coordinator
     messenger --- coordinator
+    heartbeat --- coordinator
     coordinator --- builder
     coordinator --- builder-alt
     coordinator --- review-lead
@@ -268,3 +269,14 @@ overlap.
 Follow the builder contract within the assigned scope. Work on independent
 read-only research or audit unless assigned primary ownership of a separate
 editing scope. Return findings through coordinator.
+
+## 10. `heartbeat`
+
+### 10.1. `role`
+
+Dedicated Backlog reminder sender.
+
+### 10.2. Contract
+
+Send reminders to the verified interface using `heartbeat --to INTERFACE_ROLE`.
+For recurring reminders, run `daemon -- heartbeat --to INTERFACE_ROLE`.

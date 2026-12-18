@@ -7,14 +7,35 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/i9wa4/tmux-panepals/internal/config"
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-// RunWorkspaceHeartbeat sends one durable, reply-required request through the
+const heartbeatRole = "heartbeat"
+
+var errHeartbeatTargetRequired = errors.New("heartbeat requires --to INTERFACE_ROLE; for example: panepals heartbeat --to coordinator")
+
+func heartbeatTargetArgs(args []string) (string, error) {
+	if len(args) != 2 || args[0] != "--to" || args[1] == "" || strings.HasPrefix(args[1], "-") {
+		return "", errHeartbeatTargetRequired
+	}
+	return args[1], nil
+}
+
+func validateHeartbeatTarget(topology config.WorkspaceTopology, to string) error {
+	if to == heartbeatRole || to != topology.InterfaceNode || !slices.Contains(topology.Edges[heartbeatRole], to) {
+		return errors.New("heartbeat --to must name the configured interface_node with an outgoing edge from heartbeat")
+	}
+	return nil
+}
+
+// RunWorkspaceHeartbeat sends one durable, reply-optional reminder through the
 // ordinary verified local route. The current CLI owns config and mail; daemon
 // never calls this function in-process.
 func RunWorkspaceHeartbeat(args []string) (retErr error) {
@@ -23,9 +44,13 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	out := mailOutput{trace: trace, facts: diagnostic.Facts{Mail: "not_attempted", Capture: "not_attempted", Notification: "not_attempted"}}
 	defer func() { retErr = finishMail(c, &out, retErr) }()
 	f := newWorkspaceFlags("heartbeat")
+	to := f.fs.String("to", "", "configured interface role")
 	source, err := f.source(args)
 	if err != nil {
 		return err
+	}
+	if *to == "" {
+		return errHeartbeatTargetRequired
 	}
 	if f.fs.NArg() != 0 {
 		return errors.New("heartbeat takes no positional arguments")
@@ -55,18 +80,20 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	if body == "" {
 		return errors.New("heartbeat default body is absent from selected panepals.md")
 	}
-	to := c.topology.InterfaceNode
-	if to == "" || !c.permits(to) || to == c.caller.Caller.Role {
-		return errors.New("heartbeat requires a verified outgoing edge to interface_node")
+	if c.caller.Caller.Role != heartbeatRole {
+		return errors.New("heartbeat requires the verified heartbeat pane")
 	}
-	if err := c.prepareRecipientContext(ctx, to, false); err != nil {
+	if err := validateHeartbeatTarget(c.topology, *to); err != nil {
+		return err
+	}
+	if err := c.prepareRecipientContext(ctx, *to, false); err != nil {
 		return err
 	}
 	out.RefreshEligible = true
 	var msg workspace.Message
 	err = retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var sendErr error
-		msg, sendErr = c.mail.Send(ctx, c.boundRuntime(), to, body, "", true)
+		msg, sendErr = c.mail.Send(ctx, c.boundRuntime(), *to, body, "", false)
 		return msg.ID == "", sendErr
 	})
 	if err == nil {
@@ -104,14 +131,26 @@ func RunScheduleNext(args []string) error {
 	}
 	task := f.fs.Arg(0)
 	// The daemon passes the child's whole argv; only the task selects a default.
-	heartbeat := f.fs.NArg() == 1 && task == "heartbeat"
+	heartbeat := task == heartbeatRole
+	var to string
+	if heartbeat {
+		to, err = heartbeatTargetArgs(f.fs.Args()[1:])
+		if err != nil {
+			return err
+		}
+	}
 	githubSync := f.fs.NArg() == 2 && task == "github-sync" && f.fs.Arg(1) != ""
 	if !heartbeat && !githubSync {
-		return errors.New("schedule-next requires heartbeat or github-sync ISSUE_URL")
+		return errors.New("schedule-next requires heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL")
 	}
 	topology, err := source.Load(context.Background())
 	if err != nil {
 		return err
+	}
+	if heartbeat {
+		if err := validateHeartbeatTarget(topology, to); err != nil {
+			return err
+		}
 	}
 	configured := topology.HeartbeatEvery
 	if task == "github-sync" {

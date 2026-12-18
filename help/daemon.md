@@ -1,18 +1,19 @@
-# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat | github-sync ISSUE_URL
+# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --to INTERFACE_ROLE | github-sync ISSUE_URL
 
-Opt-in foreground scheduler for one command, either `heartbeat` or
-`github-sync ISSUE_URL`. Start it in a tmux pane. Startup loads the selected
-configuration to verify the caller. An eligible role pane remains the caller.
-From an ordinary pane, the daemon looks for exactly one live eligible role pane
-in the same session and workspace. `github-sync` runs as the interface role
-and delivers Issue comments there. `heartbeat` runs as a non-interface sender
-with an outgoing edge to the interface and delivers the heartbeat to the
-interface. The `startup caller` line names the role running the command.
-If an ordinary pane has zero or multiple candidates, startup fails before
-scheduling. When several roles are eligible, start the daemon from the role
-pane you intend to use. The child still applies its usual routing and external
-channel checks. With the embedded configuration, `github-sync` derives its
-private mailbox from the verified interface; see `panepals help github-sync`.
+Opt-in foreground scheduler for one command, either
+`heartbeat --to <interface-role>` or `github-sync ISSUE_URL`. Start it in a tmux
+pane. Startup loads the selected configuration to verify the caller. An eligible
+role pane remains the caller. From an ordinary pane, the daemon looks for
+exactly one live eligible role pane in the same session and workspace.
+`github-sync` runs as the interface role and delivers Issue comments there.
+`heartbeat` runs from the dedicated `heartbeat` pane and delivers a reminder to
+the verified interface named by `--to`. The `startup caller` line names the role
+running the command. If an ordinary pane has zero or multiple candidates,
+startup fails before scheduling. When several roles are eligible, start the
+daemon from the role pane you intend to use. The child still applies its usual
+routing and external channel checks. With the embedded configuration,
+`github-sync` derives its private mailbox from the verified interface; see
+`panepals help github-sync`.
 
 The daemon asks the currently resolved `panepals` CLI for the next due time
 (`schedule-next`, given the same command and arguments), sleeps, then runs a
