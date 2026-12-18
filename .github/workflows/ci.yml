@@ -37,14 +37,15 @@ jobs:
             system: x86_64-linux
             timeout_minutes: 25
             lane: fixtures
-          - os: macos-latest
-            system: aarch64-darwin
-            timeout_minutes: 35
-            lane: package
-          - os: macos-latest
-            system: aarch64-darwin
-            timeout_minutes: 35
-            lane: fixtures
+          # 2026-12-19: Paused at the owner's request due to long macOS runner assignment waits.
+          # - os: macos-latest
+          #   system: aarch64-darwin
+          #   timeout_minutes: 35
+          #   lane: package
+          # - os: macos-latest
+          #   system: aarch64-darwin
+          #   timeout_minutes: 35
+          #   lane: fixtures
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     permissions:
