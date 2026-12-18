@@ -13,7 +13,6 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
-	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -31,6 +30,7 @@ type mailOutput struct {
 	MarkdownPath      **string                `json:"markdown_absolute_path,omitempty"`
 	Instruction       string                  `json:"instruction,omitempty"`
 	Notification      *workspace.NoticeResult `json:"notification,omitempty"`
+	GitHubIssueURL    string                  `json:"github_issue_url,omitempty"`
 	RecoveryMessageID string                  `json:"recovery_message_id,omitempty"`
 	Reason            string                  `json:"reason,omitempty"`
 }
@@ -323,15 +323,18 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 	if err != nil {
 		return err
 	}
+	var issueURL string
 	if !isReply {
 		// A new message needs an Issue to go to; nothing waits unaddressed.
 		claimPath, err := githubSyncBinding(b)
 		if err != nil {
 			return err
 		}
-		if _, _, err := githubsync.ReadClaim(claimPath); errors.Is(err, os.ErrNotExist) {
+		issueURL, err = readGithubSyncClaim(claimPath)
+		if errors.Is(err, os.ErrNotExist) {
 			return errors.New("no Issue is bound yet; run github-sync ISSUE_URL first")
-		} else if err != nil {
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -344,13 +347,16 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		if isReply {
 			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
 		} else {
-			msg, err = c.mail.SendRemote(ctx, rt, b, body)
+			msg, err = c.mail.SendRemote(ctx, rt, b, issueURL, body)
 		}
 		return msg.ID == "", err
 	})
 	noteMessage(trace, msg, c.caller.Caller.Role)
 	if retErr == nil {
 		out.facts.Mail = "committed"
+		if issueURL != "" {
+			out.GitHubIssueURL = issueURL
+		}
 	} else {
 		out.facts.Mail = "unknown"
 	}

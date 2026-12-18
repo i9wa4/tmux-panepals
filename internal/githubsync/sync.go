@@ -30,6 +30,7 @@ const (
 // file of the claimed request it answers (for GitHub input: "<comment-id>.md").
 type Report struct {
 	ID, Body, SourceFile string
+	FreshIssue           string
 	// Fresh marks a message the interface sent to the virtual recipient
 	// without answering a comment. CreatedAt is when it was committed.
 	Fresh     bool
@@ -83,16 +84,6 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		o.Now = time.Now
 	}
 	started := o.Now().UTC()
-	var claimedAt time.Time
-	if o.BindingPath != "" {
-		if err := claimBinding(o.BindingPath, o.Issue, started); err != nil {
-			return result, err
-		}
-		var err error
-		if _, claimedAt, err = ReadClaim(o.BindingPath); err != nil {
-			return result, err
-		}
-	}
 	unlock, err := lockState(o.StatePath)
 	if err != nil {
 		return result, err
@@ -101,12 +92,6 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	st, err := loadState(o.StatePath)
 	if err != nil {
 		return result, err
-	}
-	if st.FirstRunAt == "" {
-		st.FirstRunAt = started.Format(time.RFC3339Nano)
-		if err := saveState(o.StatePath, st); err != nil {
-			return result, err
-		}
 	}
 	if until, err := time.Parse(time.RFC3339, st.NotBefore); err == nil && o.Now().Before(until) {
 		result.Skipped = fmt.Sprintf("github-sync: skipped until %s (waiting as GitHub asked)", until.Format(time.RFC3339))
@@ -122,9 +107,25 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return result, save()
 	}
 
+	var claimedAt time.Time
+	if o.BindingPath != "" {
+		claimedAt, err = claimBinding(o.BindingPath, o.Issue, started, func() error {
+			return requirePrivateRepository(ctx, o)
+		})
+		if err != nil {
+			return repositoryFailure(o, result, err, wait)
+		}
+	}
+	if st.FirstRunAt == "" {
+		st.FirstRunAt = started.Format(time.RFC3339Nano)
+		if err := saveState(o.StatePath, st); err != nil {
+			return result, err
+		}
+	}
+
 	fetched, resp, err := fetchComments(ctx, o, &st)
 	if err != nil {
-		return result, err
+		return repositoryFailure(o, result, err, wait)
 	}
 	if resp != nil {
 		switch {
@@ -164,6 +165,50 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 	return post(ctx, o, &st, claimedAt, result, save, wait)
+}
+
+type repositoryHTTPError struct {
+	response Response
+}
+
+func (e *repositoryHTTPError) Error() string {
+	return fmt.Sprintf("GitHub returned HTTP %d while checking repository visibility", e.response.Status)
+}
+
+func requirePrivateRepository(ctx context.Context, o Options) error {
+	expected := o.Issue.Owner + "/" + o.Issue.Repo
+	resp, err := o.Client.Get(ctx, "repos/"+expected, "")
+	if err != nil {
+		return err
+	}
+	if resp.Status != http.StatusOK {
+		return &repositoryHTTPError{response: resp}
+	}
+	var repo struct {
+		FullName   string `json:"full_name"`
+		Private    bool   `json:"private"`
+		Visibility string `json:"visibility"`
+	}
+	if err := json.Unmarshal(resp.Body, &repo); err != nil {
+		return fmt.Errorf("cannot verify GitHub repository visibility: %w", err)
+	}
+	if !strings.EqualFold(repo.FullName, expected) || !repo.Private || repo.Visibility != "private" {
+		return errors.New("github-sync requires an Issue in the specified private GitHub repository")
+	}
+	return nil
+}
+
+func repositoryFailure(o Options, result Result, err error, wait func(string, time.Duration) (Result, error)) (Result, error) {
+	var visibility *repositoryHTTPError
+	if errors.As(err, &visibility) {
+		switch resp := visibility.response; {
+		case isRateLimit(resp):
+			return wait(fmt.Sprintf("HTTP %d rate limit", resp.Status), rateDelay(resp, o.Now()))
+		case resp.Status >= 500:
+			return wait(fmt.Sprintf("HTTP %d from GitHub", resp.Status), transientBackoff)
+		}
+	}
+	return result, err
 }
 
 func say(o Options, line string) {
@@ -208,6 +253,9 @@ func fetchComments(ctx context.Context, o Options, st *State) (fetchResult, *Res
 		endpoint, tag := commentsURL(o, *st, page), ""
 		if page == 1 {
 			tag = etag
+		}
+		if err := requirePrivateRepository(ctx, o); err != nil {
+			return out, nil, err
 		}
 		resp, err := o.Client.Get(ctx, endpoint, tag)
 		if err != nil {
@@ -336,12 +384,20 @@ func rateDelay(r Response, now time.Time) time.Duration {
 // another Issue or one seen before the first run, are never posted here.
 func replyTarget(o Options, st *State, claimedAt time.Time, report Report) (string, bool) {
 	if report.Fresh {
-		// A sourceless message goes to the claimed Issue only, and only when
-		// it was sent after both this Issue's first run and the current claim
-		// was made, so switching the claim, even back to an earlier Issue,
-		// never repeats an older message into an Issue.
+		if o.BindingPath == "" || report.CreatedAt.Before(claimedAt) {
+			return "", false
+		}
+		if report.FreshIssue != "" {
+			// A pinned report was queued against a published claim. That claim
+			// can predate initialization of the Issue state after an interruption.
+			if report.FreshIssue != o.Issue.URL() {
+				return "", false
+			}
+			return o.Issue.URL(), true
+		}
+		// Historical reports lack an exact Issue. Keep both time cutoffs.
 		first, err := time.Parse(time.RFC3339Nano, st.FirstRunAt)
-		if o.BindingPath == "" || err != nil || report.CreatedAt.Before(first) || report.CreatedAt.Before(claimedAt) {
+		if err != nil || report.CreatedAt.Before(first) {
 			return "", false
 		}
 		return o.Issue.URL(), true
@@ -383,6 +439,9 @@ func post(ctx context.Context, o Options, st *State, claimedAt time.Time, result
 				}
 			}
 			continue
+		}
+		if err := requirePrivateRepository(ctx, o); err != nil {
+			return repositoryFailure(o, result, err, wait)
 		}
 		text := replyText(target, report)
 		st.Pending[report.ID] = digest(text)

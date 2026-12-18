@@ -14,6 +14,7 @@ import (
 // SourceFile is the channel file name of the claimed request it answers; it is
 // empty for a report without one.
 type ExternalReport struct {
+	FreshIssue string
 	ID         string
 	State      string
 	Body       string
@@ -96,7 +97,7 @@ func (m Mail) ExternalReports(ctx context.Context, rt ExternalRuntime, b Externa
 			created, _ := time.Parse(time.RFC3339Nano, report.CreatedAt)
 			out = append(out, ExternalReport{
 				ID: report.ID, State: report.External.State, Body: report.Body, SourceFile: report.External.Filename,
-				Fresh: report.External.State == remoteMessageState, CreatedAt: created,
+				Fresh: report.External.State == remoteMessageState, FreshIssue: report.External.FreshIssue, CreatedAt: created,
 			})
 		}
 		return nil

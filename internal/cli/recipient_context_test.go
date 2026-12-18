@@ -48,7 +48,7 @@ func TestRecipientContextUsesLocalDisplayOnlyForHumanFields(t *testing.T) {
 	location := time.FixedZone("JST", 9*60*60)
 	msg := workspace.Message{ID: "m-20260101T000000.000000000Z-aA09Zz", From: "worker", To: "peer", CreatedAt: "2026-01-01T00:00:00Z"}
 	policy := config.RecipientPolicy{Footer: "Sent {timestamp}"}
-	rendered := renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", location)
+	rendered := renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location)
 	if !strings.Contains(rendered, "Timestamp: `2026-01-01T09:00:00+09:00`") || !strings.Contains(rendered, "Sent 2026-01-01T09:00:00+09:00") {
 		t.Fatal("recipient context did not localize both human-facing fields", rendered)
 	}
@@ -57,7 +57,7 @@ func TestRecipientContextUsesLocalDisplayOnlyForHumanFields(t *testing.T) {
 	}
 	for _, tc := range []struct{ recorded, want string }{{"", "unavailable"}, {"bad <timestamp>", "invalid timestamp"}} {
 		msg.CreatedAt = tc.recorded
-		rendered = renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", location)
+		rendered = renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location)
 		if !strings.Contains(rendered, "Timestamp: `"+tc.want+"`") || !strings.Contains(rendered, "Sent "+tc.want) || strings.Contains(rendered, tc.recorded+"`") && tc.recorded != "" {
 			t.Fatalf("recipient context mishandled %q: %s", tc.recorded, rendered)
 		}
@@ -142,7 +142,8 @@ func TestBuiltinCommonKeepsTypedResponsesSeparateFromOrdinaryMail(t *testing.T) 
 	}
 	if !strings.Contains(policy.Common, "For ordinary native mail") ||
 		!strings.Contains(policy.Common, "Execution requests use") ||
-		!strings.Contains(policy.Common, "external inbound requests use") {
+		!strings.Contains(policy.Common, "GitHub Issue requests use `send-heredoc`") ||
+		!strings.Contains(policy.Common, "filesystem\nreports use `channel-report-heredoc`") {
 		t.Fatal("bundled common contract does not scope direct sends", policy.Common)
 	}
 	base := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", NeedsReply: true, GuidanceVersion: 3}

@@ -30,6 +30,7 @@ type ExternalMessage struct {
 	Filename        string `json:"filename"`
 	ExchangeID      string `json:"exchange_id"`
 	Direction       string `json:"direction"`
+	FreshIssue      string `json:"fresh_issue,omitempty"`
 	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
@@ -67,6 +68,9 @@ func validateExternalMessage(m Message) error {
 	}
 	if !hashString(x.Binding) || !externalFilename(x.Filename) || !messageID(x.ExchangeID) || m.FromSession != "" || m.ToSession != "" {
 		return errors.New("invalid external message correlation")
+	}
+	if x.FreshIssue != "" && (x.Direction != "out" || x.State != remoteMessageState) {
+		return errors.New("only fresh messages may carry an Issue destination")
 	}
 	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
 		return errors.New("GitHub mail must be an ordinary incoming request")

@@ -113,10 +113,21 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 				return "", err
 			}
 		}
+		remoteIssue := ""
 		if builtin {
 			path = ""
+			if topology.InterfaceNode != "" && msg.To == topology.InterfaceNode {
+				session := name
+				if msg.ToSession != "" {
+					session = msg.ToSession
+				}
+				binding := embeddedGithubSyncBinding(c.mail.Store.StateRoot, recipientSnapshot.Root, session, msg.To)
+				if claimPath, err := githubSyncBinding(binding); err == nil {
+					remoteIssue, _ = readGithubSyncClaim(claimPath)
+				}
+			}
 		}
-		return renderRecipientContextDirectoryWithNotice(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice), nil
+		return renderRecipientContextDirectoryWithNoticeAtLocation(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice, remoteIssue, time.Local), nil
 	}
 	return nil
 }
@@ -181,10 +192,10 @@ func renderRecipientContextDirectory(policy config.RecipientPolicy, topology con
 }
 
 func renderRecipientContextDirectoryWithNotice(policy config.RecipientPolicy, topology config.WorkspaceTopology, path, localSession string, msg workspace.Message, interfaces []workspace.DirectoryInterface, directoryNotice string) string {
-	return renderRecipientContextDirectoryWithNoticeAtLocation(policy, topology, path, localSession, msg, interfaces, directoryNotice, time.Local)
+	return renderRecipientContextDirectoryWithNoticeAtLocation(policy, topology, path, localSession, msg, interfaces, directoryNotice, "", time.Local)
 }
 
-func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.RecipientPolicy, topology config.WorkspaceTopology, path, localSession string, msg workspace.Message, interfaces []workspace.DirectoryInterface, directoryNotice string, location *time.Location) string {
+func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.RecipientPolicy, topology config.WorkspaceTopology, path, localSession string, msg workspace.Message, interfaces []workspace.DirectoryInterface, directoryNotice, remoteIssue string, location *time.Location) string {
 	displayTime := localTimestamp(msg.CreatedAt, location)
 	session, from, to := localSession, msg.From, msg.To
 	if msg.External != nil && msg.External.GitHub {
@@ -220,6 +231,14 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		text.WriteString("\n### " + msg.To + " instructions\n\n" + generatedSection(role.Instructions) + "\n")
 	}
 	addresses, labels := recipientDirectoryContacts(topology, session, msg.To, interfaces)
+	if remoteIssue != "" {
+		addresses = append(addresses, workspace.RemoteRecipient)
+		sort.Strings(addresses)
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		labels[workspace.RemoteRecipient] = "GitHub Issue comment, Issue bound, posts on the next successful sync · " + remoteIssue
+	}
 	contacts := recipientContactsForAddresses(policy, addresses, labels)
 	mailGuidance := ""
 	if msg.Kind == "" && (msg.External == nil || msg.External.GitHub) {

@@ -36,10 +36,11 @@ graph LR
 ````
 
 Only this Markdown topology configures the commands. The optional foreground
-`daemon -- heartbeat` uses `daemon.defaults.heartbeat.every` and `.body` from
-the selected file through fresh CLI child invocations. TOML overlays, legacy
-daemon policy settings, legacy daemon startup/RPC and notifier registration are
-removed. State uses the absolute XDG_STATE_HOME or HOME/.local/state.
+`daemon -- heartbeat --to coordinator` uses `daemon.defaults.heartbeat.every`
+and `.body` from the selected file through fresh CLI child invocations. TOML
+overlays, legacy daemon policy settings, legacy daemon startup/RPC and notifier
+registration are removed. State uses the absolute XDG_STATE_HOME or
+HOME/.local/state.
 
 Optional external filesystem binding (frontmatter scalar strings):
 

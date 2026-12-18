@@ -19,13 +19,16 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 		args []string
 		ok   bool
 	}{
-		{[]string{"--", "heartbeat"}, true},
-		{[]string{"--every", "10s", "--", "heartbeat"}, true},
-		{[]string{"--every", "1s", "--", "heartbeat"}, true},
-		{[]string{"--every", "0s", "--", "heartbeat"}, false},
-		{[]string{"--every", "1us", "--", "heartbeat"}, false},
-		{[]string{"--config", "/tmp/panepals.md", "--", "heartbeat"}, true},
-		{[]string{"--config", "", "--", "heartbeat"}, false},
+		{[]string{"--", "heartbeat"}, false},
+		{[]string{"--", "heartbeat", "--to", "coordinator"}, true},
+		{[]string{"--", "heartbeat", "--to"}, false},
+		{[]string{"--", "heartbeat", "--to", ""}, false},
+		{[]string{"--every", "10s", "--", "heartbeat", "--to", "coordinator"}, true},
+		{[]string{"--every", "1s", "--", "heartbeat", "--to", "coordinator"}, true},
+		{[]string{"--every", "0s", "--", "heartbeat", "--to", "coordinator"}, false},
+		{[]string{"--every", "1us", "--", "heartbeat", "--to", "coordinator"}, false},
+		{[]string{"--config", "/tmp/panepals.md", "--", "heartbeat", "--to", "coordinator"}, true},
+		{[]string{"--config", "", "--", "heartbeat", "--to", "coordinator"}, false},
 		{[]string{"heartbeat"}, false},
 		{[]string{"--", "github-sync", "https://github.com/o/r/issues/1"}, true},
 		{[]string{"--every", "5s", "--", "github-sync", "https://github.com/o/r/issues/1"}, true},
@@ -37,8 +40,8 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 		{[]string{"--", "heartbeat", "extra"}, false},
 		{[]string{"--", "GitHub-Sync", "https://github.com/o/r/issues/1"}, false},
 		{[]string{"--", "sh", "-c", "true"}, false},
-		{[]string{"--every", "-1s", "--", "heartbeat"}, false},
-		{[]string{"--config", "relative.md", "--", "heartbeat"}, false},
+		{[]string{"--every", "-1s", "--", "heartbeat", "--to", "coordinator"}, false},
+		{[]string{"--config", "relative.md", "--", "heartbeat", "--to", "coordinator"}, false},
 	} {
 		_, err := parseDaemonArgs(tc.args)
 		if (err == nil) != tc.ok {
@@ -209,9 +212,9 @@ func TestParseDaemonArgsCarriesGithubSyncArgv(t *testing.T) {
 	if got != "--config /tmp/panepals.md schedule-next github-sync "+url {
 		t.Fatalf("schedule args: %q", got)
 	}
-	heartbeat, err := parseDaemonArgs([]string{"--", "heartbeat"})
-	if err != nil || heartbeat.Task != "heartbeat" || len(heartbeat.Args) != 0 ||
-		strings.Join(daemonChildArgs(heartbeat, "schedule-next"), " ") != "schedule-next heartbeat" {
+	heartbeat, err := parseDaemonArgs([]string{"--", "heartbeat", "--to", "coordinator"})
+	if err != nil || heartbeat.Task != "heartbeat" || len(heartbeat.Args) != 2 ||
+		strings.Join(daemonChildArgs(heartbeat, "schedule-next"), " ") != "schedule-next heartbeat --to coordinator" {
 		t.Fatalf("heartbeat options=%+v err=%v", heartbeat, err)
 	}
 }
@@ -260,7 +263,7 @@ func TestDaemonNextDueRejectsOtherTaskScheduleResponse(t *testing.T) {
 }
 
 func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
-	base := "---\ninterface_node: worker\ndaemon:\n  defaults:\n%s---\n## `edges`\n```mermaid\ngraph LR\nworker --- approver\n```\n## `worker`\nWorker instructions\n## `approver`\nApprover instructions\n"
+	base := "---\ninterface_node: worker\ndaemon:\n  defaults:\n%s---\n## `edges`\n```mermaid\ngraph LR\nworker --- approver\nheartbeat --- worker\n```\n## `worker`\nWorker instructions\n## `approver`\nApprover instructions\n"
 	both := "    github-sync:\n      every: 7s\n    heartbeat:\n      every: 30m\n      body: hello\n"
 	run := func(content string, args ...string) (scheduleResult, error) {
 		t.Helper()
@@ -290,13 +293,13 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 	if got, err := run(both, "github-sync", url); err != nil || got.Command != "github-sync" || got.Every != "7s" {
 		t.Fatalf("github-sync: %+v %v", got, err)
 	}
-	if got, err := run(both, "heartbeat"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
+	if got, err := run(both, "heartbeat", "--to", "worker"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
 		t.Fatalf("heartbeat: %+v %v", got, err)
 	}
 	if _, err := run("    heartbeat:\n      every: 30m\n      body: hello\n", "github-sync", url); err == nil || !strings.Contains(err.Error(), "github-sync interval is absent") {
 		t.Fatalf("absent github-sync default: %v", err)
 	}
-	if _, err := run("    github-sync:\n      every: 7s\n", "heartbeat"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
+	if _, err := run("    github-sync:\n      every: 7s\n", "heartbeat", "--to", "worker"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
 		t.Fatalf("absent heartbeat default: %v", err)
 	}
 	if _, err := run("    github-sync:\n      every: 500ms\n", "github-sync", url); err == nil {
@@ -369,12 +372,16 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("TMUX", socket+",0,0")
 	t.Setenv("TMUX_PANE", plain)
 	config := filepath.Join(base, "panepals.md")
-	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    github-sync:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
+	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    github-sync:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\nheartbeat --- coordinator\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
 	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	selectPane := func(task string) (string, string, error) {
-		return daemonStartupPane(context.Background(), daemonOptions{Config: config, Task: task})
+		options := daemonOptions{Config: config, Task: task}
+		if task == "heartbeat" {
+			options.Args = []string{"--to", "coordinator"}
+		}
+		return daemonStartupPane(context.Background(), options)
 	}
 	assertCount := func(task string, count int) {
 		t.Helper()
@@ -385,7 +392,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	assertCount("heartbeat", 0)
 	assertCount("github-sync", 0)
 	add := func(role string) string {
-		pane := run("split-window", "-d", "-t", plain, "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
+		pane := run("new-window", "-d", "-t", "work", "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
 		run("select-pane", "-t", pane, "-T", role)
 		return pane
 	}
@@ -394,8 +401,10 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		t.Fatalf("github-sync caller: %s %s %v", pane, role, err)
 	}
 	assertCount("heartbeat", 0)
-	senderPane := add("worker")
-	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "worker" {
+	add("worker")
+	assertCount("heartbeat", 0)
+	senderPane := add("heartbeat")
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "heartbeat" {
 		t.Fatalf("heartbeat sender: %s %s %v", pane, role, err)
 	}
 	bin := filepath.Join(base, "bin")
@@ -410,7 +419,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("POSTMAN_TEST_PANE", out)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, tc := range []struct{ task, pane, role string }{
-		{"heartbeat", senderPane, "worker"},
+		{"heartbeat", senderPane, "heartbeat"},
 		{"github-sync", interfacePane, "coordinator"},
 	} {
 		reader, writer, err := os.Pipe()
@@ -422,6 +431,8 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		args := []string{"--config", config, "--every", "1s", "--", tc.task}
 		if tc.task == "github-sync" {
 			args = append(args, "https://github.com/o/r/issues/1")
+		} else {
+			args = append(args, "--to", "coordinator")
 		}
 		runErr := RunDaemon(args)
 		os.Stderr = oldStderr
@@ -438,9 +449,8 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		}
 	}
 	add("helper")
-	assertCount("heartbeat", 2)
 	t.Setenv("TMUX_PANE", senderPane)
-	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "worker" {
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "heartbeat" {
 		t.Fatalf("existing sender caller changed: %s %s %v", pane, role, err)
 	}
 	t.Setenv("TMUX_PANE", interfacePane)
@@ -448,6 +458,8 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		t.Fatalf("interface caller silently retargeted heartbeat: %v", err)
 	}
 	t.Setenv("TMUX_PANE", plain)
+	add("heartbeat")
+	assertCount("heartbeat", 2)
 	add("coordinator")
 	assertCount("github-sync", 2)
 	t.Setenv("TMUX_PANE", interfacePane)

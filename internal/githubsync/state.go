@@ -133,37 +133,42 @@ type claim struct {
 // claimBinding makes the first Issue run on a binding its only Issue. A later
 // run with another Issue is refused; the same Issue continues. There is no
 // release step: removing the claim file switches Issues.
-func claimBinding(path string, issue Issue, now time.Time) error {
+func claimBinding(path string, issue Issue, now time.Time, verify func() error) (time.Time, error) {
 	unlock, err := lockState(path)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	defer unlock()
 	held, at, err := ReadClaim(path)
-	if errors.Is(err, os.ErrNotExist) {
-		out, err := json.MarshalIndent(claim{Version: 1, IssueURL: issue.URL(), ClaimedAt: now.UTC().Format(time.RFC3339Nano)}, "", "  ")
-		if err != nil {
-			return err
-		}
-		return writeAtomic(path, append(out, '\n'))
-	}
-	if err != nil {
-		return err
+	newClaim := errors.Is(err, os.ErrNotExist)
+	if newClaim {
+		held, at = issue.URL(), now
+	} else if err != nil {
+		return time.Time{}, err
 	}
 	if held != issue.URL() {
-		return fmt.Errorf("this interface binding is claimed by %s; github-sync will not run for %s (to switch Issues, remove the claim file %s)", held, issue.URL(), path)
+		return time.Time{}, fmt.Errorf("this interface binding is claimed by %s; github-sync will not run for %s (to switch Issues, remove the claim file %s)", held, issue.URL(), path)
 	}
-	// An older claim file lacks claimed_at. The same Issue's run records it,
-	// using the time ReadClaim derived from the file, not now, so the cutoff
-	// does not move.
-	if raw, err := os.ReadFile(path); err == nil && !strings.Contains(string(raw), `"claimed_at"`) {
-		out, err := json.MarshalIndent(claim{Version: 1, IssueURL: held, ClaimedAt: at.UTC().Format(time.RFC3339Nano)}, "", "  ")
-		if err != nil {
-			return err
+	if newClaim {
+		if err := verify(); err != nil {
+			return time.Time{}, err
 		}
-		return writeAtomic(path, append(out, '\n'))
 	}
-	return nil
+	if !newClaim {
+		// Preserve the cutoff when upgrading an older claim.
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if strings.Contains(string(raw), `"claimed_at"`) {
+			return at, nil
+		}
+	}
+	out, err := json.MarshalIndent(claim{Version: 1, IssueURL: held, ClaimedAt: at.UTC().Format(time.RFC3339Nano)}, "", "  ")
+	if err != nil {
+		return time.Time{}, err
+	}
+	return at, writeAtomic(path, append(out, '\n'))
 }
 
 // ReadClaim returns the Issue URL an external binding is claimed by and when
