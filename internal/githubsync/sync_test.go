@@ -48,11 +48,20 @@ type fakeClient struct {
 	gets     []getCall
 	posts    []string
 	getFn    func(endpoint, etag string) (Response, bool)
+	repoFn   func(endpoint string) Response
 	postFn   func(body string) (Response, error)
 	nextID   int64
 }
 
 func (f *fakeClient) Get(_ context.Context, endpoint, etag string) (Response, error) {
+	// Keep metadata calls separate from the comment paging and ETag assertions.
+	if !strings.Contains(endpoint, "?") {
+		if f.repoFn != nil {
+			return f.repoFn(endpoint), nil
+		}
+		return Response{Status: http.StatusOK, Body: fmt.Appendf(nil,
+			`{"full_name":%q,"private":true,"visibility":"private"}`, strings.TrimPrefix(endpoint, "repos/"))}, nil
+	}
 	f.gets = append(f.gets, getCall{endpoint, etag})
 	if f.getFn != nil {
 		if resp, ok := f.getFn(endpoint, etag); ok {

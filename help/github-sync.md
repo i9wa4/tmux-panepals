@@ -15,6 +15,13 @@ use `pop` to receive Issue comments, `send-heredoc --to <claimed-message-id>`
 to reply, and `send-heredoc --to remote` to start a conversation. Without the
 daemon or a separate scheduler, `github-sync ISSUE_URL` runs only when invoked.
 
+For a bound Issue, the embedded interface's “You can talk to” list shows
+`remote` as a GitHub Issue contact with the exact URL. A new message sent
+with `send-heredoc --to remote` queues for that URL. The send result includes
+`github_issue_url`, and the next successful sync posts the comment. Someone
+with access can start a request by adding a comment to the Issue and read the
+reply in the same thread.
+
 When PanePals loads a `panepals.md` file, `github-sync` uses that file's
 external binding. See `panepals help external-filesystem-channel` for the
 binding fields and the standalone filesystem channel commands.
@@ -24,9 +31,13 @@ integrations can comment in GitHub. PanePals accepts requests from anyone who
 can comment on the Issue. Execution approvals and decisions use their existing
 local procedures.
 
+Each pass verifies GitHub reports the repository as private before reading
+or posting comments.
+
 ## 1. One pass
 
-1. Fetch the comments updated since the newest one already seen
+1. Verify the repository is private, then fetch comments updated since the
+   newest one already seen
    (`since`, one conditional request; an unchanged answer, HTTP 304, ends the
    fetch) and page only when a page is full.
 2. Each new comment, by id, becomes the channel file `<comment-id>.md` with the

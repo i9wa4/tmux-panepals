@@ -47,6 +47,19 @@ func githubSyncBinding(b workspace.ExternalBinding) (string, error) {
 	return filepath.Join(home, "bindings", b.Key()+".json"), nil
 }
 
+// readGithubSyncClaim accepts only canonical Issue URLs for display and routing.
+func readGithubSyncClaim(path string) (string, error) {
+	url, _, err := githubsync.ReadClaim(path)
+	if err != nil {
+		return "", err
+	}
+	issue, err := githubsync.ParseIssueURL(url)
+	if err != nil || issue.URL() != url {
+		return "", errors.New("the GitHub Issue claim has an invalid URL")
+	}
+	return url, nil
+}
+
 func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
 	if !c.source.Builtin || c.topology.ExternalRoot != "" {
 		return c.externalBinding(ctx)
@@ -59,11 +72,15 @@ func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (worksp
 	if node == "" || node != c.caller.Caller.Role {
 		return rt, workspace.ExternalBinding{}, errors.New("github-sync requires the verified interface pane")
 	}
-	b := workspace.ExternalBinding{Workspace: c.caller.Root, Session: rt.Name(), Node: node, GitHub: true}
+	return rt, embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), node), nil
+}
+
+func embeddedGithubSyncBinding(stateRoot, root, session, node string) workspace.ExternalBinding {
+	b := workspace.ExternalBinding{Workspace: root, Session: session, Node: node, GitHub: true}
 	// Derive the private channel directory from the native identity, before
 	// adding its path to the binding key used by the Issue claim and mail.
-	b.Root = filepath.Join(filepath.Dir(c.mail.Store.StateRoot), "panepals-github-sync", b.Key())
-	return rt, b, nil
+	b.Root = filepath.Join(filepath.Dir(stateRoot), "panepals-github-sync", b.Key())
+	return b
 }
 
 // githubSyncChannel adapts the verified external channel to the pass.
@@ -112,7 +129,7 @@ func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, er
 	}
 	out := make([]githubsync.Report, 0, len(reports))
 	for _, report := range reports {
-		out = append(out, githubsync.Report{ID: report.ID, Body: report.Body, SourceFile: report.SourceFile, Fresh: report.Fresh, CreatedAt: report.CreatedAt})
+		out = append(out, githubsync.Report{ID: report.ID, Body: report.Body, SourceFile: report.SourceFile, Fresh: report.Fresh, FreshIssue: report.FreshIssue, CreatedAt: report.CreatedAt})
 	}
 	return out, nil
 }

@@ -30,6 +30,7 @@ const (
 // file of the claimed request it answers (for GitHub input: "<comment-id>.md").
 type Report struct {
 	ID, Body, SourceFile string
+	FreshIssue           string
 	// Fresh marks a message the interface sent to the virtual recipient
 	// without answering a comment. CreatedAt is when it was committed.
 	Fresh     bool
@@ -83,16 +84,6 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		o.Now = time.Now
 	}
 	started := o.Now().UTC()
-	var claimedAt time.Time
-	if o.BindingPath != "" {
-		if err := claimBinding(o.BindingPath, o.Issue, started); err != nil {
-			return result, err
-		}
-		var err error
-		if _, claimedAt, err = ReadClaim(o.BindingPath); err != nil {
-			return result, err
-		}
-	}
 	unlock, err := lockState(o.StatePath)
 	if err != nil {
 		return result, err
@@ -101,12 +92,6 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	st, err := loadState(o.StatePath)
 	if err != nil {
 		return result, err
-	}
-	if st.FirstRunAt == "" {
-		st.FirstRunAt = started.Format(time.RFC3339Nano)
-		if err := saveState(o.StatePath, st); err != nil {
-			return result, err
-		}
 	}
 	if until, err := time.Parse(time.RFC3339, st.NotBefore); err == nil && o.Now().Before(until) {
 		result.Skipped = fmt.Sprintf("github-sync: skipped until %s (waiting as GitHub asked)", until.Format(time.RFC3339))
@@ -120,6 +105,32 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		result.Skipped = fmt.Sprintf("github-sync: skipped until %s (%s)", until.Format(time.RFC3339), reason)
 		say(o, result.Skipped)
 		return result, save()
+	}
+
+	var claimedAt time.Time
+	verify := func() error { return requirePrivateRepository(ctx, o) }
+	if o.BindingPath != "" {
+		claimedAt, err = claimBinding(o.BindingPath, o.Issue, started, verify)
+	} else {
+		err = verify()
+	}
+	if err != nil {
+		var visibility *repositoryHTTPError
+		if errors.As(err, &visibility) {
+			switch resp := visibility.response; {
+			case isRateLimit(resp):
+				return wait(fmt.Sprintf("HTTP %d rate limit", resp.Status), rateDelay(resp, o.Now()))
+			case resp.Status >= 500:
+				return wait(fmt.Sprintf("HTTP %d from GitHub", resp.Status), transientBackoff)
+			}
+		}
+		return result, err
+	}
+	if st.FirstRunAt == "" {
+		st.FirstRunAt = started.Format(time.RFC3339Nano)
+		if err := saveState(o.StatePath, st); err != nil {
+			return result, err
+		}
 	}
 
 	fetched, resp, err := fetchComments(ctx, o, &st)
@@ -164,6 +175,37 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		}
 	}
 	return post(ctx, o, &st, claimedAt, result, save, wait)
+}
+
+type repositoryHTTPError struct {
+	response Response
+}
+
+func (e *repositoryHTTPError) Error() string {
+	return fmt.Sprintf("GitHub returned HTTP %d while checking repository visibility", e.response.Status)
+}
+
+func requirePrivateRepository(ctx context.Context, o Options) error {
+	expected := o.Issue.Owner + "/" + o.Issue.Repo
+	resp, err := o.Client.Get(ctx, "repos/"+expected, "")
+	if err != nil {
+		return err
+	}
+	if resp.Status != http.StatusOK {
+		return &repositoryHTTPError{response: resp}
+	}
+	var repo struct {
+		FullName   string `json:"full_name"`
+		Private    bool   `json:"private"`
+		Visibility string `json:"visibility"`
+	}
+	if err := json.Unmarshal(resp.Body, &repo); err != nil {
+		return fmt.Errorf("cannot verify GitHub repository visibility: %w", err)
+	}
+	if !strings.EqualFold(repo.FullName, expected) || !repo.Private || repo.Visibility != "private" {
+		return errors.New("github-sync requires an Issue in the specified private GitHub repository")
+	}
+	return nil
 }
 
 func say(o Options, line string) {
@@ -336,6 +378,9 @@ func rateDelay(r Response, now time.Time) time.Duration {
 // another Issue or one seen before the first run, are never posted here.
 func replyTarget(o Options, st *State, claimedAt time.Time, report Report) (string, bool) {
 	if report.Fresh {
+		if report.FreshIssue != "" && report.FreshIssue != o.Issue.URL() {
+			return "", false
+		}
 		// A sourceless message goes to the claimed Issue only, and only when
 		// it was sent after both this Issue's first run and the current claim
 		// was made, so switching the claim, even back to an earlier Issue,
