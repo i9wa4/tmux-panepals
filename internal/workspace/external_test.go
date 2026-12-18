@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type externalTestRuntime struct{ *storedRuntime }
@@ -91,6 +92,54 @@ func TestExternalFreshInputPassesFullPageOfAttemptedReadArchives(t *testing.T) {
 	}
 }
 
+func TestExternalOmittedFreshAfterDuplicatesPrecedesActionableRead(t *testing.T) {
+	ctx := context.Background()
+	m, rt, b := externalFixture(t)
+	for i := 0; i < 17; i++ {
+		name := fmt.Sprintf("aaa-%02d.md", i)
+		publishExternal(t, b, name, "duplicate")
+		result, err := m.SyncExternal(ctx, rt, b)
+		if err != nil || len(result.Accepted) != 1 {
+			t.Fatalf("seed %d: accepted=%d err=%v", i, len(result.Accepted), err)
+		}
+		err = m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+			runtime, err := privateDir(ws, "runtime", false)
+			if err != nil {
+				return err
+			}
+			defer runtime.Close()
+			notices, err := privateDir(runtime, "notices", true)
+			if err != nil {
+				return err
+			}
+			defer notices.Close()
+			return replaceJSON(notices, result.Accepted[0].MessageID+".json", noticeRecord{Version: 1, MessageID: result.Accepted[0].MessageID, Recipient: snapshot.Caller, Status: "unknown"})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Keep one separate historical READ archive actionable. The duplicate
+	// fresh filenames all have durable notification reservations.
+	publishExternal(t, b, "zzz-old.md", "old")
+	old, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(old.Accepted) != 1 || old.Accepted[0].Filename != "zzz-old.md" {
+		t.Fatalf("seed old READ: accepted=%+v err=%v", old.Accepted, err)
+	}
+	for i := 0; i < 17; i++ {
+		publishExternal(t, b, fmt.Sprintf("aaa-%02d.md", i), "duplicate")
+	}
+	publishExternal(t, b, "aaa-17.md", "fresh")
+	page, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(page.Accepted) != 0 || !page.More {
+		t.Fatalf("omitted fresh must defer actionable READ: accepted=%d more=%t err=%v", len(page.Accepted), page.More, err)
+	}
+	next, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(next.Accepted) != 2 || next.Accepted[0].Filename != "aaa-17.md" || next.Accepted[1].Filename != "zzz-old.md" || next.More {
+		t.Fatalf("continuation must handle fresh before READ: accepted=%+v more=%t err=%v", next.Accepted, next.More, err)
+	}
+}
+
 func TestChannelInputNamesBeyond4096AndMalformedTail(t *testing.T) {
 	dir := t.TempDir()
 	for i := 4096; i >= 0; i-- {
@@ -104,15 +153,211 @@ func TestChannelInputNamesBeyond4096AndMalformedTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	names, err := channelInputNames(context.Background(), root)
-	if err != nil || len(names) != 4097 || names[0] != "request-00000.md" || names[len(names)-1] != "request-04096.md" {
+	names, omitted, err := channelInputNames(context.Background(), root, nil)
+	if err != nil || !omitted || len(names) != 17 || names[0] != "request-00000.md" || names[len(names)-1] != "request-00016.md" {
 		t.Fatalf("large channel scan: %d names, %v", len(names), err)
+	}
+	late, lateOmitted, err := channelInputNames(context.Background(), root, func(name string) (bool, error) {
+		return name >= "request-04080.md", nil
+	})
+	if err != nil || lateOmitted || len(late) != 17 || late[0] != "request-04080.md" || late[16] != "request-04096.md" {
+		t.Fatalf("late actionable names: %d names, %v", len(late), err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "bad name.md"), []byte("bad"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if names, err := channelInputNames(context.Background(), root); err == nil || names != nil {
+	if names, _, err := channelInputNames(context.Background(), root, nil); err == nil || names != nil {
 		t.Fatalf("malformed tail was accepted: %d names, %v", len(names), err)
+	}
+}
+
+func TestExternalLargeChannelReadAndInboxContinuation(t *testing.T) {
+	ctx := context.Background()
+	m, rt, b := externalFixture(t)
+	publishExternal(t, b, "old-00000.md", "old")
+	first, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(first.Accepted) != 1 {
+		t.Fatalf("seed archive: %+v %v", first, err)
+	}
+	seed := first.Accepted[0].message
+	err = m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+		runtime, err := privateDir(ws, "runtime", false)
+		if err != nil {
+			return err
+		}
+		defer runtime.Close()
+		notices, err := privateDir(runtime, "notices", true)
+		if err != nil {
+			return err
+		}
+		defer notices.Close()
+		for i := 0; i < 4097; i++ {
+			msg := seed
+			if i != 0 {
+				external := *seed.External
+				msg.External = &external
+				msg.ID = fmt.Sprintf("m-%032x", 100000+i)
+				msg.InputRequestID = fmt.Sprintf("ireq_%032x", 100000+i)
+				msg.External.Filename = fmt.Sprintf("old-%05d.md", i)
+				msg.External.ExchangeID = msg.ID
+				raw, err := encodeMessage(msg)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(mailPath(m, externalRole(b.key()), "sent", msg.ID), raw, 0o600); err != nil {
+					return err
+				}
+				if err := os.WriteFile(filepath.Join(b.Root, "read", msg.External.Filename), []byte("old"), 0o600); err != nil {
+					return err
+				}
+			}
+			if err := replaceJSON(notices, msg.ID+".json", noticeRecord{Version: 1, MessageID: msg.ID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quietStart := time.Now()
+	quiet, err := m.SyncExternal(ctx, rt, b)
+	t.Logf("4097 attempted read archives quiet pass elapsed=%s; selected names bounded at 17", time.Since(quietStart))
+	if err != nil || len(quiet.Accepted) != 0 || quiet.More {
+		t.Fatalf("quiet attempted archive pass: accepted=%d more=%t err=%v", len(quiet.Accepted), quiet.More, err)
+	}
+	for i := 0; i < 17; i++ {
+		publishExternal(t, b, fmt.Sprintf("new-%05d.md", i), "new")
+	}
+	page, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(page.Accepted) != 16 || !page.More {
+		t.Fatalf("first actionable page: %+v %v", page, err)
+	}
+	for i, item := range page.Accepted {
+		if item.Filename != fmt.Sprintf("new-%05d.md", i) {
+			t.Fatalf("wrong first page order: %s at %d", item.Filename, i)
+		}
+	}
+	err = m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+		runtime, err := privateDir(ws, "runtime", false)
+		if err != nil {
+			return err
+		}
+		defer runtime.Close()
+		notices, err := privateDir(runtime, "notices", true)
+		if err != nil {
+			return err
+		}
+		defer notices.Close()
+		for _, item := range page.Accepted {
+			if err := replaceJSON(notices, item.MessageID+".json", noticeRecord{Version: 1, MessageID: item.MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(next.Accepted) != 1 || next.Accepted[0].Filename != "new-00016.md" || next.More {
+		t.Fatalf("continuation beyond attempted archives: accepted=%d more=%t err=%v", len(next.Accepted), next.More, err)
+	}
+	err = m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+		runtime, err := privateDir(ws, "runtime", false)
+		if err != nil {
+			return err
+		}
+		defer runtime.Close()
+		notices, err := privateDir(runtime, "notices", true)
+		if err != nil {
+			return err
+		}
+		defer notices.Close()
+		if err := replaceJSON(notices, next.Accepted[0].MessageID+".json", noticeRecord{Version: 1, MessageID: next.Accepted[0].MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
+			return err
+		}
+		for i := 0; i < 17; i++ {
+			id := seed.ID
+			if i != 0 {
+				id = fmt.Sprintf("m-%032x", 100000+i)
+			}
+			if err := notices.Remove(id + ".json"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivedPage, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(archivedPage.Accepted) != 16 || !archivedPage.More {
+		t.Fatalf("archived read page: accepted=%d more=%t err=%v", len(archivedPage.Accepted), archivedPage.More, err)
+	}
+	for i, item := range archivedPage.Accepted {
+		if item.Filename != fmt.Sprintf("old-%05d.md", i) {
+			t.Fatalf("wrong archived page order: %s at %d", item.Filename, i)
+		}
+	}
+	err = m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+		runtime, err := privateDir(ws, "runtime", false)
+		if err != nil {
+			return err
+		}
+		defer runtime.Close()
+		notices, err := privateDir(runtime, "notices", true)
+		if err != nil {
+			return err
+		}
+		defer notices.Close()
+		for _, item := range archivedPage.Accepted {
+			if err := replaceJSON(notices, item.MessageID+".json", noticeRecord{Version: 1, MessageID: item.MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(last.Accepted) != 1 || last.Accepted[0].Filename != "old-00016.md" || last.More {
+		t.Fatalf("archived read continuation: accepted=%d more=%t err=%v", len(last.Accepted), last.More, err)
+	}
+}
+
+func TestExternalTerminalReportWithLargeUnrelatedInterfaceMail(t *testing.T) {
+	ctx := context.Background()
+	m, rt, b := externalFixture(t)
+	publishExternal(t, b, "request.md", "exact request")
+	first, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(first.Accepted) != 1 {
+		t.Fatalf("intake: %+v %v", first, err)
+	}
+	claim := claimExternal(t, m, rt)
+	sample := claim.Message
+	sample.External = nil
+	sample.Body = "unrelated"
+	for i := 0; i < 4098; i++ {
+		msg := sample
+		msg.ID = fmt.Sprintf("m-%032x", 200000+i)
+		msg.InputRequestID = fmt.Sprintf("ireq_%032x", 200000+i)
+		raw, err := encodeMessage(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		box := "inbox"
+		if i%2 == 0 {
+			box = "read"
+		}
+		if err := os.WriteFile(mailPath(m, b.Node, box, msg.ID), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report, err := m.ReportExternal(ctx, rt, b, claim.Message.ID, "done", "", "exact terminal answer")
+	if err != nil || report.External == nil || report.External.State != "done" {
+		t.Fatalf("terminal report through unrelated mail: %+v %v", report, err)
 	}
 }
 
