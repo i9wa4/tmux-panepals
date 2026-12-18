@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
 const (
@@ -20,6 +23,7 @@ const (
 
 type daemonOptions struct {
 	Config string
+	Pane   string
 	Every  time.Duration
 	Task   string
 	// Args follows the task and is passed through unchanged to the child and
@@ -165,6 +169,9 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 	args = append(args, options.Task)
 	args = append(args, options.Args...)
 	cmd := exec.CommandContext(ctx, path, args...)
+	if options.Pane != "" {
+		cmd.Env = append(os.Environ(), "TMUX_PANE="+options.Pane)
+	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -203,9 +210,59 @@ func daemonLoop(ctx context.Context, next func(context.Context) (time.Time, erro
 	}
 }
 
-// RunDaemon is intentionally only a foreground scheduler. It never opens the
-// config, mail store, GitHub client or agent runtime, and never interprets the
-// child command's output.
+// daemonStartupPane binds a plain-pane invocation to one existing role pane.
+// The actual work child rechecks identity, edges and destinations as usual.
+func daemonStartupPane(ctx context.Context, options daemonOptions) (string, string, error) {
+	f := newWorkspaceFlags("daemon")
+	args := []string{}
+	if options.Config != "" {
+		args = []string{"--config", options.Config}
+	}
+	source, err := f.source(args)
+	if err != nil {
+		return "", "", err
+	}
+	topology, err := source.Load(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
+	if err != nil {
+		return "", "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	allowed := []string{}
+	if options.Task == "github-sync" {
+		allowed = append(allowed, topology.InterfaceNode)
+	} else {
+		for _, role := range topology.Nodes {
+			if role == topology.InterfaceNode {
+				continue
+			}
+			for _, peer := range topology.Edges[role] {
+				if peer == topology.InterfaceNode {
+					allowed = append(allowed, role)
+					break
+				}
+			}
+		}
+	}
+	rt := workspace.Tmux{
+		Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
+		ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
+	}
+	pane, role, err := rt.FindUniqueRolePane(ctx, allowed)
+	if err != nil {
+		return "", "", fmt.Errorf("%s daemon startup: %w", options.Task, err)
+	}
+	return pane, role, nil
+}
+
+// RunDaemon is a foreground scheduler. At startup it resolves one verified
+// role pane; the work child still owns current config, identity and delivery.
 func RunDaemon(args []string) error {
 	options, err := parseDaemonArgs(args)
 	if err != nil {
@@ -213,6 +270,12 @@ func RunDaemon(args []string) error {
 	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()
+	pane, role, err := daemonStartupPane(ctx, options)
+	if err != nil {
+		return err
+	}
+	options.Pane = pane
+	_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
 	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
 		return daemonNextDue(ctx, options)
 	}, func(ctx context.Context) error {
