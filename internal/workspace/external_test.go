@@ -20,7 +20,7 @@ func externalFixture(t *testing.T) (Mail, externalTestRuntime, ExternalBinding) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := ExternalBinding{filepath.Join(tempRoot, "external"), "~/repo", "team", "worker"}
+	b := ExternalBinding{Root: filepath.Join(tempRoot, "external"), Workspace: "~/repo", Session: "team", Node: "worker"}
 	if _, err := m.SyncExternal(context.Background(), rt, b); err != nil {
 		t.Fatal(err)
 	}
