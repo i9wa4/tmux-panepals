@@ -308,8 +308,9 @@ POSTMAN_BODY_7f4c39b2
 For every send, choose a fresh quoted delimiter absent as a complete body
 line; see `help send-heredoc`.
 
-`--to` is the only dedicated option. A configured local node or authorized
-direct `session:interface-node` route creates a new reply-required request.
+`--to` is the only dedicated option. A configured local node, its own-session
+`session:node` form, or an authorized direct `session:interface-node` route
+creates a new reply-required request.
 A claimed original reply-required request ID replies to that request's exact
 sender and return route; the CLI recovers correlation from its read archive and
 receipt. An ordinary reply's message ID is rejected as a reply target. To

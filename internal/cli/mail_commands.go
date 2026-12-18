@@ -205,10 +205,20 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		return c.sendRemote(ctx, trace, &out, isReply, ids, body)
 	}
 	recipient := *to
-	if _, role, cross := strings.Cut(*to, ":"); cross {
-		recipient = role
-	}
 	crossSession := strings.Contains(*to, ":")
+	var caller workspace.NamedRuntime
+	if crossSession {
+		session, role, _ := strings.Cut(*to, ":")
+		recipient = role
+		caller, err = c.namedCaller(ctx)
+		if err != nil {
+			return err
+		}
+		if strings.Count(*to, ":") == 1 && session == caller.Name() {
+			*to = role
+			crossSession = false
+		}
+	}
 	if !crossSession {
 		if err := c.prepareRecipientContext(ctx, recipient, false); err != nil {
 			return err
@@ -218,10 +228,6 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	defer func() { mailSpan.Error(retErr) }()
 	var msg workspace.Message
 	if crossSession {
-		caller, err := c.namedCaller(ctx)
-		if err != nil {
-			return err
-		}
 		snapshot, err := caller.Snapshot(ctx)
 		if err != nil {
 			return err
