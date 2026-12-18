@@ -304,7 +304,7 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 	}
 }
 
-func TestBuiltinLaunchPresetsAreSelectedBeforeTmuxAccess(t *testing.T) {
+func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -320,18 +320,51 @@ func TestBuiltinLaunchPresetsAreSelectedBeforeTmuxAccess(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, self, "-test.run=^TestIssue937PublicCLIChild$")
 		cmd.Dir = home
-		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, "config"), "PANEPALS_CONFIG=", "TMUX=", "TMUX_PANE=", "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
+		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, "config"), "PANEPALS_CONFIG=", "TMUX="+filepath.Join(home, "socket")+",0,0", "TMUX_PANE=", "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
 		return cmd.CombinedOutput()
 	}
-	out, err := run("launch-agents", "unknown")
-	if err == nil || !bytes.Contains(out, []byte("Available presets: dev, env-a, env-b")) {
-		t.Fatal("missing builtin presets in unknown-preset response", string(out), err)
+	out, err := run("launch-agents", "--list")
+	if err != nil {
+		t.Fatal(string(out), err)
 	}
-	out, err = run("launch-agents", "dev")
-	if err == nil || !bytes.Contains(out, []byte("launch-agents requires a valid TMUX context")) {
-		t.Fatal("launch without TMUX was not rejected", string(out), err)
+	var listed struct {
+		Success bool     `json:"success"`
+		Presets []string `json:"presets"`
+	}
+	if err := json.Unmarshal(out, &listed); err != nil || !listed.Success || !reflect.DeepEqual(listed.Presets, []string{"dev", "env-a", "env-b"}) {
+		t.Fatal(string(out), err)
+	}
+	preview, err := run("launch-agents", "dev", "--dry-run")
+	if err != nil {
+		t.Fatal(string(preview), err)
+	}
+	var dryRun struct {
+		Success bool `json:"success"`
+		DryRun  bool `json:"dry_run"`
+		Plan    struct {
+			Columns []struct {
+				Panes []struct {
+					Title   string `json:"title"`
+					Role    string `json:"role"`
+					Command string `json:"command"`
+				} `json:"panes"`
+			} `json:"columns"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(preview, &dryRun); err != nil || !dryRun.Success || !dryRun.DryRun || len(dryRun.Plan.Columns) != 2 ||
+		len(dryRun.Plan.Columns[0].Panes) != 1 || len(dryRun.Plan.Columns[1].Panes) != 1 ||
+		dryRun.Plan.Columns[0].Panes[0].Title != "editor" || dryRun.Plan.Columns[0].Panes[0].Role != "" || dryRun.Plan.Columns[0].Panes[0].Command != "" ||
+		dryRun.Plan.Columns[1].Panes[0].Title != "agent" || dryRun.Plan.Columns[1].Panes[0].Role != "agent" ||
+		dryRun.Plan.Columns[1].Panes[0].Command != "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium" {
+		t.Fatal("builtin dev preview changed", string(preview), err)
+	}
+	for _, args := range [][]string{{"--config=", "launch-agents", "--list"}, {"launch-agents", "--list", "--config="}, {"--config", filepath.Join(home, "missing.md"), "launch-agents", "--list"}} {
+		out, err := run(args...)
+		if err == nil || !bytes.Contains(out, []byte(`"success":false`)) {
+			t.Fatal("explicit configuration fell back", args, string(out), err)
+		}
 	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
-		t.Fatal("failed launch initialized user configuration/state", entries, err)
+		t.Fatal("preview initialized user configuration/state", entries, err)
 	}
 }

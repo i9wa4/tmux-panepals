@@ -22,11 +22,11 @@ and `panepals help config` for the selected configuration contract.
 
 With no user panepals.md, the embedded standard eight-role team is available.
 Use existing titled consoles and a first send, or select a preset from the same
-default `panepals.md` with `panepals launch-agents <preset>`. `dev` opens a
-focused `editor` shell beside one `agent` running its configured Codex command.
-The seven-role `env-a` and `env-b` presets retain their original model, effort
-and permission arguments. Read the declared commands with
-`panepals help config default` and use `panepals help config` to select a custom
-file. Thin entries in `dist/skills` are
+default `panepals.md`. `launch-agents --list` lists `dev`, `env-a` and `env-b`.
+`dev` opens a focused ordinary `editor` shell beside one `agent` running its
+original explicit Codex command. The seven-role presets retain their original
+model, effort and permission arguments; preview the exact commands with
+`launch-agents <preset> --dry-run`. No initial prompt is injected. `help config`
+explains inspecting/customizing a full copy. Thin entries in `dist/skills` are
 optional discovery aids; the binary-embedded Skill source is the complete
 workflow authority.

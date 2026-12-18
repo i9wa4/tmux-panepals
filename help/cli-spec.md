@@ -73,13 +73,15 @@ query. An immutable executable path may keep selecting an old CLI.
 These opt-in commands do not prove claim, substantive progress, or completion;
 heartbeat occurrence recovery and top-level team routing are not yet specified.
 
-`panepals launch-agents <preset>` accepts one positional preset and uses the
-invocation directory and `TMUX` server. A verified `TMUX_PANE` selects a new
-window in its session. With a valid server context and no pane, the workspace
-and preset determine a dedicated session name. See `panepals help launching` for
-selection, shell initialization, config inheritance, ownership and cleanup. It
-never injects initial mail or supervises consoles. Other commands never invoke
-it.
+`launch-agents <preset>` launches from the current directory on the `TMUX`
+server. A verified `TMUX_PANE` selects a new window in its session. With a valid
+server context and no pane, the workspace and preset determine a dedicated
+session name. `--dry-run` previews the directory, socket, placement and layout.
+`launch-agents --list` lists validated presets. An absolute `--config` selects
+a custom configuration. See
+`panepals help launching` for exact selection, shell initialization,
+config inheritance, native ownership, partial starts, and cleanup. It never
+injects initial mail or supervises consoles. Other commands never invoke it.
 
 The workspace value is the canonical HOME-relative identity (`~` or `~/path`).
 The caller comes from verified native tmux identity. The workspace directory is

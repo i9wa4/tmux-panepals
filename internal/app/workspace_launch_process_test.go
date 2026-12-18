@@ -17,6 +17,9 @@ import (
 )
 
 type launchProtocol struct {
+	DryRun  bool                   `json:"dry_run"`
+	Presets []string               `json:"presets"`
+	Plan    workspace.LaunchPlan   `json:"plan"`
 	Success bool                   `json:"success"`
 	Reason  string                 `json:"reason"`
 	Launch  workspace.LaunchResult `json:"launch"`
@@ -241,31 +244,40 @@ func TestLaunchAgentsFromPaneCreatesWindowInInvokingSession(t *testing.T) {
 	}
 }
 
-func TestLaunchAgentsRejectsOptionsBeforeChangingTmuxOrState(t *testing.T) {
+func TestLaunchAgentsPreviewAndRemovedPlacementOptionsAreInert(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	cwd := filepath.Join(f.home, "work")
 	path := launchConfig(t, f, map[string]string{
 		"worker": "exec sleep 120", "peer": "exec sleep 120", "reviewer": "exec sleep 120",
 	})
 	before := f.tmux("list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id} #{pane_title}")
-	for _, args := range [][]string{
-		{"launch-agents"},
-		{"launch-agents", ""},
-		{"launch-agents", "single", "dev"},
-		{"launch-agents", "--", "single"},
-		{"launch-agents", "--list"},
-		{"launch-agents", "single", "--dry-run"},
-		{"launch-agents", "single", "--cwd", cwd},
-		{"launch-agents", "--socket=" + f.socket, "single"},
-		{"launch-agents", "single", "--session", "explicit-team"},
-		{"launch-agents", "single", "--config", path},
-		{"--config", path, "launch-agents", "single"},
-		{"launch-agents", "-h"},
-		{"launch-agents", "--help"},
-	} {
-		got, err := launchCLI(t, f, f.worker, cwd, path, args...)
-		if err == nil || got.Success || !strings.Contains(got.Reason, "expected panepals launch-agents <preset>") {
-			t.Fatalf("launch %q: %+v (%v)", args, got, err)
+	sessionID := f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}")
+
+	listed, err := launchCLI(t, f, f.worker, cwd, f.config, "launch-agents", "--list", "--config", path)
+	if err != nil || !listed.Success || strings.Join(listed.Presets, ",") != "dev,single" {
+		t.Fatal("custom preset list", listed, err)
+	}
+	preview, err := launchCLI(t, f, f.worker, cwd, f.config, "--config", path, "launch-agents", "--dry-run", "--", "single")
+	if err != nil || !preview.Success || !preview.DryRun ||
+		preview.Plan.Session != "work" || preview.Plan.WindowSession != sessionID ||
+		preview.Plan.Socket != f.socket || preview.Plan.CWD != cwd ||
+		preview.Plan.Config != path || preview.Plan.Preset != "single" {
+		t.Fatal("preview did not select the invoking session, cwd and explicit config", preview, err)
+	}
+
+	for _, option := range []string{"-h", "--help"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		cmd := f.child(ctx, f.worker, "launch-agents", option)
+		out, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil || !bytes.Contains(out, []byte("panepals launch-agents <preset>")) {
+			t.Fatalf("launch-agents %s: %s (%v)", option, out, err)
+		}
+	}
+	for _, option := range []string{"--cwd=" + cwd, "--socket=" + f.socket, "--session=explicit-team"} {
+		got, err := launchCLI(t, f, f.worker, cwd, path, "launch-agents", "single", option)
+		if err == nil || got.Success || !strings.Contains(got.Reason, "flag provided but not defined") {
+			t.Fatalf("removed placement flag %q: %+v (%v)", option, got, err)
 		}
 	}
 	got, err := launchCLI(t, f, "%999999", cwd, path, "launch-agents", "single")
@@ -273,10 +285,10 @@ func TestLaunchAgentsRejectsOptionsBeforeChangingTmuxOrState(t *testing.T) {
 		t.Fatal("invalid supplied pane did not fail", got, err)
 	}
 	if after := f.tmux("list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id} #{pane_title}"); after != before {
-		t.Fatalf("invalid launch modified tmux: before %q, after %q", before, after)
+		t.Fatalf("preview or invalid launch modified tmux: before %q, after %q", before, after)
 	}
 	if _, err := os.Stat(f.stateRoot()); !os.IsNotExist(err) {
-		t.Fatal("invalid launch initialized state", err)
+		t.Fatal("preview or invalid launch initialized state", err)
 	}
 }
 

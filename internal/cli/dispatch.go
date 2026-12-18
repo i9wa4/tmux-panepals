@@ -84,7 +84,7 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 	default:
 		return Result{Label: "panepals", Err: fmt.Errorf("unknown command %q", command), ShowUsage: true}
 	}
-	if command != "launch-agents" && isSubcommandHelpRequest(args) && hasCommandHelpTopic(command) {
+	if isSubcommandHelpRequest(args) && hasCommandHelpTopic(command) {
 		h.Help([]string{command})
 		return Result{}
 	}

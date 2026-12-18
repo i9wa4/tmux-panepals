@@ -1,13 +1,13 @@
 # Optional agent-team presets
 
 `launch-agents` expands one explicitly selected preset into a new tmux window in
-the invoking session and exits. With a valid `TMUX` context and no `TMUX_PANE`,
-it creates a dedicated session. Ordinary manually started consoles remain
-supported. Reading configuration, sending mail, POP, and refreshing status never
-launch consoles. There is no daemon, startup role message, PING, supervisor, or
-respawn loop.
+the invoking session, or into a dedicated session when no invoking pane is
+available, and exits. Ordinary manually started consoles remain supported.
+Reading configuration, sending mail, POP, and refreshing status never launch
+consoles. There is no daemon, startup role message, PING, supervisor, or respawn
+loop.
 
-## 1. Preset configuration
+## 1. Configuration and preview
 
 The default `panepals.md` contains startup commands in its YAML `presets`,
 alongside routing edges and Markdown cooperation policy in the same file. Each
@@ -20,27 +20,33 @@ different presets may reuse it. At least one role pane is required. Limits are
 roles, titles or commands are rejected. Commands are not rendered into
 recipient policy or evaluated by config readers.
 
-Review the `presets` section of the selected `panepals.md` for the exact shell
-commands. `panepals help config default` shows the builtin file. To launch from
-a tmux pane, change to the team directory and run `panepals launch-agents dev`
-or pass another preset name.
+```sh
+panepals launch-agents --list
+panepals launch-agents dev --dry-run
+panepals launch-agents env-a --dry-run
+```
+
+Listing and previewing presets leave tmux and state untouched. From the pane
+and team directory you plan to use, `--dry-run` shows the exact commands and
+the proposed cwd, socket and session. `window_session` gives the native ID of
+the session that would receive a new window. Remove `--dry-run` to launch.
 
 ## 2. Cwd, server, configuration, and shell
 
 `TMUX` supplies the tmux server. A verified `TMUX_PANE` selects a new window in
-that pane's session. An invalid context or supplied pane fails before mutation.
+that pane's session. Invalid context or pane identity fails before mutation.
 With a valid server context and no pane, the launcher derives the dedicated
 session name from the preset and workspace.
 
 Every new pane opens in the invocation directory, resolved within `HOME`.
 Its canonical HOME-relative path identifies the workspace.
 
-Launch reads `PANEPALS_CONFIG` if set. Otherwise it reads
-`$XDG_CONFIG_HOME/panepals/panepals.md` or the HOME default, with an embedded
-fallback when that file is absent. New panes inherit the selected configuration.
-A child command that clears its environment needs to restore its configuration
-selection. Mail and execution commands also accept their own `--config`.
-Both status getters remain cache-only.
+The consoles inherit **`PANEPALS_CONFIG`**, the absolute selected config
+path. Operational CLI selection is explicit `--config`, then that inherited
+variable, then `$XDG_CONFIG_HOME/panepals/panepals.md` (or the HOME
+default). The existing server's global environment is unchanged. A child command
+that clears its environment must preserve the variable or pass `--config`
+itself. Both status getters remain cache-only and ignore config selection.
 
 The existing server's `default-shell` is used; on a new server, `SHELL` or
 `/bin/sh` is used. Supported shell validation is shared with command execution.
@@ -85,7 +91,7 @@ registry.
 
 ## 4. Verification
 
-Native Go tests run the launcher against isolated servers, then drive the shared
+Native Go tests create isolated servers from the launcher, then drive the shared
 deterministic terminal fixture through receiver-owned POP, full Markdown
 reading, correlated replies, and execution approval. Additional tests cover
 quoting, non-default config continuity, concurrent setup, native collisions,
@@ -99,8 +105,8 @@ and use the returned absolute directory as `panepals_resources`. See
 
 ## 5. Builtin presets
 
-When no automatic user configuration exists, the embedded `panepals.md`
-supplies three presets.
+When no automatic user configuration exists, `launch-agents --list` lists three
+presets from the embedded default `panepals.md`:
 
 - `dev`: the original two equal-width columns, with a focused `editor` shell
   on the left and one `agent` role on the right. Only the right pane runs the
@@ -111,8 +117,10 @@ supplies three presets.
 - `env-b`: the same seven-role layout with the existing mixed Codex/Claude
   command mapping.
 
-The original VDE `dev` uses `current-window`. PanePals opens a new window in
-the verified invoking session. The seven-role presets preserve their original
-model, effort and permission arguments. A custom `panepals.md` replaces the
-builtin file. See `panepals help config` to inspect or export it and
-`panepals skill panepals-send-message` for first contact.
+The original VDE `dev` uses `current-window`; PanePals creates a new window in
+the verified invoking session. The seven-role presets preserve their
+original model, effort and permission arguments. Preview with `--dry-run` to
+inspect the exact declared commands. All presets are in that one default file;
+no separate preset configuration is needed. A custom `panepals.md` remains a
+complete replacement. See `help config` to inspect/export the default and
+`skill panepals-send-message` for first contact.
