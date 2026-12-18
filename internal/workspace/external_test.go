@@ -60,12 +60,12 @@ func TestExternalFreshInputPassesFullPageOfAttemptedReadArchives(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			defer runtime.Close()
+			defer func() { _ = runtime.Close() }()
 			notices, err := privateDir(runtime, "notices", true)
 			if err != nil {
 				return err
 			}
-			defer notices.Close()
+			defer func() { _ = notices.Close() }()
 			return replaceJSON(notices, id+".json", noticeRecord{Version: 1, MessageID: id, Recipient: snapshot.Caller, Status: "unknown"})
 		})
 		if err != nil {
@@ -107,12 +107,12 @@ func TestExternalOmittedFreshAfterDuplicatesPrecedesActionableRead(t *testing.T)
 			if err != nil {
 				return err
 			}
-			defer runtime.Close()
+			defer func() { _ = runtime.Close() }()
 			notices, err := privateDir(runtime, "notices", true)
 			if err != nil {
 				return err
 			}
-			defer notices.Close()
+			defer func() { _ = notices.Close() }()
 			return replaceJSON(notices, result.Accepted[0].MessageID+".json", noticeRecord{Version: 1, MessageID: result.Accepted[0].MessageID, Recipient: snapshot.Caller, Status: "unknown"})
 		})
 		if err != nil {
@@ -152,7 +152,7 @@ func TestChannelInputNamesBeyond4096AndMalformedTail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	names, omitted, err := channelInputNames(context.Background(), root, nil)
 	if err != nil || !omitted || len(names) != 17 || names[0] != "request-00000.md" || names[len(names)-1] != "request-00016.md" {
 		t.Fatalf("large channel scan: %d names, %v", len(names), err)
@@ -185,12 +185,12 @@ func TestExternalLargeChannelReadAndInboxContinuation(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer runtime.Close()
+		defer func() { _ = runtime.Close() }()
 		notices, err := privateDir(runtime, "notices", true)
 		if err != nil {
 			return err
 		}
-		defer notices.Close()
+		defer func() { _ = notices.Close() }()
 		for i := 0; i < 4097; i++ {
 			msg := seed
 			if i != 0 {
@@ -243,12 +243,12 @@ func TestExternalLargeChannelReadAndInboxContinuation(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer runtime.Close()
+		defer func() { _ = runtime.Close() }()
 		notices, err := privateDir(runtime, "notices", true)
 		if err != nil {
 			return err
 		}
-		defer notices.Close()
+		defer func() { _ = notices.Close() }()
 		for _, item := range page.Accepted {
 			if err := replaceJSON(notices, item.MessageID+".json", noticeRecord{Version: 1, MessageID: item.MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
 				return err
@@ -268,12 +268,12 @@ func TestExternalLargeChannelReadAndInboxContinuation(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer runtime.Close()
+		defer func() { _ = runtime.Close() }()
 		notices, err := privateDir(runtime, "notices", true)
 		if err != nil {
 			return err
 		}
-		defer notices.Close()
+		defer func() { _ = notices.Close() }()
 		if err := replaceJSON(notices, next.Accepted[0].MessageID+".json", noticeRecord{Version: 1, MessageID: next.Accepted[0].MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
 			return err
 		}
@@ -305,12 +305,12 @@ func TestExternalLargeChannelReadAndInboxContinuation(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		defer runtime.Close()
+		defer func() { _ = runtime.Close() }()
 		notices, err := privateDir(runtime, "notices", true)
 		if err != nil {
 			return err
 		}
-		defer notices.Close()
+		defer func() { _ = notices.Close() }()
 		for _, item := range archivedPage.Accepted {
 			if err := replaceJSON(notices, item.MessageID+".json", noticeRecord{Version: 1, MessageID: item.MessageID, Recipient: snapshot.Caller, Status: "unknown"}); err != nil {
 				return err
