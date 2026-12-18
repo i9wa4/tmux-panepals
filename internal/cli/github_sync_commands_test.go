@@ -44,6 +44,9 @@ func TestGithubSyncRejectsBadArgumentsBeforeTouchingAnything(t *testing.T) {
 	if err := RunWorkspaceGithubSync([]string{"https://github.com/o/r/pull/1"}); err == nil || !strings.Contains(err.Error(), "ISSUE_URL") {
 		t.Errorf("unhelpful error: %v", err)
 	}
+	if err := RunWorkspaceGithubSync([]string{"--to", "coordinator", "https://github.com/o/r/issues/1"}); err == nil || !strings.Contains(err.Error(), "github-sync") {
+		t.Errorf("missing launch guidance: %v", err)
+	}
 }
 
 func TestGithubSyncBindingClaimPathIsNamedByTheBindingKey(t *testing.T) {

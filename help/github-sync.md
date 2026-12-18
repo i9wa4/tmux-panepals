@@ -1,10 +1,13 @@
 # github-sync [--config <absolute-panepals.md>] ISSUE_URL
 
 One bounded pass between one GitHub Issue and the interface's mail, then exit.
-Run it from the interface pane, or start the scheduler from an ordinary tmux
-pane in the same workspace and session:
+Run one pass from the verified interface pane with only the Issue URL. Do
+not pass `--to`; the interface role comes from the verified pane. To start a
+scheduler, invoke `daemon` from an ordinary tmux pane in the same workspace
+and session:
 
 ```sh
+panepals github-sync https://github.com/OWNER/REPO/issues/NUMBER
 panepals daemon -- github-sync https://github.com/OWNER/REPO/issues/NUMBER
 ```
 
@@ -143,15 +146,12 @@ request body goes through stdin; PanePals stores no token.
   seen.
 - Reports are posted in the order the mail archive lists them.
 - Messages sent before the current claim was made are not posted.
-- Each message sent to `remote` adds a file to the interface's sent mailbox,
-  which brings the limit below closer.
-- Known limit: each pass runs the channel's intake and report listing. They
-  read the interface's whole sent mailbox (every message it has sent, not only
-  reports), the channel transport's sent mailbox and the channel's `read/` and
-  `inbox/` folders, so a pass gets slower as that history grows and fails once
-  any of them holds more than 2048 entries. `channel-sync` has the same limit,
-  and the report command agents use also reads the interface's whole inbox and
-  read mailboxes with it. A fix is a separate follow-up
-  ([GitHub Issue bridge](https://github.com/i9wa4/tmux-panepals/issues/1076)).
+- Each pass validates the full interface sent mailbox and the binding's
+  transport sent mailbox, then scans channel `read/` and `inbox/`. These lanes
+  use fixed-size directory batches instead of a 2048-entry cap. The pass can
+  still take longer as history grows and can stop at its deadline; it does not
+  remove or move old mail. Only matching reports and incoming binding records
+  are retained after validation. Other transport operations still have their
+  own limits, and status aggregation has a separate 16384-entry cap.
 - No end-to-end run against a live Issue is part of the tests. After merging,
   do one manual run against a private test Issue before relying on the daemon.

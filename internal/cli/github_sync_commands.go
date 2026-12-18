@@ -141,10 +141,10 @@ func RunWorkspaceGithubSync(args []string) error {
 	f := newWorkspaceFlags("github-sync")
 	source, err := f.source(args)
 	if err != nil {
-		return err
+		return fmt.Errorf("github-sync accepts one ISSUE_URL in the verified interface pane (daemon: panepals daemon -- github-sync ISSUE_URL); do not pass --to: %w", err)
 	}
 	if f.fs.NArg() != 1 {
-		return errors.New("github-sync requires exactly one ISSUE_URL")
+		return errors.New("github-sync requires exactly one ISSUE_URL; run in the verified interface pane as: panepals github-sync https://github.com/OWNER/REPO/issues/NUMBER (daemon: panepals daemon -- github-sync ISSUE_URL); no --to flag")
 	}
 	issue, err := githubsync.ParseIssueURL(f.fs.Arg(0))
 	if err != nil {
