@@ -19,9 +19,10 @@ When PanePals loads a `panepals.md` file, `github-sync` uses that file's
 external binding. See `panepals help external-filesystem-channel` for the
 binding fields and the standalone filesystem channel commands.
 
-Anyone who can comment on the Issue can send a request, and the command checks
-no author. Use it only on a private repository whose commenters you trust. A
-comment is a request, never approval of a command or decision.
+Use a private repository for the GitHub mailbox. Manage which people and
+integrations can comment in GitHub. PanePals accepts requests from anyone who
+can comment on the Issue. Execution approvals and decisions use their existing
+local procedures.
 
 ## 1. One pass
 

@@ -112,7 +112,22 @@ For a worked deterministic development trial, see the recursive-session guide
 (`docs/validation/recursive-sessions-trial-runbook.md` in the source
 repository).
 
-To add an external entry, first provision a distinct private inbox/outbox/read
+For a GitHub Issue mailbox, start this from a tmux pane in the same workspace
+and session as the interface. Use a private repository and your existing
+`gh` login.
+
+```sh
+panepals daemon -- github-sync ISSUE_URL
+```
+
+The embedded configuration derives the mailbox without a configuration file.
+From the interface pane, use `pop` to receive comments,
+`send-heredoc --to <claimed-message-id>` to reply, and
+`send-heredoc --to remote` to start a conversation. If a `panepals.md`
+file is selected, GitHub sync uses its configured external binding. See
+`panepals help github-sync` for details.
+
+For a filesystem channel, first provision a distinct private inbox/outbox/read
 root using the external channel contract
 (`panepals help external-filesystem-channel`). For a top-level gateway,
 add these scalar YAML fields to the existing frontmatter (replace the absolute
@@ -128,7 +143,6 @@ The interface's actual workspace must match `~/panepals-parent`. The external
 producer publishes literal files and explicitly invokes bounded `channel-sync`
 after publication and on reconnect. The interface POPs normally and reports
 actual results or exact pending decisions using `channel-report-heredoc`.
-There is no PanePals polling service or native GitHub adapter.
 
 ## 4. Observe without inventing progress
 

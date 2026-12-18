@@ -1,10 +1,13 @@
 # send-heredoc — publish mail and attempt a bounded input notification
 
 Invoke this PanePals control command directly for ordinary native mail and
-exact-ID replies to ordinary messages. Do not wrap it in `execute-heredoc`;
-shell commands still use that approval entry point. Execution requests use
-`approve-execution` or `decline-execution`; external inbound requests use
-`channel-report-heredoc`, following their archive guidance.
+exact-ID replies, including GitHub Issue comments received through
+`github-sync`. Use the message ID returned by `pop` as the `--to` value.
+Follow the archive guidance for filesystem-channel requests, which use
+`channel-report-heredoc`.
+
+Shell commands use `execute-heredoc`. Execution requests use
+`approve-execution` or `decline-execution`.
 
 ```sh
 panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
