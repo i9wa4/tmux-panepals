@@ -160,7 +160,7 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 				return "", "", fmt.Errorf("%w: daemon startup caller role %s is not eligible for this task", ErrUnknown, role)
 			}
 			snapshot, err := t.Snapshot(ctx)
-			if err != nil || snapshot.Root != root || snapshot.Caller.Role != role {
+			if err != nil || snapshot.Root != root || snapshot.Caller.Role != role || snapshot.Caller.Owner != first.owner {
 				return "", "", fmt.Errorf("%w: daemon caller pane could not be verified: %v", ErrUnknown, err)
 			}
 			return t.Pane, role, nil
@@ -194,12 +194,15 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 	}
 	selected := t
 	selected.Pane = candidates[0].pane
+	expectedOwner := first.owner
+	expectedOwner.Pane = selected.Pane
 	snapshot, err := selected.Snapshot(ctx)
 	if err != nil {
 		return "", "", err
 	}
 	last, err := t.describe(ctx, t.Socket, t.Pane)
-	if err != nil || first != last || snapshot.Root != root || snapshot.Caller.Role != candidates[0].role {
+	if err != nil || first != last || snapshot.Root != root ||
+		snapshot.Caller.Role != candidates[0].role || snapshot.Caller.Owner != expectedOwner {
 		return "", "", fmt.Errorf("%w: daemon pane identity changed during verification", ErrUnknown)
 	}
 	return candidates[0].pane, candidates[0].role, nil
