@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,7 +56,7 @@ func TestBuiltinStatusUsesRegisteredSourceAcrossCollectorEnvironment(t *testing.
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("PANEPALS_CONFIG", "/does/not/select/this.md")
 	_, scope, nodes, err := m.Store.readStatusAttribution(ctx, snapshot.Root, snapshot.Caller.Owner, snapshot.Bindings)
-	if err != nil || scope == nil || !scope.Builtin || scope.Config != path || len(nodes) != 8 {
+	if err != nil || scope == nil || !scope.Builtin || scope.Config != path || !slices.Equal(nodes, topology.Nodes) {
 		t.Fatal("collector substituted own source", scope, nodes, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

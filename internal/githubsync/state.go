@@ -149,8 +149,10 @@ func claimBinding(path string, issue Issue, now time.Time, verify func() error) 
 	if held != issue.URL() {
 		return time.Time{}, fmt.Errorf("this interface binding is claimed by %s; github-sync will not run for %s (to switch Issues, remove the claim file %s)", held, issue.URL(), path)
 	}
-	if err := verify(); err != nil {
-		return time.Time{}, err
+	if newClaim {
+		if err := verify(); err != nil {
+			return time.Time{}, err
+		}
 	}
 	if !newClaim {
 		// Preserve the cutoff when upgrading an older claim.

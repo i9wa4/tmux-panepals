@@ -892,3 +892,64 @@ func TestNewClaimFilesRecordWhenTheClaimWasMade(t *testing.T) {
 		t.Fatalf("at=%v err=%v", at, err)
 	}
 }
+
+func TestVisibilityChangeStopsFurtherCommentIO(t *testing.T) {
+	publicRepository := Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":false,\"visibility\":\"public\"}")}
+	t.Run("between pages", func(t *testing.T) {
+		o, client, channel, _ := newPass(t)
+		for i := range pageSize {
+			client.comments = append(client.comments, comment{ID: int64(i + 1), Body: "existing", CreatedAt: ts(0)})
+		}
+		client.repoFn = func(string) Response {
+			if len(client.gets) == 0 {
+				return Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":true,\"visibility\":\"private\"}")}
+			}
+			return publicRepository
+		}
+		_, err := Run(context.Background(), o)
+		if err == nil || !strings.Contains(err.Error(), "private GitHub repository") || len(client.gets) != 1 || len(channel.delivered) != 0 {
+			t.Fatalf("second page must be refused: gets=%v delivered=%v err=%v", client.gets, channel.delivered, err)
+		}
+	})
+	t.Run("between posts", func(t *testing.T) {
+		o, client, channel, _ := newPass(t)
+		seedAndDeliver(t, o, client)
+		channel.reports = []Report{
+			{ID: "first", Body: "first report", SourceFile: "11.md"},
+			{ID: "second", Body: "second report", SourceFile: "11.md"},
+		}
+		client.repoFn = func(string) Response {
+			if len(client.posts) == 0 {
+				return Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":true,\"visibility\":\"private\"}")}
+			}
+			return publicRepository
+		}
+		result, err := Run(context.Background(), o)
+		if err == nil || !strings.Contains(err.Error(), "private GitHub repository") || len(client.posts) != 1 || result.Posted != 1 {
+			t.Fatalf("second post must be refused: posts=%v result=%+v err=%v", client.posts, result, err)
+		}
+		st, err := loadState(o.StatePath)
+		if err != nil || st.Posted["first"] == 0 || len(st.Pending) != 0 {
+			t.Fatalf("refused post must not create pending state: state=%+v err=%v", st, err)
+		}
+	})
+}
+
+func TestFreshIssueSurvivesInterruptedInitialization(t *testing.T) {
+	o, client, channel, _ := newPass(t)
+	o.BindingPath = filepath.Join(t.TempDir(), "binding.json")
+	claimedAt := o.Now().Add(-2 * time.Second)
+	// Simulate a stop after storing the claim and before creating Issue state.
+	if _, err := claimBinding(o.BindingPath, o.Issue, claimedAt, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	channel.reports = []Report{
+		{ID: "pinned", Body: "queued against the claim", Fresh: true, FreshIssue: o.Issue.URL(), CreatedAt: claimedAt.Add(time.Second)},
+		{ID: "other", Body: "queued against another Issue", Fresh: true, FreshIssue: "https://github.com/o/r/issues/8", CreatedAt: o.Now()},
+		{ID: "old", Body: "queued before the claim", Fresh: true, FreshIssue: o.Issue.URL(), CreatedAt: claimedAt.Add(-time.Second)},
+	}
+	result := mustRun(t, o)
+	if result.Posted != 1 || len(client.posts) != 1 || !strings.HasSuffix(client.posts[0], channel.reports[0].Body) {
+		t.Fatalf("only the matching queued report should be posted: got %v, %+v", client.posts, result)
+	}
+}

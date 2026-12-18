@@ -31,13 +31,13 @@ integrations can comment in GitHub. PanePals accepts requests from anyone who
 can comment on the Issue. Execution approvals and decisions use their existing
 local procedures.
 
-Each pass verifies GitHub reports the repository as private before reading
-or posting comments.
+Before each comment request, including each page and each post, GitHub must
+report that the repository is private. Set the repository to private before
+binding it to the interface.
 
 ## 1. One pass
 
-1. Verify the repository is private, then fetch comments updated since the
-   newest one already seen
+1. Fetch comments updated since the newest one already seen
    (`since`, one conditional request; an unchanged answer, HTTP 304, ends the
    fetch) and page only when a page is full.
 2. Each new comment, by id, becomes the channel file `<comment-id>.md` with the
@@ -54,20 +54,20 @@ or posting comments.
 
 Only those are posted. A report that answers a comment of another Issue or one
 seen before this Issue's first run, and any other report without a source
-comment, are never posted; each is named once on stderr and then left alone. A
-`remote` message with no source goes to the claimed Issue only, and only if it
-was sent after both this Issue's first run and the current claim was made, so
-switching the claim, even back to an earlier Issue, never repeats an older
-message into an Issue. If the claim is switched to another Issue,
-replies stay with the Issue that delivered the comment.
+comment, are never posted; each is named once on stderr and then left alone.
+New `remote` messages post only to the Issue recorded when queued and only
+if sent during the current claim. Older messages without a recorded Issue
+must also have been sent after the Issue's first run. Replies stay with the
+Issue that delivered the original comment.
 
 `send-heredoc --to remote` for a new message fails at once with "no Issue is
 bound yet; run github-sync ISSUE_URL first" until a `github-sync` run has
 claimed the binding (next section). Nothing waits unaddressed. Replying to a
 claimed message by its exact ID does not need the claim file.
 
-On the first run for an Issue the newest existing comment is only marked
-seen; nothing already there is delivered, and no report is posted.
+The first run for an Issue marks the newest existing comment seen without
+delivering the existing comments. It can post a fresh message queued for the
+current claim.
 
 ## 2. Local state and recovery
 
@@ -117,7 +117,8 @@ Issue other than the one that delivered the comment it answers.
 - Success with nothing to report prints nothing and exits 0. A pass that
   delivered or posted prints one JSON line with the counts.
 - A rate limit (HTTP 429, or 403 with Retry-After or an exhausted limit) or an
-  HTTP 5xx answer, on reading comments or on posting a reply, stores a
+  HTTP 5xx answer, while checking repository visibility, fetching comments or
+  posting a reply, stores a
   not-before time (Retry-After, else the reset time, else one minute; one
   minute for 5xx), prints one line to stderr and exits 0. Runs before that
   time print the same kind of line and exit 0. A rate-limited post counts as
