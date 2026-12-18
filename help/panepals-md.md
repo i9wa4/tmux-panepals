@@ -236,12 +236,12 @@ in `panepals help external-filesystem-channel`.
 Optional YAML `presets` maps names to `columns`, each with ordered `panes`.
 Agent panes require an existing unique `role` and exact shell `command`. A
 title-only shell pane has a unique non-role `title`, no command, and no mail
-recipient identity. At least one agent role is required. `launch-agents --list`
-and `launch-agents <preset> --dry-run` are inert; only explicit launch starts
-shells and commands in a new window of the verified invoking session, or a
-dedicated session outside tmux or with an explicit target. New consoles inherit
-the absolute config selection described above. No startup policy mail,
-credentials, model flags or supervisor are added. Use installed
+recipient identity. At least one agent role is required. Inspect the selected
+file's `presets` to review the commands. `panepals launch-agents <preset>`
+starts shells and commands in a new window of the verified invoking session.
+With a valid `TMUX` context and no `TMUX_PANE`, it creates a dedicated session.
+New consoles inherit the config selection described above. No startup policy
+mail, credentials, model flags or supervisor are added. Use installed
 `help launch-agents` for selection, shell initialization, collisions and
 partial-start cleanup.
 

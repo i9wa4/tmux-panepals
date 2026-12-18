@@ -1,13 +1,13 @@
 # Optional agent-team presets
 
 `launch-agents` expands one explicitly selected preset into a new tmux window in
-the invoking session, or into a dedicated session when no invoking pane is
-available, and exits. Ordinary manually started consoles remain supported.
-Reading configuration, sending mail, POP, and refreshing status never launch
-consoles. There is no daemon, startup role message, PING, supervisor, or respawn
-loop.
+the invoking session and exits. With a valid `TMUX` context and no `TMUX_PANE`,
+it creates a dedicated session. Ordinary manually started consoles remain
+supported. Reading configuration, sending mail, POP, and refreshing status never
+launch consoles. There is no daemon, startup role message, PING, supervisor, or
+respawn loop.
 
-## 1. Configuration and preview
+## 1. Preset configuration
 
 The default `panepals.md` contains startup commands in its YAML `presets`,
 alongside routing edges and Markdown cooperation policy in the same file. Each
@@ -20,38 +20,27 @@ different presets may reuse it. At least one role pane is required. Limits are
 roles, titles or commands are rejected. Commands are not rendered into
 recipient policy or evaluated by config readers.
 
-```sh
-panepals launch-agents --list
-panepals launch-agents dev --dry-run
-panepals launch-agents env-a \
-  --socket /absolute/private/tmux.sock --cwd /absolute/team-directory --dry-run
-```
-
-Both commands are inert: no tmux creation, state registration, command
-execution, or persistent launch logs. Review the exact shell source in the
-preview. Remove `--dry-run` to run it. The new socket's parent directory must
-already exist.
+Review the `presets` section of the selected `panepals.md` for the exact shell
+commands. `panepals help config default` shows the builtin file. To launch from
+a tmux pane, change to the team directory and run `panepals launch-agents dev`
+or pass another preset name.
 
 ## 2. Cwd, server, configuration, and shell
 
-Without `--socket`, the explicit native server in `TMUX` is selected. When
-`TMUX_PANE` identifies a verified pane on that server, a plain invocation
-creates a new window in that pane's session. An invalid supplied pane fails
-before mutation. Without a pane, the default dedicated session name is derived
-from preset and root. Explicit `--socket` retains dedicated-session behavior;
-`--session` names a dedicated session to create, not an existing target to
-modify. No existing pane is renamed, split, moved, or closed.
+`TMUX` supplies the tmux server. A verified `TMUX_PANE` selects a new window in
+that pane's session. An invalid context or supplied pane fails before mutation.
+With a valid server context and no pane, the launcher derives the dedicated
+session name from the preset and workspace.
 
-Without `--cwd`, the invocation directory is used. It must resolve below
-`HOME` and is the exact cwd for every new pane; its canonical HOME-relative
-root identifies the workspace.
+Every new pane opens in the invocation directory, resolved within `HOME`.
+Its canonical HOME-relative path identifies the workspace.
 
-The consoles inherit **`PANEPALS_CONFIG`**, the absolute selected config
-path. Operational CLI selection is explicit `--config`, then that inherited
-variable, then `$XDG_CONFIG_HOME/panepals/panepals.md` (or the HOME
-default). The existing server's global environment is unchanged. A child command
-that clears its environment must preserve the variable or pass `--config`
-itself. Both status getters remain cache-only and ignore config selection.
+Launch reads `PANEPALS_CONFIG` if set. Otherwise it reads
+`$XDG_CONFIG_HOME/panepals/panepals.md` or the HOME default, with an embedded
+fallback when that file is absent. New panes inherit the selected configuration.
+A child command that clears its environment needs to restore its configuration
+selection. Mail and execution commands also accept their own `--config`.
+Both status getters remain cache-only.
 
 The existing server's `default-shell` is used; on a new server, `SHELL` or
 `/bin/sh` is used. Supported shell validation is shared with command execution.
@@ -96,7 +85,7 @@ registry.
 
 ## 4. Verification
 
-Native Go tests create isolated servers from the launcher, then drive the shared
+Native Go tests run the launcher against isolated servers, then drive the shared
 deterministic terminal fixture through receiver-owned POP, full Markdown
 reading, correlated replies, and execution approval. Additional tests cover
 quoting, non-default config continuity, concurrent setup, native collisions,
@@ -110,8 +99,8 @@ and use the returned absolute directory as `panepals_resources`. See
 
 ## 5. Builtin presets
 
-When no automatic user configuration exists, `launch-agents --list` lists three
-presets from the embedded default `panepals.md`:
+When no automatic user configuration exists, the embedded `panepals.md`
+supplies three presets.
 
 - `dev`: the original two equal-width columns, with a focused `editor` shell
   on the left and one `agent` role on the right. Only the right pane runs the
@@ -122,11 +111,8 @@ presets from the embedded default `panepals.md`:
 - `env-b`: the same seven-role layout with the existing mixed Codex/Claude
   command mapping.
 
-The original VDE `dev` uses `current-window`; PanePals creates a new window in
-the verified invoking session, or a dedicated session outside tmux. It never
-rewrites an arbitrary existing window. The seven-role presets preserve their
-original model, effort and permission arguments. Preview with `--dry-run` to
-inspect the exact declared commands. All presets are in that one default file;
-no separate preset configuration is needed. A custom `panepals.md` remains a
-complete replacement. See `help config` to inspect/export the default and
-`skill panepals-send-message` for first contact.
+The original VDE `dev` uses `current-window`. PanePals opens a new window in
+the verified invoking session. The seven-role presets preserve their original
+model, effort and permission arguments. A custom `panepals.md` replaces the
+builtin file. See `panepals help config` to inspect or export it and
+`panepals skill panepals-send-message` for first contact.

@@ -1,10 +1,7 @@
 # Commands
 
-launch-agents <preset>: optional one-shot dedicated team creation.
-
-```sh
---list and --dry-run are inert; see help launch-agents.
-```
+`panepals launch-agents <preset>` creates one team using the current directory
+and tmux context. Open `panepals help launch-agents` for details.
 
 channel-sync: bounded external inbox intake and report/decision catch-up.
 github-sync <ISSUE_URL>: one bounded pass between a GitHub Issue's comments and
@@ -30,6 +27,7 @@ final JSON on stderr. approve-execution --to <one-POP'd-execution-request-id>
 reference; see help skill. resources: materialize bundled offline helpers; see
 help resources.
 
-Common: --config <absolute-panepals.md>, --help. Duplicate options fail.
+Mail, execution and other workspace commands that accept options generally
+support `--config` and `--help`. Duplicate options fail.
 Status commands accept --config for compatibility only; they never read it.
 help [topic] and version are information-only. See help <command> for results.

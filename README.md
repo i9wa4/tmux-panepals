@@ -128,20 +128,12 @@ is required. That same default `panepals.md` contains all startup presets:
 
 The `dev` preset runs no editor command; its agent uses the original explicit
 Codex command. The two seven-role presets retain their original model, effort
-and permission arguments. Preview the exact commands before choosing a preset:
-
-```sh
-panepals launch-agents --list
-panepals launch-agents dev --dry-run
-panepals launch-agents env-a --dry-run
-```
-
-Remove `--dry-run` to launch. From an existing tmux pane, the team opens in a
-new window of that session. `--session` or `--socket` selects dedicated-session
-behavior. Existing consoles can instead start with a send.
-Inspect the builtin `panepals.md` with
+and permission arguments. Inspect the builtin presets and their commands with
 `panepals help config default`.
-Read `help config` to export a custom copy and select it.
+
+From a tmux pane in the team directory, run `panepals launch-agents dev` to
+open the preset in a new window of that session. Read `panepals help config`
+to export and select a custom configuration.
 
 Follow the [first exchange](help/quickstart.md) and
 the [configuration reference](help/panepals-md.md) to choose roles and routes.

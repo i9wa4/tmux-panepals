@@ -61,7 +61,7 @@ launcher or initial prompt. Existing consoles with these native pane titles can
 start with a send. The `dev` preset opens an ordinary `editor` shell beside the
 `agent` role. The `env-a`/`env-b` presets retain the existing vde-layout
 seven-role layout and exact client, model, effort and permission arguments. All
-presets are in this file; inspect them with `launch-agents <preset> --dry-run`.
+presets and their exact startup commands are in this file.
 Client authentication remains external. Customize a complete copy for other
 clients or local models. No daemon or constant supervisor is started.
 

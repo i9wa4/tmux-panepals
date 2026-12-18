@@ -19,16 +19,16 @@ import (
 type launchProtocol struct {
 	Success bool                   `json:"success"`
 	Reason  string                 `json:"reason"`
-	DryRun  bool                   `json:"dry_run"`
-	Presets []string               `json:"presets"`
 	Launch  workspace.LaunchResult `json:"launch"`
 }
 
-func launchCLI(t *testing.T, f *publicApprovalFixture, args ...string) (launchProtocol, error) {
+func launchCLI(t *testing.T, f *publicApprovalFixture, pane, directory, config string, args ...string) (launchProtocol, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, "", append([]string{"launch-agents"}, args...)...)
+	cmd := f.child(ctx, pane, args...)
+	cmd.Dir = directory
+	cmd.Env = append(cmd.Env, workspace.LaunchConfigEnvironment+"="+config)
 	var out, diagnostics bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diagnostics
 	err := cmd.Run()
@@ -50,7 +50,7 @@ func launchConfig(t *testing.T, f *publicApprovalFixture, commands map[string]st
 	return path
 }
 
-func TestLaunchAgentsPreviewIsInertAndConfigurationFollowsRealConsoles(t *testing.T) {
+func TestLaunchAgentsUsesCurrentDirectoryAndPassesConfigToConsoles(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	directory := filepath.Join(f.home, "launched team '$()")
 	if err := os.Mkdir(directory, 0o700); err != nil {
@@ -62,26 +62,19 @@ func TestLaunchAgentsPreviewIsInertAndConfigurationFollowsRealConsoles(t *testin
 		commands[role] = fmt.Sprintf("printf '%%s\\n' \"$PANEPALS_CONFIG\" > %s; pwd > %s; printf once\\n >> %s; exec sleep 120", launchShellWord(filepath.Join(directory, role+".config")), launchShellWord(filepath.Join(directory, role+".cwd")), launchShellWord(marker))
 	}
 	path := launchConfig(t, f, commands)
-	listed, err := launchCLI(t, f, "--config", path, "--list")
-	if err != nil || !listed.Success || len(listed.Presets) != 2 {
-		t.Fatal(listed, err)
-	}
-	preview, err := launchCLI(t, f, "dev", "--config", path, "--cwd", directory, "--session", "launch-team", "--dry-run")
-	if err != nil || !preview.Success || !preview.DryRun {
-		t.Fatal(preview, err)
-	}
-	if _, err := os.Stat(f.stateRoot()); !os.IsNotExist(err) {
-		t.Fatal("inert preview initialized state", err)
-	}
-	if raw := f.tmux("list-sessions", "-F", "#{session_name}"); raw != "work" {
-		t.Fatal("preview created sessions", raw)
-	}
-	got, err := launchCLI(t, f, "dev", "--config", path, "--cwd", directory, "--session", "launch-team")
+	got, err := launchCLI(t, f, "", directory, path, "launch-agents", "dev")
 	if err != nil || !got.Success || len(got.Launch.Panes) != 3 {
 		t.Fatal(got, err)
 	}
 	if got.Launch.Readiness == "" || got.Launch.Server == nil || got.Launch.SessionID == "" {
 		t.Fatal(got)
+	}
+	root, err := workspace.CanonicalRoot(directory, f.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Launch.Session != workspace.DefaultLaunchSession(root, "dev") {
+		t.Fatal("unexpected session without an invoking pane", got.Launch)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for _, role := range []string{"worker", "peer", "reviewer"} {
@@ -118,7 +111,7 @@ func TestLaunchAgentsPreviewIsInertAndConfigurationFollowsRealConsoles(t *testin
 	if lefts["worker"] != lefts["peer"] || lefts["worker"] == lefts["reviewer"] || tops["worker"] == tops["peer"] {
 		t.Fatal("two-column physical ordering", lefts, tops)
 	}
-	repeated, err := launchCLI(t, f, "dev", "--config", path, "--cwd", directory, "--session", "launch-team")
+	repeated, err := launchCLI(t, f, "", directory, path, "launch-agents", "dev")
 	if err == nil || repeated.Success {
 		t.Fatal("duplicate launch accepted", repeated, err)
 	}
@@ -168,20 +161,16 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 	if result, err := f.run(f.worker, "", "pop", "--config", parentConfig); err != nil || !result.Success {
 		t.Fatal("parent registration", result, err)
 	}
-	preview, err := launchCLI(t, f, "child", "--config", childConfig, "--cwd", childRoot, "--session", "child", "--dry-run")
-	if err != nil || !preview.Success || !preview.DryRun {
-		t.Fatal("child preview", preview, err)
-	}
-	launched, err := launchCLI(t, f, "child", "--config", childConfig, "--cwd", childRoot, "--session", "child")
+	launched, err := launchCLI(t, f, "", childRoot, childConfig, "launch-agents", "child")
 	if err != nil || !launched.Success || len(launched.Launch.Panes) != 1 {
 		t.Fatal("child launch", launched, err)
 	}
 	if launched.Launch.SessionID == f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}") {
-		t.Fatal("documented --session route did not create a dedicated child session", launched)
+		t.Fatal("launch without an invoking pane did not create a dedicated child session", launched)
 	}
 	child := launched.Launch.Panes[0].Pane
 	requestBody := "preset child task\n"
-	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", parentConfig, "--to", "child:messenger"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", parentConfig, "--to", launched.Launch.Session+":messenger"); err != nil || !result.Success {
 		t.Fatal("first parent task", result, err)
 	}
 	pop, err := f.run(child, "", "pop", "--config", childConfig)
@@ -193,7 +182,7 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 		t.Fatal("complete child archive", err)
 	}
 	request := readProtocolArchive(t, *pop.MarkdownPath)
-	if request.From != "worker" || request.To != "messenger" || request.FromSession != "work" || request.ToSession != "child" {
+	if request.From != "worker" || request.To != "messenger" || request.FromSession != "work" || request.ToSession != launched.Launch.Session {
 		t.Fatal(request)
 	}
 	answerBody := "preset child answer\n"
@@ -223,15 +212,9 @@ func TestLaunchAgentsFromPaneCreatesWindowInInvokingSession(t *testing.T) {
 		"worker": "printf started > " + launchShellWord(marker) + "; exec sleep 120",
 		"peer":   "exec sleep 120", "reviewer": "exec sleep 120",
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
-	defer cancel()
-	cmd := f.child(ctx, f.worker, "launch-agents", "single", "--config", path)
-	var out, diagnostics bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &diagnostics
-	err := cmd.Run()
-	var got launchProtocol
-	if json.Unmarshal(out.Bytes(), &got) != nil || err != nil || !got.Success {
-		t.Fatalf("launch: %s %s (%v)", out.Bytes(), diagnostics.Bytes(), err)
+	got, err := launchCLI(t, f, f.worker, filepath.Join(f.home, "work"), path, "launch-agents", "single")
+	if err != nil || !got.Success {
+		t.Fatal(got, err)
 	}
 	originalSession := f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}")
 	if got.Launch.SessionID != originalSession || got.Launch.Window == "" {
@@ -258,38 +241,42 @@ func TestLaunchAgentsFromPaneCreatesWindowInInvokingSession(t *testing.T) {
 	}
 }
 
-func TestLaunchAgentsExplicitTargetsRemainDedicatedFromPane(t *testing.T) {
-	for _, mode := range []string{"session", "socket"} {
-		t.Run(mode, func(t *testing.T) {
-			f := newPublicApprovalFixture(t)
-			f.tmux("select-pane", "-t", f.worker, "-T", "shell")
-			f.tmux("select-pane", "-t", f.peer, "-T", "other")
-			path := launchConfig(t, f, map[string]string{
-				"worker": "exec sleep 120", "peer": "exec sleep 120", "reviewer": "exec sleep 120",
-			})
-			args := []string{"launch-agents", "single", "--config", path}
-			if mode == "session" {
-				args = append(args, "--session", "explicit-team")
-			} else {
-				args = append(args, "--socket", f.socket)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
-			defer cancel()
-			cmd := f.child(ctx, f.worker, args...)
-			var out, diagnostics bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &out, &diagnostics
-			err := cmd.Run()
-			var got launchProtocol
-			if json.Unmarshal(out.Bytes(), &got) != nil || err != nil || !got.Success {
-				t.Fatalf("launch: %s %s (%v)", out.Bytes(), diagnostics.Bytes(), err)
-			}
-			if got.Launch.SessionID == f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}") {
-				t.Fatal("explicit dedicated target reused invoking session")
-			}
-			if names := strings.Split(f.tmux("list-sessions", "-F", "#{session_name}"), "\n"); len(names) != 2 {
-				t.Fatal("dedicated target not created", names)
-			}
-		})
+func TestLaunchAgentsRejectsOptionsBeforeChangingTmuxOrState(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	cwd := filepath.Join(f.home, "work")
+	path := launchConfig(t, f, map[string]string{
+		"worker": "exec sleep 120", "peer": "exec sleep 120", "reviewer": "exec sleep 120",
+	})
+	before := f.tmux("list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id} #{pane_title}")
+	for _, args := range [][]string{
+		{"launch-agents"},
+		{"launch-agents", ""},
+		{"launch-agents", "single", "dev"},
+		{"launch-agents", "--", "single"},
+		{"launch-agents", "--list"},
+		{"launch-agents", "single", "--dry-run"},
+		{"launch-agents", "single", "--cwd", cwd},
+		{"launch-agents", "--socket=" + f.socket, "single"},
+		{"launch-agents", "single", "--session", "explicit-team"},
+		{"launch-agents", "single", "--config", path},
+		{"--config", path, "launch-agents", "single"},
+		{"launch-agents", "-h"},
+		{"launch-agents", "--help"},
+	} {
+		got, err := launchCLI(t, f, f.worker, cwd, path, args...)
+		if err == nil || got.Success || !strings.Contains(got.Reason, "expected panepals launch-agents <preset>") {
+			t.Fatalf("launch %q: %+v (%v)", args, got, err)
+		}
+	}
+	got, err := launchCLI(t, f, "%999999", cwd, path, "launch-agents", "single")
+	if err == nil || got.Success || !strings.Contains(got.Reason, "invoking tmux pane unavailable") {
+		t.Fatal("invalid supplied pane did not fail", got, err)
+	}
+	if after := f.tmux("list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id} #{pane_title}"); after != before {
+		t.Fatalf("invalid launch modified tmux: before %q, after %q", before, after)
+	}
+	if _, err := os.Stat(f.stateRoot()); !os.IsNotExist(err) {
+		t.Fatal("invalid launch initialized state", err)
 	}
 }
 
@@ -341,10 +328,16 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	launched := f.run("", "", "launch-agents", "dev", "--config", path, "--cwd", directory, "--session", "launched-terminals")
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, f.bin, "launch-agents", "dev")
+	cmd.Dir = directory
+	cmd.Env = append(f.tmuxFixture.Env(), "TMUX_PANE=", "POSTMAN_HOME=", workspace.LaunchConfigEnvironment+"="+path)
+	var out, diagnostics bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &diagnostics
 	var result launchProtocol
-	if json.Unmarshal(launched.stdout, &result) != nil || launched.exit != 0 || !result.Success {
-		t.Fatalf("launch: %s %s", launched.stdout, launched.stderr)
+	if err := cmd.Run(); err != nil || json.Unmarshal(out.Bytes(), &result) != nil || !result.Success {
+		t.Fatalf("launch: %s %s (%v)", out.Bytes(), diagnostics.Bytes(), err)
 	}
 	panes := map[string]string{}
 	for _, pane := range result.Launch.Panes {

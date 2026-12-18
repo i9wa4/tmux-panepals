@@ -8,10 +8,10 @@ $XDG_CONFIG_HOME/panepals/panepals.md
 ~/.config/panepals/panepals.md when XDG_CONFIG_HOME is unset
 ```
 
-Operational commands accept one absolute --config override. Otherwise the
-documented inherited PANEPALS_CONFIG selection takes precedence over
-the XDG/HOME default. launch-agents sets it only for its newly created session.
-The two cache-only status getters ignore config selection.
+Mail, execution and daemon commands accept one absolute `--config` override.
+For `launch-agents` and invocations without an override, `PANEPALS_CONFIG`
+takes precedence over the XDG/HOME default. Launched panes inherit the selected
+configuration. The two cache-only status getters ignore config selection.
 Relative paths and a relative XDG_CONFIG_HOME fail closed. Configuration is
 reread by each invocation; no daemon restart is needed for these commands.
 
@@ -58,8 +58,8 @@ recovery.
 
 Optional YAML presets define ordered columns of agent role/command panes and
 title-only interactive shell panes. A shell title is not a communication role.
-Only explicit launch-agents executes those commands; --list and --dry-run are
-inert. See help launch-agents and `panepals help launching`.
+Read `presets` in the selected file to inspect available teams and commands.
+Run `panepals help launch-agents` for the launch syntax.
 
 ## 1. Builtin standard team and complete overrides
 
