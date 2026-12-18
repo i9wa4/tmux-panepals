@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,7 +47,7 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 	}
 }
 
-func TestDaemonPreservesChildExitAndStreams(t *testing.T) {
+func TestDaemonChildPreservesExitAndStreams(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "panepals")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf 'out\\n'\nprintf 'err\\n' >&2\nexit 7\n"), 0o700); err != nil {
@@ -63,7 +65,7 @@ func TestDaemonPreservesChildExitAndStreams(t *testing.T) {
 	oldOut, oldErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = stdoutWriter, stderrWriter
 	defer func() { os.Stdout, os.Stderr = oldOut, oldErr }()
-	err = RunDaemon([]string{"--every", "1s", "--", "heartbeat"})
+	err = daemonRunChild(context.Background(), daemonOptions{Task: "heartbeat"})
 	_ = stdoutWriter.Close()
 	_ = stderrWriter.Close()
 	stdout, outErr := io.ReadAll(stdoutReader)
@@ -304,5 +306,152 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 		if _, err := run(both, args...); err == nil {
 			t.Fatalf("args %q accepted", args)
 		}
+	}
+}
+
+func TestDaemonChildUsesStartupPane(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "panepals")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s\n' \"$TMUX_PANE\" > \"$POSTMAN_TEST_PANE\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "pane")
+	t.Setenv("PATH", dir)
+	t.Setenv("POSTMAN_TEST_PANE", out)
+	t.Setenv("TMUX_PANE", "%plain")
+	if err := daemonRunChild(context.Background(), daemonOptions{Task: "heartbeat", Pane: "%sender"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil || string(got) != "%sender\n" {
+		t.Fatalf("child pane: %q %v", got, err)
+	}
+}
+
+func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux unavailable")
+	}
+	base, err := os.MkdirTemp("/tmp", "pm-daemon-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	home := filepath.Join(base, "home")
+	repo := filepath.Join(home, "repo")
+	if err := os.MkdirAll(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".zshenv"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("ZDOTDIR", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
+	socket := filepath.Join(base, "s")
+	run := func(args ...string) string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "tmux", append([]string{"-S", socket}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("owned tmux %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	plain := run("-f", "/dev/null", "new-session", "-d", "-s", "work", "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(ctx, "tmux", "-S", socket, "kill-server").Run()
+	})
+	run("select-pane", "-t", plain, "-T", "pane")
+	t.Setenv("TMUX", socket+",0,0")
+	t.Setenv("TMUX_PANE", plain)
+	config := filepath.Join(base, "panepals.md")
+	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    github-sync:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
+	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	selectPane := func(task string) (string, string, error) {
+		return daemonStartupPane(context.Background(), daemonOptions{Config: config, Task: task})
+	}
+	assertCount := func(task string, count int) {
+		t.Helper()
+		if _, _, err := selectPane(task); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("found %d", count)) {
+			t.Fatalf("%s candidate count %d: %v", task, count, err)
+		}
+	}
+	assertCount("heartbeat", 0)
+	assertCount("github-sync", 0)
+	add := func(role string) string {
+		pane := run("split-window", "-d", "-t", plain, "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
+		run("select-pane", "-t", pane, "-T", role)
+		return pane
+	}
+	interfacePane := add("coordinator")
+	if pane, role, err := selectPane("github-sync"); err != nil || pane != interfacePane || role != "coordinator" {
+		t.Fatalf("github-sync caller: %s %s %v", pane, role, err)
+	}
+	assertCount("heartbeat", 0)
+	senderPane := add("worker")
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "worker" {
+		t.Fatalf("heartbeat sender: %s %s %v", pane, role, err)
+	}
+	bin := filepath.Join(base, "bin")
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$TMUX_PANE\" > \"$POSTMAN_TEST_PANE\"\nexit 7\n"
+	if err := os.WriteFile(filepath.Join(bin, "panepals"), []byte(stub), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(base, "child-pane")
+	t.Setenv("POSTMAN_TEST_PANE", out)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, tc := range []struct{ task, pane, role string }{
+		{"heartbeat", senderPane, "worker"},
+		{"github-sync", interfacePane, "coordinator"},
+	} {
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldStderr := os.Stderr
+		os.Stderr = writer
+		args := []string{"--config", config, "--every", "1s", "--", tc.task}
+		if tc.task == "github-sync" {
+			args = append(args, "https://github.com/o/r/issues/1")
+		}
+		runErr := RunDaemon(args)
+		os.Stderr = oldStderr
+		_ = writer.Close()
+		warning, _ := io.ReadAll(reader)
+		_ = reader.Close()
+		var exit interface{ ExitCode() int }
+		if !errors.As(runErr, &exit) || exit.ExitCode() != 7 || !strings.Contains(string(warning), "startup caller "+tc.role+" pane "+tc.pane) {
+			t.Fatalf("%s startup err=%v stderr=%q", tc.task, runErr, warning)
+		}
+		childPane, err := os.ReadFile(out)
+		if err != nil || string(childPane) != tc.pane+"\n" {
+			t.Fatalf("%s child pane=%q err=%v", tc.task, childPane, err)
+		}
+	}
+	add("helper")
+	assertCount("heartbeat", 2)
+	t.Setenv("TMUX_PANE", senderPane)
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "worker" {
+		t.Fatalf("existing sender caller changed: %s %s %v", pane, role, err)
+	}
+	t.Setenv("TMUX_PANE", interfacePane)
+	if _, _, err := selectPane("heartbeat"); err == nil || !strings.Contains(err.Error(), "not eligible") {
+		t.Fatalf("interface caller silently retargeted heartbeat: %v", err)
+	}
+	t.Setenv("TMUX_PANE", plain)
+	add("coordinator")
+	assertCount("github-sync", 2)
+	t.Setenv("TMUX_PANE", interfacePane)
+	if pane, role, err := selectPane("github-sync"); err == nil || pane != "" || role != "" {
+		t.Fatalf("duplicate interface panes bypassed verification: %s %s %v", pane, role, err)
 	}
 }
