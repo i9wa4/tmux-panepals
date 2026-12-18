@@ -15,13 +15,14 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 )
 
-// ExternalBinding is provisioned by local configuration, never by message text.
+// ExternalBinding is provisioned locally, never by message text.
 // Its persistent identity deliberately excludes replaceable tmux pane IDs.
 type ExternalBinding struct {
 	Root      string `json:"root"`
 	Workspace string `json:"workspace"`
 	Session   string `json:"session"`
 	Node      string `json:"node"`
+	GitHub    bool   `json:"github,omitempty"`
 }
 
 type ExternalMessage struct {
@@ -29,6 +30,7 @@ type ExternalMessage struct {
 	Filename        string `json:"filename"`
 	ExchangeID      string `json:"exchange_id"`
 	Direction       string `json:"direction"`
+	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
 	DecisionID      string `json:"decision_id,omitempty"`
@@ -65,6 +67,9 @@ func validateExternalMessage(m Message) error {
 	}
 	if !hashString(x.Binding) || !externalFilename(x.Filename) || !messageID(x.ExchangeID) || m.FromSession != "" || m.ToSession != "" {
 		return errors.New("invalid external message correlation")
+	}
+	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
+		return errors.New("GitHub mail must be an ordinary incoming request")
 	}
 	role := externalRole(x.Binding)
 	switch x.Direction {
@@ -222,8 +227,11 @@ func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in"}
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", GitHub: b.GitHub}
 	if strings.HasPrefix(name, "answer--") {
+		if b.GitHub {
+			return Message{}, errors.New("GitHub mail cannot carry a decision")
+		}
 		parts := strings.Split(strings.TrimSuffix(name, ".md"), "--")
 		if len(parts) != 4 || !messageID(parts[1]) || !hashString(parts[2]) || (parts[3] != "approve" && parts[3] != "decline") {
 			return Message{}, errors.New("decision filename must identify one exact decision, scope and choice")

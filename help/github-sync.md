@@ -1,11 +1,23 @@
 # github-sync [--config <absolute-panepals.md>] ISSUE_URL
 
-One bounded pass between the comments of one GitHub Issue and the configured
-external filesystem channel, then exit. `ISSUE_URL` must be
-`https://github.com/OWNER/REPO/issues/NUMBER`. Run it from the interface pane,
-as `channel-sync` requires, and see `panepals help external-filesystem-channel`
-for the binding. `daemon -- github-sync ISSUE_URL` repeats it; without that or
-another scheduler there is no automatic polling.
+One bounded pass between one GitHub Issue and the interface's mail, then exit.
+Run it from the interface pane, or start the scheduler from an ordinary tmux
+pane in the same workspace and session:
+
+```sh
+panepals daemon -- github-sync https://github.com/OWNER/REPO/issues/NUMBER
+```
+
+With the embedded configuration, PanePals derives a private mailbox from the
+verified workspace, tmux session name and `interface_node` (normally
+`coordinator`). No configuration file is required. From the interface pane,
+use `pop` to receive Issue comments, `send-heredoc --to <claimed-message-id>`
+to reply, and `send-heredoc --to remote` to start a conversation. Without the
+daemon or a separate scheduler, `github-sync ISSUE_URL` runs only when invoked.
+
+When PanePals loads a `panepals.md` file, `github-sync` uses that file's
+external binding. See `panepals help external-filesystem-channel` for the
+binding fields and the standalone filesystem channel commands.
 
 Anyone who can comment on the Issue can send a request, and the command checks
 no author. Use it only on a private repository whose commenters you trust. A
@@ -46,6 +58,12 @@ On the first run for an Issue the newest existing comment is only marked
 seen; nothing already there is delivered, and no report is posted.
 
 ## 2. Local state and recovery
+
+The embedded configuration keeps the private mailbox under
+`$XDG_STATE_HOME/panepals-github-sync/` (default `~/.local/state`). Its
+directory name is derived from the verified workspace, session name and
+interface role, so replacing their tmux panes keeps the same mailbox and Issue
+claim.
 
 One file per Issue under `$XDG_STATE_HOME/panepals/github-sync/OWNER/REPO/`
 (default `~/.local/state`): the last seen comment, the ETag with the exact URL

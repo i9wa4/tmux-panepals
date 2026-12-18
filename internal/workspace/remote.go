@@ -68,6 +68,7 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 			return err
 		}
 		x := &ExternalMessage{Binding: b.key(), Direction: "out", State: remoteMessageState, Filename: "remote.md"}
+		var replies []ReplyReference
 		if sourceID != "" {
 			sources, err := claimedReplySources(ws, b.Node, []string{sourceID})
 			if err != nil {
@@ -78,6 +79,9 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 				return errors.New("reply source is not this external binding's claimed mail")
 			}
 			x.State, x.ExchangeID, x.Filename, x.SourceMessageID = remoteReplyState, source.External.ExchangeID, source.External.Filename, source.ID
+			if source.External.GitHub {
+				replies = replyReferences(sources)
+			}
 		}
 		identity, err := newAvailableMailIdentity(ws)
 		if err != nil {
@@ -86,7 +90,7 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 		if x.ExchangeID == "" {
 			x.ExchangeID = identity.ID
 		}
-		result = Message{ID: identity.ID, From: b.Node, To: externalRole(b.key()), External: x, CreatedAt: identity.CreatedAt, Body: body}
+		result = Message{ID: identity.ID, From: b.Node, To: externalRole(b.key()), Replies: replies, External: x, CreatedAt: identity.CreatedAt, Body: body}
 		if err := validateMessage(result); err != nil {
 			return err
 		}

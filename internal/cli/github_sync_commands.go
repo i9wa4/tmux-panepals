@@ -47,6 +47,25 @@ func githubSyncBinding(b workspace.ExternalBinding) (string, error) {
 	return filepath.Join(home, "bindings", b.Key()+".json"), nil
 }
 
+func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
+	if !c.source.Builtin || c.topology.ExternalRoot != "" {
+		return c.externalBinding(ctx)
+	}
+	rt, err := c.namedCaller(ctx)
+	if err != nil {
+		return rt, workspace.ExternalBinding{}, err
+	}
+	node := c.topology.InterfaceNode
+	if node == "" || node != c.caller.Caller.Role {
+		return rt, workspace.ExternalBinding{}, errors.New("github-sync requires the verified interface pane")
+	}
+	b := workspace.ExternalBinding{Workspace: c.caller.Root, Session: rt.Name(), Node: node, GitHub: true}
+	// Derive the private channel directory from the native identity, before
+	// adding its path to the binding key used by the Issue claim and mail.
+	b.Root = filepath.Join(filepath.Dir(c.mail.Store.StateRoot), "panepals-github-sync", b.Key())
+	return rt, b, nil
+}
+
 // githubSyncChannel adapts the verified external channel to the pass.
 type githubSyncChannel struct {
 	c  workspaceCommand
@@ -125,9 +144,14 @@ func RunWorkspaceGithubSync(args []string) error {
 		return err
 	}
 	defer c.refreshStatusAfterOperation()
-	rt, b, err := c.externalBinding(ctx)
+	rt, b, err := c.githubSyncExternalBinding(ctx)
 	if err != nil {
 		return err
+	}
+	if b.GitHub {
+		if err := os.MkdirAll(filepath.Dir(b.Root), 0o700); err != nil {
+			return err
+		}
 	}
 	bindingPath, err := githubSyncBinding(b)
 	if err != nil {

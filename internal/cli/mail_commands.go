@@ -316,10 +316,10 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		return errors.New("a reply to remote accepts exactly one claimed message ID")
 	}
 	// Other nodes get the same answer as for any unconfigured recipient.
-	if c.topology.ExternalRoot == "" || c.caller.Caller.Role != c.topology.InterfaceNode {
+	if c.caller.Caller.Role != c.topology.InterfaceNode || (!c.source.Builtin && c.topology.ExternalRoot == "") {
 		return errors.New("recipient is not a configured outgoing edge")
 	}
-	rt, b, err := c.externalBinding(ctx)
+	rt, b, err := c.githubSyncExternalBinding(ctx)
 	if err != nil {
 		return err
 	}

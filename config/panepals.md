@@ -106,8 +106,9 @@ coordinator alone writes approvals.md; every other role reads it.
 Invoke PanePals control commands directly. For ordinary native mail, use
 `send-heredoc` directly for new messages and replies to POP'd ordinary message
 IDs; never wrap it in `execute-heredoc`. Execution requests use
-`approve-execution` or `decline-execution`; external inbound requests use
-`channel-report-heredoc`, as their archive guidance directs. Run other shell
+`approve-execution` or `decline-execution`. Follow the archive guidance for
+external mail: GitHub Issue requests use `send-heredoc` and filesystem
+reports use `channel-report-heredoc`. Run other shell
 commands through `execute-heredoc`, except direct `cat` of the exact archive
 path returned by your own successful `pop`. If a local command rule blocks an
 ordinary direct send, report the rule and only the sanitized command name
@@ -184,11 +185,10 @@ On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
 
-When this scope is the configured interface with an external channel, `remote`
-is a contact for conversation with the human. Send with
-`send-heredoc --to remote`, or reply to claimed remote mail by exact ID. It
-notifies no pane and gives no authority; use `channel-report-heredoc` to
-close or block an exchange.
+When this interface has an Issue bound by `github-sync`, send new Issue mail
+with `send-heredoc --to remote` and reply to claimed Issue mail by exact ID.
+`remote` notifies no pane and gives no authority. For a filesystem exchange,
+follow the archive's `channel-report-heredoc` procedure.
 
 Recover relevant context after interruption, then give assignees the
 original objective, criteria, constraints, decisions, authorization provenance
