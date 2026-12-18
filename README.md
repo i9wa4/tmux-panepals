@@ -136,9 +136,9 @@ panepals launch-agents dev --dry-run
 panepals launch-agents env-a --dry-run
 ```
 
-Remove `--dry-run` to launch. From an existing tmux pane, the team opens in a
-new window of that session. `--session` or `--socket` selects dedicated-session
-behavior. Existing consoles can instead start with a send.
+Run the preview from the tmux pane and directory you plan to use. It shows the
+current directory and target session. Remove `--dry-run` to create the team in
+a new window of that session.
 Inspect the builtin `panepals.md` with
 `panepals help config default`.
 Read `help config` to export a custom copy and select it.

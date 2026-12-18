@@ -1,6 +1,7 @@
 # Commands
 
-launch-agents <preset>: optional one-shot dedicated team creation.
+launch-agents <preset>: optional team creation from the current directory
+and tmux context.
 
 ```sh
 --list and --dry-run are inert; see help launch-agents.

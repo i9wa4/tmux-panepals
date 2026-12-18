@@ -432,15 +432,27 @@ def run_case(case):
                 tmux("set-option", "-g", "default-shell", str(shell))
                 tmux("set-environment", "-g", "PANEPALS_CONFIG", "/stale/server/panepals.md")
                 tmux("set-environment", "-g", "XDG_CONFIG_HOME", "/stale/server/xdg")
+                origin = tmux(
+                    "new-session", "-d", "-s", session, "-c", str(work),
+                    "-P", "-F", "#{pane_id}", "exec sleep 3600",
+                )
+                server_pid = tmux("display-message", "-p", "-t", origin, "#{pid}")
+                session_id = tmux("display-message", "-p", "-t", origin, "#{session_id}")
+                launch_env = {
+                    **env,
+                    "TMUX": socket + "," + server_pid + "," + session_id[1:],
+                    "TMUX_PANE": origin,
+                }
                 launched = subprocess.run(
-                    [postman, "launch-agents", args.launch, "--socket", socket,
-                     "--cwd", str(work), "--session", session], env=env,
-                    text=True, capture_output=True, timeout=40,
+                    [postman, "launch-agents", args.launch],
+                    cwd=work, env=launch_env, text=True, capture_output=True, timeout=40,
                 )
                 launch_output = json.loads(launched.stdout)
                 if launched.returncode or not launch_output["success"]:
                     raise RuntimeError("builtin preset launch failed: " + launched.stdout + launched.stderr)
                 report["launch"] = launch_output["launch"]
+                if report["launch"]["session_id"] != session_id:
+                    raise RuntimeError("preset launched outside the invoking session")
                 for item in launch_output["launch"]["panes"]:
                     role, pane = item["role"], item["pane"]
                     panes[(session, role)] = pane

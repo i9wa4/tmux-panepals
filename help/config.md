@@ -10,7 +10,7 @@ $XDG_CONFIG_HOME/panepals/panepals.md
 
 Operational commands accept one absolute --config override. Otherwise the
 documented inherited PANEPALS_CONFIG selection takes precedence over
-the XDG/HOME default. launch-agents sets it only for its newly created session.
+the XDG/HOME default. Launched panes inherit the selected configuration.
 The two cache-only status getters ignore config selection.
 Relative paths and a relative XDG_CONFIG_HOME fail closed. Configuration is
 reread by each invocation; no daemon restart is needed for these commands.
