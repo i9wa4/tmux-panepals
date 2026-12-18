@@ -378,6 +378,9 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err := os.WriteFile(statusConfig, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if rejected, err := f.run(f.worker, "blocked stale beta", "send-heredoc", "--config", f.config, "--to", "beta:messenger"); err == nil || rejected.Success || !strings.Contains(rejected.Reason, "panepals pop") || !strings.Contains(rejected.Reason, beta.pane) {
+		t.Fatalf("addressed stale pane needs exact fail-closed POP remedy: %+v %v", rejected, err)
+	}
 	alpha := children["alpha"]
 	result, err := f.run(alpha.pane, "incomplete parent contacts", "send-heredoc", "--config", alpha.config, "--to", "work:worker")
 	if err != nil || !result.Success {

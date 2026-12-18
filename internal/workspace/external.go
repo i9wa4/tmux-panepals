@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -163,15 +164,12 @@ type ExternalSync struct {
 }
 
 func externalReports(ctx context.Context, ws *os.Root, b ExternalBinding) ([]Message, error) {
-	all, err := readSummaryBox(ctx, ws, b.Node, "sent")
+	key := b.key()
+	reports, err := readSummaryBoxMatching(ctx, ws, b.Node, "sent", func(m Message) bool {
+		return m.External != nil && m.External.Binding == key && m.External.Direction == "out"
+	})
 	if err != nil {
 		return nil, err
-	}
-	var reports []Message
-	for _, m := range all {
-		if m.External != nil && m.External.Binding == b.key() && m.External.Direction == "out" {
-			reports = append(reports, m)
-		}
 	}
 	sort.Slice(reports, func(i, j int) bool {
 		a, _ := time.Parse(time.RFC3339Nano, reports[i].CreatedAt)
@@ -258,10 +256,84 @@ func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []
 	return Message{ID: id, From: externalRole(b.key()), To: b.Node, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 3, External: x}, nil
 }
 
-// SyncExternal performs a bounded scan. A producer invokes it after atomic file
-// publication and again on startup/reconnect. No resident watcher is implied.
+// channelInputNames scans the complete channel box before any intake effects.
+// Directory entries are consumed in fixed batches; only valid input filenames
+// are retained and sorted so intake order is stable across filesystems.
+func channelInputNames(ctx context.Context, root *os.Root) ([]string, error) {
+	f, err := root.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var names []string
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		batch, readErr := f.ReadDir(128)
+		for _, entry := range batch {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".md") {
+				continue
+			}
+			if !externalFilename(name) {
+				return nil, errors.New("invalid external filename")
+			}
+			names = append(names, name)
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return nil, readErr
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// An attempted notification has a durable no-replay reservation. Validate its
+// receipt before treating an old read archive as consumed for the More budget.
+func externalNoticeAttempted(ws *os.Root, id, recipient string) (bool, error) {
+	runtime, err := privateDir(ws, "runtime", false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = runtime.Close() }()
+	notices, err := privateDir(runtime, "notices", false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = notices.Close() }()
+	var record noticeRecord
+	err = readJSON(notices, id+".json", &record)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if record.Version != 1 || record.MessageID != id || record.Recipient.Role != recipient ||
+		(record.Status != "unknown" && record.Status != "accepted") {
+		return false, ErrUnknown
+	}
+	return true, nil
+}
+
+// SyncExternal scans the channel with fixed directory batches. A producer invokes
+// it after atomic file publication and again on startup/reconnect.
 func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding) (ExternalSync, error) {
 	out := ExternalSync{Accepted: []ExternalIntake{}, Published: []string{}, Pending: []ExternalPending{}}
+	key := b.key()
 	initial, err := rt.Snapshot(ctx)
 	if err != nil {
 		return out, err
@@ -300,25 +372,37 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			if err := m.recover(ws); err != nil {
 				return err
 			}
+			// Validate both complete name sets before publishing reports or accepting
+			// any input. A malformed tail cannot cause a partial successful pass.
+			inboxNames, err := channelInputNames(ctx, inbox)
+			if err != nil {
+				return err
+			}
+			readNames, err := channelInputNames(ctx, read)
+			if err != nil {
+				return err
+			}
 			reports, err := externalReports(ctx, ws, b)
 			if err != nil {
 				return err
 			}
-			received, err := readSummaryBox(ctx, ws, externalRole(b.key()), "sent")
+			received, err := readSummaryBoxMatching(ctx, ws, externalRole(key), "sent", func(m Message) bool {
+				return m.External != nil && m.External.Binding == key && m.External.Direction == "in"
+			})
 			if err != nil {
 				return err
 			}
 			answered := map[string]string{}
 			acceptedByName := map[string]Message{}
 			for _, input := range received {
-				if input.External != nil && input.External.Binding == b.key() && input.External.Direction == "in" {
+				if input.External != nil && input.External.Binding == key && input.External.Direction == "in" {
 					key := strings.ToLower(input.External.Filename)
 					if prior, exists := acceptedByName[key]; exists && prior.ID != input.ID {
 						return errors.New("multiple transport identities for one external input")
 					}
 					acceptedByName[key] = input
 				}
-				if input.External != nil && input.External.Binding == b.key() && input.External.DecisionID != "" {
+				if input.External != nil && input.External.Binding == key && input.External.DecisionID != "" {
 					answered[input.External.DecisionID] = input.ID
 				}
 			}
@@ -337,25 +421,20 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					out.Pending = append(out.Pending, pending)
 				}
 			}
-			// Read archives also recover the accepted-but-not-notified crash gap.
+			// Fresh files take priority over historical read archives. Read
+			// archives still recover the accepted-but-not-notified crash gap.
 			seenAttention := map[string]bool{}
-			for _, box := range []*os.Root{read, inbox} {
-				entries, err := boundedEntries(box)
-				if err != nil {
-					return err
-				}
-				for _, entry := range entries {
+			for _, source := range []struct {
+				box   *os.Root
+				names []string
+				fresh bool
+			}{{inbox, inboxNames, true}, {read, readNames, false}} {
+				box := source.box
+				for _, name := range source.names {
 					if err := ctx.Err(); err != nil {
 						return err
 					}
-					name := entry.Name()
-					if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".md") {
-						continue
-					}
-					if !externalFilename(name) {
-						return errors.New("invalid external filename")
-					}
-					if len(out.Accepted) >= 16 {
+					if source.fresh && len(out.Accepted) >= 16 {
 						out.More = true
 						return nil
 					}
@@ -366,7 +445,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					if len(raw) > 32*1024 {
 						return errors.New("external input exceeds 32768 bytes")
 					}
-					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, box == inbox)
+					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, source.fresh)
 					if err != nil {
 						return err
 					}
@@ -380,7 +459,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 							}
 						}
 					}
-					if box == inbox {
+					if source.fresh {
 						if err := m.step("external-accepted"); err != nil {
 							return err
 						}
@@ -418,10 +497,24 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					} else if !errors.Is(err, os.ErrNotExist) {
 						return err
 					}
-					if !seenAttention[msg.ID] {
-						out.Accepted = append(out.Accepted, ExternalIntake{Filename: name, MessageID: msg.ID, message: msg})
-						seenAttention[msg.ID] = true
+					if !source.fresh {
+						attempted, err := externalNoticeAttempted(ws, msg.ID, b.Node)
+						if err != nil {
+							return err
+						}
+						if attempted {
+							continue
+						}
 					}
+					if seenAttention[msg.ID] {
+						continue
+					}
+					if len(out.Accepted) >= 16 {
+						out.More = true
+						return nil
+					}
+					out.Accepted = append(out.Accepted, ExternalIntake{Filename: name, MessageID: msg.ID, message: msg})
+					seenAttention[msg.ID] = true
 				}
 			}
 			return nil

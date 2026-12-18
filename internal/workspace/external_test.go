@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,73 @@ func TestExternalFixtureCanonicalizesAliasedTempRoot(t *testing.T) {
 	canonical, err := filepath.EvalSymlinks(binding.Root)
 	if err != nil || binding.Root != canonical {
 		t.Fatalf("fixture root retains temp alias: %q, %v", binding.Root, err)
+	}
+}
+
+func TestExternalFreshInputPassesFullPageOfAttemptedReadArchives(t *testing.T) {
+	ctx := context.Background()
+	m, rt, b := externalFixture(t)
+	markAttempted := func(id string) {
+		t.Helper()
+		err := m.Store.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
+			runtime, err := privateDir(ws, "runtime", false)
+			if err != nil {
+				return err
+			}
+			defer runtime.Close()
+			notices, err := privateDir(runtime, "notices", true)
+			if err != nil {
+				return err
+			}
+			defer notices.Close()
+			return replaceJSON(notices, id+".json", noticeRecord{Version: 1, MessageID: id, Recipient: snapshot.Caller, Status: "unknown"})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 17; i++ {
+		publishExternal(t, b, fmt.Sprintf("old-%02d.md", i), "old")
+		result, err := m.SyncExternal(ctx, rt, b)
+		if err != nil || len(result.Accepted) != 1 {
+			t.Fatalf("old %d: %+v %v", i, result, err)
+		}
+		markAttempted(result.Accepted[0].MessageID)
+	}
+	publishExternal(t, b, "target.md", "new exact request")
+	result, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(result.Accepted) != 1 || result.Accepted[0].Filename != "target.md" || result.More {
+		t.Fatalf("fresh request stranded behind attempted archives: %+v %v", result, err)
+	}
+	markAttempted(result.Accepted[0].MessageID)
+	retry, err := m.SyncExternal(ctx, rt, b)
+	if err != nil || len(retry.Accepted) != 0 || retry.More {
+		t.Fatalf("already attempted request replayed or false More: %+v %v", retry, err)
+	}
+}
+
+func TestChannelInputNamesBeyond4096AndMalformedTail(t *testing.T) {
+	dir := t.TempDir()
+	for i := 4096; i >= 0; i-- {
+		name := fmt.Sprintf("request-%05d.md", i)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("request"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	names, err := channelInputNames(context.Background(), root)
+	if err != nil || len(names) != 4097 || names[0] != "request-00000.md" || names[len(names)-1] != "request-04096.md" {
+		t.Fatalf("large channel scan: %d names, %v", len(names), err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bad name.md"), []byte("bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := channelInputNames(context.Background(), root); err == nil || names != nil {
+		t.Fatalf("malformed tail was accepted: %d names, %v", len(names), err)
 	}
 }
 

@@ -158,13 +158,13 @@ func TestNodeSummaryCountsMailboxBeyondTransportScanLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Each direction exceeds the transport cap; the claimed peer archive has
-	// both message and receipt entries, for more than 4096 entries overall.
+	// Each direction exceeds the old transport cap; the claimed peer archive
+	// has message and receipt entries, for more than 4096 entries overall.
 	if err := m.Store.withView(context.Background(), mailRuntime("worker"), func(ws *os.Root, _ Snapshot) error {
 		for _, box := range []struct{ role, name string }{{"worker", "sent"}, {"peer", "read"}} {
-			_, err := readSummaryBox(context.Background(), ws, box.role, box.name)
-			if err == nil || err.Error() != "mail snapshot exceeds bounded scan" {
-				t.Fatalf("transport scan %s/%s: %v", box.role, box.name, err)
+			messages, err := readSummaryBox(context.Background(), ws, box.role, box.name)
+			if err != nil || len(messages) <= 2048 {
+				t.Fatalf("transport scan %s/%s: %d messages, %v", box.role, box.name, len(messages), err)
 			}
 		}
 		return nil
@@ -198,7 +198,7 @@ func TestStatusSummaryRetainsOnlyReplyFacts(t *testing.T) {
 		}
 		status, err := readBoxEntries(context.Background(), ws, "worker", "sent", func(root *os.Root) ([]os.DirEntry, error) {
 			return statusEntries(context.Background(), root)
-		}, nil, true)
+		}, nil, true, nil)
 		if err != nil || len(status) != 1 || status[0].Body != "" || status[0].ID != request.ID || status[0].InputRequestID != request.InputRequestID || !status[0].NeedsReply {
 			t.Fatalf("status reply facts changed: %v %v", status, err)
 		}

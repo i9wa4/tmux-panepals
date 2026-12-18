@@ -610,18 +610,19 @@ boundaries, privacy, limits and measured cost.
 An existing application state root may remain 0755; it must be an owned real
 directory without group/other write access. PanePals preserves its permissions.
 Workspace/lock directories are 0700 and records 0600, with bounded private-file
-readers and symlink refusal. Transport operations scan at most 2048 entries per
-mailbox; sidecars consume scan entries but are not message counts. Status
-aggregation can count at most 16,384 entries per mailbox under its deadline; it
-may inspect another directory batch to detect overflow. When a scan or record
-validation cannot finish, affected counts are unknown with a reason;
-independently completed counts may remain known. No history is deleted to
-satisfy the transport bound.
-Per-record JSON is at most 64 KiB; mail/recovery encoding has a tighter 60-KiB
-bound. Execution audit/request encoding may reject a large escaped source before
-delivery or execution. Decision reasons are 1–4096 bytes. There is no automatic
-expiry, count pruning, rotation or external cleanup owner. The user deletes
-saved logs, snapshots and mail explicitly.
+readers and symlink refusal. Some transport operations still scan at most 2048
+entries per mailbox; sidecars consume scan entries but are not message counts.
+`github-sync` and `channel-sync` stream their interface and transport sent
+mailboxes and channel `read/` and `inbox/` in fixed-size directory batches under
+a deadline. Status aggregation can count at most 16,384 entries per mailbox
+under its deadline; it may inspect another directory batch to detect overflow.
+When a scan or record validation cannot finish, affected counts are unknown with
+a reason; independently completed counts may remain known. No history is deleted
+to satisfy the transport bound. Per-record JSON is at most 64 KiB; mail/recovery
+encoding has a tighter 60-KiB bound. Execution audit/request encoding may reject
+a large escaped source before delivery or execution. Decision reasons are 1–4096
+bytes. There is no automatic expiry, count pruning, rotation or external cleanup
+owner. The user deletes saved logs, snapshots and mail explicitly.
 
 Server refresh has a two-second total budget, one-second/64-pane capture sweep,
 200ms/60-KiB native frame bound and 30-second per-pane cadence. Raw captures

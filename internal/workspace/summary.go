@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,7 +31,14 @@ type NodeStatus struct {
 func countPointer(n int) *int { return &n }
 
 func readSummaryBox(ctx context.Context, ws *os.Root, role, box string) ([]Message, error) {
-	return readBoxEntries(ctx, ws, role, box, boundedEntries, nil, false)
+	return readSummaryBoxMatching(ctx, ws, role, box, nil)
+}
+
+// readSummaryBoxMatching validates every entry but retains only messages the
+// caller needs. Transport traversal uses fixed-size batches, regardless of how
+// much unrelated mail has accumulated in the same directory.
+func readSummaryBoxMatching(ctx context.Context, ws *os.Root, role, box string, keep func(Message) bool) ([]Message, error) {
+	return readBoxEntries(ctx, ws, role, box, nil, nil, false, keep)
 }
 
 // Status may need to count a mailbox larger than the transport's bounded
@@ -63,7 +71,7 @@ func statusEntries(ctx context.Context, root *os.Root) ([]os.DirEntry, error) {
 	}
 }
 
-func readBoxEntries(ctx context.Context, ws *os.Root, role, box string, entriesFor func(*os.Root) ([]os.DirEntry, error), onReceipt func(ClaimReceipt) error, factsOnly bool) ([]Message, error) {
+func readBoxEntries(ctx context.Context, ws *os.Root, role, box string, entriesFor func(*os.Root) ([]os.DirEntry, error), onReceipt func(ClaimReceipt) error, factsOnly bool, keep func(Message) bool) ([]Message, error) {
 	root, err := openOwnBox(ws, role, box)
 	if errors.Is(err, os.ErrNotExist) {
 		return []Message{}, nil
@@ -72,77 +80,68 @@ func readBoxEntries(ctx context.Context, ws *os.Root, role, box string, entriesF
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	entries, err := entriesFor(root)
-	if err != nil {
-		return nil, err
-	}
-	diagnostic.From(ctx).Add("summary_files_scanned", int64(len(entries)), 0)
 	var messages []Message
-	for _, entry := range entries {
+	visit := func(entry os.DirEntry) error {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		name := entry.Name()
 		if strings.HasSuffix(name, ".unknown.json") && box == "draft" {
 			id := strings.TrimSuffix(name, ".unknown.json")
 			var evidence failureRecord
 			if !messageID(id) || readJSON(root, name, &evidence) != nil || evidence.Version != 1 || evidence.MessageID != id || evidence.Reason == "" {
-				return nil, errors.New("invalid uncertain delivery evidence")
+				return errors.New("invalid uncertain delivery evidence")
 			}
 			if _, err := readMessage(root, id+".md"); err != nil {
-				return nil, errors.New("uncertain delivery lacks its complete draft")
+				return errors.New("uncertain delivery lacks its complete draft")
 			}
-			continue
+			return nil
 		}
 		if strings.HasSuffix(name, ".pop.json") && box == "read" {
 			id := strings.TrimSuffix(name, ".pop.json")
 			var receipt ClaimReceipt
 			if !messageID(id) || readJSON(root, name, &receipt) != nil || receipt.Version != 1 || receipt.ID != id || receipt.Role != role {
-				return nil, errors.New("invalid POP receipt")
+				return errors.New("invalid POP receipt")
 			}
 			if _, err := readMessage(root, id+".md"); err != nil {
-				return nil, errors.New("POP receipt has no valid archive")
+				return errors.New("POP receipt has no valid archive")
 			}
 			if onReceipt != nil {
-				if err := onReceipt(receipt); err != nil {
-					return nil, err
-				}
+				return onReceipt(receipt)
 			}
-			continue
+			return nil
 		}
 		if strings.HasSuffix(name, ".failure.json") && box == "failed" {
 			id := strings.TrimSuffix(name, ".failure.json")
 			var failure failureRecord
 			if !messageID(id) || readJSON(root, name, &failure) != nil || failure.Version != 1 || failure.MessageID != id || failure.Reason == "" {
-				return nil, errors.New("invalid failure evidence")
+				return errors.New("invalid failure evidence")
 			}
 			if _, err := readMessage(root, id+".md"); err != nil {
-				return nil, errors.New("failure evidence has no valid original mail")
+				return errors.New("failure evidence has no valid original mail")
 			}
-			continue
+			return nil
 		}
 		id := strings.TrimSuffix(name, ".md")
 		if !messageID(id) || name != id+".md" {
-			return nil, errors.New("unexpected mailbox entry")
+			return errors.New("unexpected mailbox entry")
 		}
 		msg, err := readMessage(root, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		outgoing := box == "sent" || box == "draft" || box == "failed"
 		if msg.ID != id || (outgoing && msg.From != role) || (!outgoing && msg.To != role) {
-			return nil, errors.New("mailbox provenance mismatch")
+			return errors.New("mailbox provenance mismatch")
 		}
 		if box == "failed" {
 			var failure failureRecord
 			if readJSON(root, id+".failure.json", &failure) != nil || failure.Version != 1 || failure.MessageID != id || failure.Reason == "" {
-				return nil, errors.New("failed mail lacks its failure evidence")
+				return errors.New("failed mail lacks its failure evidence")
 			}
 		}
 		diagnostic.From(ctx).Add("summary_body_bytes_decoded", int64(len(msg.Body)), 0)
 		if factsOnly {
-			// Exact reply counting needs correlation fields, not archived prose or
-			// generated recipient context. Do not retain large bodies per record.
 			msg = Message{
 				ID: msg.ID, InputRequestID: msg.InputRequestID,
 				From: msg.From, FromSession: msg.FromSession,
@@ -151,7 +150,48 @@ func readBoxEntries(ctx context.Context, ws *os.Root, role, box string, entriesF
 				Replies: msg.Replies, NeedsReply: msg.NeedsReply,
 			}
 		}
-		messages = append(messages, msg)
+		if keep == nil || keep(msg) {
+			messages = append(messages, msg)
+		}
+		return nil
+	}
+	if entriesFor != nil {
+		entries, err := entriesFor(root)
+		if err != nil {
+			return nil, err
+		}
+		diagnostic.From(ctx).Add("summary_files_scanned", int64(len(entries)), 0)
+		for _, entry := range entries {
+			if err := visit(entry); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		f, err := root.Open(".")
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		for {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			batch, readErr := f.ReadDir(128)
+			diagnostic.From(ctx).Add("summary_files_scanned", int64(len(batch)), 0)
+			for _, entry := range batch {
+				if err := visit(entry); err != nil {
+					return nil, err
+				}
+			}
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			if readErr != nil {
+				return nil, readErr
+			}
+		}
+		// The old bounded scan sorted filenames before returning messages.
+		sort.Slice(messages, func(i, j int) bool { return messages[i].ID < messages[j].ID })
 	}
 	return messages, nil
 }
@@ -207,7 +247,7 @@ func nodeSummary(ctx context.Context, ws *os.Root, role string) NodeStatus {
 		if box == "read" {
 			receiptCheck = onReceipt
 		}
-		messages, err := readBoxEntries(ctx, ws, role, box, statusScan, receiptCheck, true)
+		messages, err := readBoxEntries(ctx, ws, role, box, statusScan, receiptCheck, true, nil)
 		if err != nil {
 			node.Reason = err.Error()
 			continue
