@@ -19,7 +19,7 @@ refresh-status: finite whole-server collection; busy skips immediately.
 get-status: cached server JSON; no command-specific options or positional
 arguments. get-status-oneline: read-only operator overview; no command-specific
 arguments. pop: no command-specific options or positional arguments.
-send-heredoc --to <node|session:interface|POP'd-id[,POP'd-id...]>: heredoc stdin.
+send-heredoc --to <node|session:node|POP'd-id[,POP'd-id...]>: heredoc stdin.
 heartbeat: send one verified interface request from literal heredoc or selected
 default. schedule-next heartbeat: query the current CLI's selected heartbeat
 interval as JSON. daemon [--every <duration>] -- heartbeat: optional foreground
