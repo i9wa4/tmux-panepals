@@ -58,9 +58,6 @@ The
 and [configuration contract](config-ssot.md) retain their detailed decisions.
 Apply these principles to HelpDoc/Skill/default-team packaging and optional
 launch presets as well as Go changes; do not duplicate their operating manuals.
-The [planned task record contract](task-records.md) applies these principles to
-task lifecycle, authority and file consistency. It does not describe a shipped
-task command.
 
 ## 2. Transport foundations
 

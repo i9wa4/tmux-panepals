@@ -356,9 +356,10 @@ python3 scripts/validation/validate-skill-triggers.py --preflight-only
 python3 scripts/validation/test-skill-triggers.py
 ```
 
-The repository provisions Waza CLI v0.39.1 with fixed release hashes for Linux
-x86_64/aarch64 and macOS aarch64. All suites explicitly select its `mock`
-executor and `offline-mock` model label, one serial trial and bounded timeouts.
+The pinned `waza-overlay` flake input provisions Waza CLI for Linux
+x86_64/aarch64 and macOS aarch64. Dependabot updates the input through
+`flake.lock`. All suites explicitly select its `mock` executor and
+`offline-mock` model label, one serial trial and bounded timeouts.
 Waza's update check is disabled. No model SDK, credentials or model API is
 needed. Both manual and trigger suites explicitly target their canonical Skill
 using `config.skill_directories`, relative to the suite. Trigger graders point

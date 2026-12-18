@@ -66,6 +66,27 @@ func TestConfiguredApprovalResolverDistinguishesVerifiedAbsence(t *testing.T) {
 	}
 }
 
+func TestConfiguredApprovalResolverRefusesSelfApprovalBeforeWaitOrShell(t *testing.T) {
+	ctx := context.Background()
+	path := resolverTopology(t, true)
+	waitCalls, runCalls := 0, 0
+	e := Executor{Mail: mailFixture(t), Resolve: ConfiguredApprovalResolver(path)}
+	e.wait = func(context.Context) error { waitCalls++; return nil }
+	e.run = func(context.Context, string, io.Writer, io.Writer) (int, error) {
+		runCalls++
+		return 0, nil
+	}
+	got, err := e.Execute(ctx, mailRuntime("peer"), "never")
+	want := `caller "peer" is the configured command approver; execute-heredoc cannot self-approve; run it from another role`
+	if err == nil || err.Error() != want || got.Reason != want {
+		t.Fatal("wrong self-approval refusal", got, err)
+	}
+	if got.Status != "unavailable" || got.Executed == nil || *got.Executed ||
+		got.RequestID != "" || got.OperationID != "" || waitCalls != 0 || runCalls != 0 {
+		t.Fatal("self-approval reached approval wait or shell", got, waitCalls, runCalls)
+	}
+}
+
 func TestConfiguredApprovalResolverChangeDuringWaitFailsClosed(t *testing.T) {
 	m := mailFixture(t)
 	path := resolverTopology(t, true)

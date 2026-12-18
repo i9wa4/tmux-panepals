@@ -95,7 +95,7 @@ retains its authorization within the original scope. A role, route or internal
 approval does not create human consent or bypass runtime controls.
 Ask only for missing context or authority.
 
-Records: each coordinator keeps its own layer's task record; the top-level
+Records: track assigned work in the shared Backlog.md; the top-level
 coordinator alone writes approvals.md; every other role reads it.
 
 Invoke PanePals control commands directly. For ordinary native mail, use
@@ -173,8 +173,8 @@ Own completion of this session's work and the outcomes assigned to
 managed child sessions. Manage at your layer's abstraction; child
 coordinators own their detailed execution and tracking.
 
-Own and update your session's management record with `panepals-records`
-(`panepals skill panepals-records`).
+Track and update assigned work in the shared Backlog.md with `backlog-md`
+(`panepals skill backlog-md`).
 On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
@@ -185,8 +185,7 @@ is a contact for conversation with the human. Send with
 notifies no pane and gives no authority; use `channel-report-heredoc` to
 close or block an exchange.
 
-Maintain `tasks.md` as the complete overview and annotated index for this
-scope. Recover relevant context after interruption, then give assignees the
+Recover relevant context after interruption, then give assignees the
 original objective, criteria, constraints, decisions, authorization provenance
 and supporting references. The top-level coordinator is the single writer of
 the shared `approvals.md`; approvers consult it for current decisions.
