@@ -94,8 +94,13 @@ func validateMessage(msg Message) error {
 	if err := validateMessageContext(msg); err != nil {
 		return err
 	}
-	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" {
+	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" && msg.Kind != "heartbeat" {
 		return errors.New("invalid message kind")
+	}
+	if msg.Kind == "heartbeat" && (msg.From != "heartbeat" || msg.External != nil ||
+		msg.FromSession != "" || msg.ToSession != "" || msg.NeedsReply || msg.InputRequestID != "" ||
+		msg.ReplyTo != "" || msg.FillsInputRequestID != "" || len(msg.Replies) != 0) {
+		return errors.New("invalid heartbeat message")
 	}
 	if !utf8.ValidString(msg.Body) || (msg.GuidanceVersion != 0 && msg.GuidanceVersion != 1 && msg.GuidanceVersion != 2 && msg.GuidanceVersion != 3) {
 		return errors.New("invalid message text or guidance version")
@@ -293,7 +298,7 @@ func (m Mail) SendWithReply(ctx context.Context, rt Runtime, to, body, replyTo, 
 // SendHeartbeat records the constrained logical sender while Store.WithVerified
 // continues to verify the actual caller pane and canonical workspace.
 func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, to, body string) (Message, error) {
-	return m.sendWithKind(ctx, rt, to, body, "", "", false, "", "heartbeat")
+	return m.sendWithKind(ctx, rt, to, body, "", "", false, "heartbeat", "heartbeat")
 }
 
 func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind, from string) (Message, error) {

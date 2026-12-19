@@ -124,6 +124,13 @@ func noticeSource(s Snapshot, m Message) bool {
 	if m.External != nil && m.External.Direction == "in" {
 		return validateExternalMessage(m) == nil && s.Caller.Role == m.To
 	}
+	if m.From == "heartbeat" && m.Kind == "heartbeat" && m.External == nil &&
+		m.FromSession == "" && m.ToSession == "" && !m.NeedsReply &&
+		m.ReplyTo == "" && m.FillsInputRequestID == "" {
+		// Heartbeat is a logical sender. withView/WithVerified prove the
+		// physical caller; the notifier also checks the exact sent record.
+		return s.Caller.Role != "heartbeat" && s.Caller.Owner.valid()
+	}
 	return s.Caller.Role == m.From
 }
 

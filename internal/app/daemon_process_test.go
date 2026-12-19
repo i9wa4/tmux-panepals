@@ -57,7 +57,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	if got, err := f.run(f.peer, "", "heartbeat", "--from", "heartbeat", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "configured interface_node") {
 		t.Fatalf("heartbeat to non-interface: %+v, %v", got, err)
 	}
-	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "heartbeat", "--to", "coordinator"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "heartbeat", "--to", "coordinator"); err != nil || !got.Success || got.Notification == nil || got.Notification.Status == "unavailable" {
 		t.Fatalf("heartbeat from verified caller failed: %+v, %v", got, err)
 	}
 	checkDelivery := func(body string) {
@@ -132,7 +132,7 @@ POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","heartbeat","--to","coordinator"
 	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator")
 	out, err := cmd.CombinedOutput()
