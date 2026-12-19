@@ -1,13 +1,77 @@
 package cli
 
 import (
+	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
+
+func TestRetryWorkspaceAdmissionRealFlockReleaseAndDeadline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "workspace.lock")
+	holder, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	lock := func() {
+		t.Helper()
+		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock := func() { _ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN) }
+	attempts, committed := 0, 0
+	attempt := func() (bool, error) {
+		attempts++
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			return true, err
+		}
+		defer file.Close()
+		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				return true, workspace.ErrBusy
+			}
+			return true, err
+		}
+		defer syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		committed++
+		return false, nil
+	}
+	lock()
+	go func() {
+		time.Sleep(75 * time.Millisecond)
+		unlock()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := retryWorkspaceAdmission(ctx, attempt); err != nil || attempts < 2 || committed != 1 {
+		t.Fatalf("released lock: attempts=%d committed=%d error=%v", attempts, committed, err)
+	}
+	lock()
+	defer unlock()
+	ctx, cancel = context.WithTimeout(context.Background(), 65*time.Millisecond)
+	defer cancel()
+	if err := retryWorkspaceAdmission(ctx, attempt); !errors.Is(err, context.DeadlineExceeded) || committed != 1 {
+		t.Fatalf("sustained lock: committed=%d error=%v", committed, err)
+	}
+	hard := errors.New("hard error")
+	called := 0
+	if err := retryWorkspaceAdmission(context.Background(), func() (bool, error) {
+		called++
+		return true, hard
+	}); !errors.Is(err, hard) || called != 1 {
+		t.Fatalf("hard error retried: calls=%d error=%v", called, err)
+	}
+}
 
 func TestGithubSyncStatePathIsPerIssueUnderTheStateHome(t *testing.T) {
 	issue, err := githubsync.ParseIssueURL("https://github.com/o/r/issues/12")

@@ -114,7 +114,14 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 	if err != nil {
 		return time.Time{}, err
 	}
-	cmd.Stderr = os.Stderr
+	var stderr *daemonGithubSyncLog
+	if options.Task == "github-sync" {
+		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
+		cmd.Stderr = stderr
+		defer stderr.Flush()
+	} else {
+		cmd.Stderr = os.Stderr
+	}
 	if err := cmd.Start(); err != nil {
 		return time.Time{}, err
 	}
@@ -130,6 +137,13 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 		return time.Time{}, readErr
 	}
 	if err := cmd.Wait(); err != nil {
+		if stderr != nil {
+			_ = stderr.Flush()
+			var exit *exec.ExitError
+			if stderr.Lines() > 0 && errors.As(err, &exit) {
+				return time.Time{}, daemonChildExitError{commandExitError{code: exit.ExitCode()}}
+			}
+		}
 		return time.Time{}, err
 	}
 	var result scheduleResult
@@ -176,13 +190,31 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 		cmd.Env = append(os.Environ(), "TMUX_PANE="+options.Pane)
 	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	var stdout, stderr *daemonGithubSyncLog
+	if options.Task == "github-sync" {
+		stdout = newDaemonGithubSyncLog(os.Stdout, "INFO")
+		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+	} else {
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	}
 	if err := cmd.Run(); err != nil {
+		if stdout != nil {
+			_ = stdout.Flush()
+			_ = stderr.Flush()
+		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
+			if stderr != nil && stderr.Lines() == 0 {
+				_, _ = fmt.Fprintf(stderr, "child exited with status %d\n", exit.ExitCode())
+			}
 			return daemonChildExitError{commandExitError{code: exit.ExitCode()}}
 		}
 		return err
+	}
+	if stdout != nil {
+		_ = stdout.Flush()
+		_ = stderr.Flush()
 	}
 	return nil
 }
@@ -272,13 +304,39 @@ func RunDaemon(args []string) error {
 	defer stop()
 	pane, role, err := daemonStartupPane(ctx, options)
 	if err != nil {
+		if options.Task == "github-sync" {
+			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+err.Error())
+			return daemonLoggedError{err}
+		}
 		return err
 	}
 	options.Pane = pane
-	_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
+	if options.Task == "github-sync" {
+		_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "INFO"), "startup caller %s pane %s\n", role, pane)
+	} else {
+		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
+	}
 	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
-		return daemonNextDue(ctx, options)
+		due, err := daemonNextDue(ctx, options)
+		if err != nil && options.Task == "github-sync" {
+			var reported interface{ Reported() bool }
+			if errors.As(err, &reported) && reported.Reported() {
+				return due, err
+			}
+			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "schedule: %v\n", err)
+			return due, daemonLoggedError{err}
+		}
+		return due, err
 	}, func(ctx context.Context) error {
-		return daemonRunChild(ctx, options)
+		err := daemonRunChild(ctx, options)
+		if err != nil && options.Task == "github-sync" {
+			var reported interface{ Reported() bool }
+			if errors.As(err, &reported) && reported.Reported() {
+				return err
+			}
+			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "child: %v\n", err)
+			return daemonLoggedError{err}
+		}
+		return err
 	})
 }

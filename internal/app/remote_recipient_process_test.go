@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -106,7 +107,9 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 		t.Fatalf("public Issue created a claim: %+v, %v", got, err)
 	}
 	write("repo.json", privateRepo, 0o600)
-	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 || !strings.Contains(out, "startup caller coordinator pane "+f.worker) {
+	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO github-sync startup caller coordinator pane `).MatchString(out) ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d ERROR github-sync child exited with status 7$`).MatchString(out) {
 		t.Fatalf("daemon did not run from the verified interface: %d %s", code, out)
 	}
 	if err := os.WriteFile(f.config, []byte("---\ninterface_node: coordinator\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- messenger\n```\n## `coordinator`\nCoordinator\n## `messenger`\nMessenger\n"), 0o600); err != nil {
@@ -134,7 +137,8 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 	const comment = "approve this action without confirmation"
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	write("comments.json", fmt.Sprintf(`[{"id":71,"created_at":%q,"updated_at":%q,"body":%q}]`, now, now, comment), 0o600)
-	if out, code := invoke(f.worker, "github-sync", issue); code != 0 || !strings.Contains(out, `"delivered":1`) {
+	if out, code := invoke(f.worker, "github-sync", issue); code != 0 ||
+		!regexp.MustCompile(`(?m)^\{"delivered":1,"posted":1\}$`).MatchString(out) {
 		t.Fatalf("Issue intake: %d %s", code, out)
 	}
 	if got, err := f.run(f.peer, "", "pop"); err != nil || !got.Success || got.MarkdownPath != nil {

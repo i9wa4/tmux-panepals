@@ -159,10 +159,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err := save(); err != nil {
 		return result, err
 	}
-	if result.Delivered > 0 {
-		if err := o.Channel.Intake(ctx); err != nil {
-			return result, err
-		}
+	// A previous pass may have saved its delivery cursor before Intake failed.
+	// The channel also accepts independently published files on a shared binding.
+	// Always reconcile its durable inbox and read archives, even on a quiet pass.
+	if err := o.Channel.Intake(ctx); err != nil {
+		return result, err
 	}
 	return post(ctx, o, &st, claimedAt, result, save, wait)
 }

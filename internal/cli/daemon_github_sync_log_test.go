@@ -1,0 +1,44 @@
+package cli
+
+import (
+	"bytes"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestDaemonGithubSyncLogLines(t *testing.T) {
+	var out bytes.Buffer
+	log := newDaemonGithubSyncLog(&out, "INFO")
+	for _, part := range []string{`{"delivered":1,`, `"posted":0}` + "\n", "other", " event"} {
+		if _, err := log.Write([]byte(part)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := log.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	if len(lines) != 2 || log.Lines() != 2 {
+		t.Fatalf("line count: %q", out.String())
+	}
+	pattern := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO github-sync `)
+	for _, line := range lines {
+		if !pattern.MatchString(line) {
+			t.Fatalf("missing numeric-offset timestamp: %q", line)
+		}
+	}
+	if !strings.HasSuffix(lines[0], "delivered=1 posted=0") || !strings.HasSuffix(lines[1], "other event") {
+		t.Fatalf("event text: %q", out.String())
+	}
+}
+
+func TestDaemonGithubSyncLogWarningAndError(t *testing.T) {
+	var out bytes.Buffer
+	log := newDaemonGithubSyncLog(&out, "ERROR")
+	_, _ = log.Write([]byte("github-sync: skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\nfailed to parse Issue\n"))
+	if got := out.String(); !strings.Contains(got, " WARN github-sync skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\n") ||
+		!strings.Contains(got, " ERROR github-sync failed to parse Issue\n") {
+		t.Fatalf("wrong severity: %q", got)
+	}
+}

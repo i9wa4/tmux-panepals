@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -45,6 +46,72 @@ type largeMailboxGithubChannel struct {
 	mail    Mail
 	rt      externalTestRuntime
 	binding ExternalBinding
+}
+
+type interruptedGithubIntakeChannel struct {
+	largeMailboxGithubChannel
+	failOnce bool
+}
+
+func (c *interruptedGithubIntakeChannel) Intake(ctx context.Context) error {
+	if c.failOnce {
+		c.failOnce = false
+		return errors.New("interrupted before durable READ intake")
+	}
+	return c.largeMailboxGithubChannel.Intake(ctx)
+}
+
+func TestGithubSyncQuietPassRecoversDurableReadAfterInterruptedIntake(t *testing.T) {
+	ctx := context.Background()
+	mail := mailFixture(t)
+	rt := externalTestRuntime{storageRuntime()}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := ExternalBinding{Root: filepath.Join(root, "external"), Workspace: "~/repo", Session: "team", Node: "worker", GitHub: true}
+	if _, err := mail.SyncExternal(ctx, rt, binding); err != nil {
+		t.Fatal(err)
+	}
+	issue, err := githubsync.ParseIssueURL("https://github.com/fixture/repo/issues/7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &largeMailboxGithubClient{}
+	channel := &interruptedGithubIntakeChannel{largeMailboxGithubChannel: largeMailboxGithubChannel{mail, rt, binding}, failOnce: false}
+	options := githubsync.Options{
+		Issue: issue, StatePath: filepath.Join(t.TempDir(), "state", "7.json"),
+		BindingPath: filepath.Join(t.TempDir(), "bindings", "issue.json"),
+		Client:      client, Channel: channel, Now: func() time.Time { return time.Date(2026, 12, 9, 2, 0, 0, 0, time.UTC) }, Stderr: io.Discard,
+	}
+	if first, err := githubsync.Run(ctx, options); err != nil || first.Delivered != 0 {
+		t.Fatalf("seed pass: %+v %v", first, err)
+	}
+	client.fresh = true
+	channel.failOnce = true
+	if delivered, err := githubsync.Run(ctx, options); err == nil || delivered.Delivered != 1 {
+		t.Fatalf("interrupted pass: %+v %v", delivered, err)
+	}
+	quiet, err := githubsync.Run(ctx, options)
+	if err != nil || quiet.Delivered != 0 || quiet.Posted != 0 {
+		t.Fatalf("quiet recovery: %+v %v", quiet, err)
+	}
+	claim := claimExternal(t, mail, rt)
+	if claim.Message.Body != "exact new request" || claim.Message.External == nil || claim.Message.External.Filename != "11.md" {
+		t.Fatalf("wrong recovered READ: %+v", claim.Message)
+	}
+	if _, err := mail.ReportExternal(ctx, rt, binding, claim.Message.ID, "done", "", "exact answer"); err != nil {
+		t.Fatal(err)
+	}
+	posted, err := githubsync.Run(ctx, options)
+	if err != nil || posted.Delivered != 0 || posted.Posted != 1 || len(client.posts) != 1 ||
+		client.posts[0] != "to https://github.com/fixture/repo/issues/7#issuecomment-11\n\nexact answer" {
+		t.Fatalf("exact recovered reply: %+v %v (%v)", posted, err, client.posts)
+	}
+	again, err := githubsync.Run(ctx, options)
+	if err != nil || again.Posted != 0 || len(client.posts) != 1 {
+		t.Fatalf("duplicate reply after recovery: %+v %v (%v)", again, err, client.posts)
+	}
 }
 
 func (c largeMailboxGithubChannel) Deliver(ctx context.Context, name string, body []byte) (bool, error) {
