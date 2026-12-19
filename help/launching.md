@@ -121,8 +121,8 @@ Both teams use Codex Luna for messaging and command approval. Both clients
 must be available. The presets assign roles and do not enforce usage quotas.
 
 The original VDE `dev` uses `current-window`; PanePals creates a new window in
-the verified invoking session, or a dedicated session outside tmux. It never
-rewrites an arbitrary existing window.
+the verified invoking session, or a dedicated session with valid `TMUX`
+context but no `TMUX_PANE`. It never rewrites an arbitrary existing window.
 Preview with `--dry-run` to inspect the exact declared commands.
 All presets are in that one default file;
 no separate preset configuration is needed. A custom `panepals.md` remains a
