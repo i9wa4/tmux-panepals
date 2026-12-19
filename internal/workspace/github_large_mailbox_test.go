@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -51,6 +52,44 @@ type largeMailboxGithubChannel struct {
 type interruptedGithubIntakeChannel struct {
 	largeMailboxGithubChannel
 	failOnce bool
+}
+
+func TestExternalReportsRealWorkspaceLockBoundary(t *testing.T) {
+	ctx := context.Background()
+	mail, rt, binding := externalFixture(t)
+	publishExternal(t, binding, "one.md", "question")
+	if result, err := mail.SyncExternal(ctx, rt, binding); err != nil || len(result.Accepted) != 1 {
+		t.Fatalf("accept report source: %+v %v", result, err)
+	}
+	claim := claimExternal(t, mail, rt)
+	if _, err := mail.ReportExternal(ctx, rt, binding, claim.Message.ID, "done", "", "answer"); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := rt.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := validateSnapshot(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := os.OpenFile(filepath.Join(mail.Store.StateRoot, "locks", name+".lock"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	if reports, err := mail.ExternalReports(ctx, rt, binding); !errors.Is(err, ErrBusy) || len(reports) != 0 {
+		t.Fatalf("Reports crossed held workspace lock: %v %v", reports, err)
+	}
+	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if reports, err := mail.ExternalReports(ctx, rt, binding); err != nil || len(reports) != 1 || reports[0].Body != "answer" {
+		t.Fatalf("Reports after lock release: %v %v", reports, err)
+	}
 }
 
 func (c *interruptedGithubIntakeChannel) Intake(ctx context.Context) error {

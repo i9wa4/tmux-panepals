@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -82,6 +83,14 @@ func (l *daemonGithubSyncLog) line(message string) error {
 }
 
 type daemonLoggedError struct{ error }
+
+func (e daemonLoggedError) ExitCode() int {
+	var coder interface{ ExitCode() int }
+	if errors.As(e.error, &coder) {
+		return coder.ExitCode()
+	}
+	return 1
+}
 
 func (daemonLoggedError) Reported() bool  { return true }
 func (e daemonLoggedError) Unwrap() error { return e.error }

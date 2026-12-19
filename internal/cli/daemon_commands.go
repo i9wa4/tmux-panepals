@@ -305,7 +305,8 @@ func RunDaemon(args []string) error {
 	pane, role, err := daemonStartupPane(ctx, options)
 	if err != nil {
 		if options.Task == "github-sync" {
-			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+err.Error())
+			detail := strings.TrimPrefix(err.Error(), "github-sync daemon startup: ")
+			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+detail)
 			return daemonLoggedError{err}
 		}
 		return err

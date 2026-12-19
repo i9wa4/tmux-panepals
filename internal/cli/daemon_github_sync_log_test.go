@@ -2,10 +2,30 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
 )
+
+func TestDaemonLoggedErrorPreservesSchedulerExitCode(t *testing.T) {
+	child := exec.Command("sh", "-c", "exit 7").Run()
+	if child == nil {
+		t.Fatal("silent child unexpectedly succeeded")
+	}
+	wrapped := daemonLoggedError{child}
+	if wrapped.ExitCode() != 7 || !wrapped.Reported() {
+		t.Fatalf("lost silent scheduler exit: %v", wrapped)
+	}
+	var exit *exec.ExitError
+	if !errors.As(wrapped, &exit) || exit.ExitCode() != 7 {
+		t.Fatalf("lost wrapped error identity: %v", wrapped)
+	}
+	if got := (daemonLoggedError{errors.New("ordinary startup failure")}).ExitCode(); got != 1 {
+		t.Fatalf("ordinary failure exit code: %d", got)
+	}
+}
 
 func TestDaemonGithubSyncLogLines(t *testing.T) {
 	var out bytes.Buffer
