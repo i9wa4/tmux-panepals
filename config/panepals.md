@@ -277,5 +277,6 @@ Dedicated Backlog reminder sender.
 
 ### 10.2. Contract
 
-Send reminders to the verified interface using `heartbeat --to INTERFACE_ROLE`.
-For recurring reminders, run `daemon -- heartbeat --to INTERFACE_ROLE`.
+Send reminders to the verified interface using
+`heartbeat --from heartbeat --to INTERFACE_ROLE`. For recurring reminders, run
+`daemon -- heartbeat --from heartbeat --to INTERFACE_ROLE`.

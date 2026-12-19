@@ -33,6 +33,9 @@ type Mail struct {
 }
 
 type Message struct {
+	// noticeCaller is a transaction-local proof of the physical heartbeat
+	// sender. It is never persisted in a mail record or recipient archive.
+	noticeCaller        Binding
 	External            *ExternalMessage `json:"external,omitempty"`
 	Context             *ArchiveContext  `json:"context,omitempty"`
 	Kind                string           `json:"kind,omitempty"`
@@ -94,8 +97,13 @@ func validateMessage(msg Message) error {
 	if err := validateMessageContext(msg); err != nil {
 		return err
 	}
-	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" {
+	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" && msg.Kind != "heartbeat" {
 		return errors.New("invalid message kind")
+	}
+	if msg.Kind == "heartbeat" && (msg.From != "heartbeat" || msg.External != nil ||
+		msg.FromSession != "" || msg.ToSession != "" || msg.NeedsReply || msg.InputRequestID != "" ||
+		msg.ReplyTo != "" || msg.FillsInputRequestID != "" || len(msg.Replies) != 0) {
+		return errors.New("invalid heartbeat message")
 	}
 	if !utf8.ValidString(msg.Body) || (msg.GuidanceVersion != 0 && msg.GuidanceVersion != 1 && msg.GuidanceVersion != 2 && msg.GuidanceVersion != 3) {
 		return errors.New("invalid message text or guidance version")
@@ -287,10 +295,16 @@ func (m Mail) Send(ctx context.Context, rt Runtime, to, body, replyTo string, ne
 
 // SendWithReply fills only a request that this caller has already claimed.
 func (m Mail) SendWithReply(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool) (Message, error) {
-	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "")
+	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "", "")
 }
 
-func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind string) (Message, error) {
+// SendHeartbeat records the constrained logical sender while Store.WithVerified
+// continues to verify the actual caller pane and canonical workspace.
+func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, to, body string) (Message, error) {
+	return m.sendWithKind(ctx, rt, to, body, "", "", false, "heartbeat", "heartbeat")
+}
+
+func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind, from string) (Message, error) {
 	var msg Message
 	err := m.Store.WithVerified(ctx, rt, func(ws *os.Root, s Snapshot) error {
 		bound := false
@@ -325,9 +339,12 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		if err != nil {
 			return err
 		}
+		if from == "" {
+			from = s.Caller.Role
+		}
 		msg = Message{
 			Kind: kind,
-			ID:   identity.ID, From: s.Caller.Role, To: to,
+			ID:   identity.ID, From: from, To: to,
 			ReplyTo: replyTo, NeedsReply: needsReply, CreatedAt: identity.CreatedAt, Body: body,
 			GuidanceVersion: 3,
 		}
@@ -346,7 +363,13 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		if !bound {
 			return m.failUnpublished(ws, msg, errors.New("recipient has no verified local binding"))
 		}
-		return m.beginStaged(ws, tx, staged)
+		if err := m.beginStaged(ws, tx, staged); err != nil {
+			return err
+		}
+		if kind == "heartbeat" {
+			msg.noticeCaller = s.Caller
+		}
+		return nil
 	})
 	return msg, err
 }

@@ -1,27 +1,27 @@
-# heartbeat [--config <absolute-panepals.md>] --to INTERFACE_ROLE
+# heartbeat [--config <absolute-panepals.md>] --from heartbeat --to INTERFACE_ROLE
 
-Send one Backlog reminder as `heartbeat`. In the interface's tmux session
-and workspace, create a dedicated pane and title it `heartbeat`. For example,
-run these commands in the pane you have set aside for heartbeat.
+Send one reminder as the logical `heartbeat` sender from a verified ordinary
+role pane in the interface's tmux session and canonical workspace.
 
 ```sh
-tmux select-pane -T heartbeat
-panepals heartbeat --to coordinator
+panepals heartbeat --from heartbeat --to coordinator
 ```
 
 The selected configuration must permit `heartbeat` to send to the named
-`interface_node`. The embedded configuration uses `coordinator`. Both
-the verified heartbeat pane and the explicit `--to` are required.
+`interface_node`. Both flags require nonempty values; `--from` must be
+`heartbeat`. The verified physical caller remains bound to its native pane and
+workspace. A pane titled `heartbeat` is not required, and zero or multiple such
+panes do not change this route.
 
 A quoted heredoc supplies a manual body. With empty stdin, the CLI reads
-`daemon.defaults.heartbeat.body` from the selected configuration. The
-archive records `From: heartbeat` and has no reply obligation. Read it
-using `panepals pop`. Record progress in Backlog.md and use ordinary mail
-to raise a decision through the configured route.
+`daemon.defaults.heartbeat.body` from the selected configuration. The archive
+records `From: heartbeat` and has no reply obligation. Read it using
+`panepals pop`. Record progress in Backlog.md and use ordinary mail to raise a
+decision through the configured route.
 
-To schedule the same operation every 30 minutes with the embedded
-configuration, run:
+To schedule the same operation with the embedded 30-minute interval, run from
+the verified ordinary role pane:
 
 ```sh
-panepals daemon -- heartbeat --to coordinator
+panepals daemon -- heartbeat --from heartbeat --to coordinator
 ```

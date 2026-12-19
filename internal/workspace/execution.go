@@ -443,7 +443,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 		var req Message
 		err = retryNoticeAdmission(waiting, func() error {
 			var sendErr error
-			req, sendErr = e.Mail.sendWithKind(waiting, pinned, role, string(requestBody), "", "", true, kind)
+			req, sendErr = e.Mail.sendWithKind(waiting, pinned, role, string(requestBody), "", "", true, kind, "")
 			if req.ID != "" && errors.Is(sendErr, ErrBusy) {
 				return errors.New("approval request partially recorded: " + sendErr.Error())
 			}

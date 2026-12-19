@@ -3,16 +3,17 @@
 ## 1. Current configuration
 
 Configuration-reading commands read one bounded absolute `panepals.md`. Default
-selection is `$XDG_CONFIG_HOME/panepals/panepals.md`, or the
-corresponding `HOME/.config` path. `--config` is the explicit selector; relative
-or simultaneous selectors fail. Each configuration-reading child invocation
-rereads the selected file. The resident foreground `daemon` does not read it. No
-TOML overlays or runtime restart is involved. An explicit `heartbeat` reads
-`daemon.defaults.heartbeat.body`; an optional foreground `daemon -- heartbeat`
-asks the current CLI for `daemon.defaults.heartbeat.every` on each scheduling
-cycle. A custom file supplies its own values without inheriting embedded
-defaults. Intervals below one second are invalid. These values do not change the
-routing registration fingerprint.
+selection is `$XDG_CONFIG_HOME/panepals/panepals.md`, or the corresponding
+`HOME/.config` path. `--config` is the explicit selector; relative or
+simultaneous selectors fail. Each configuration-reading child invocation rereads
+the selected file. The resident foreground `daemon` does not read it. No TOML
+overlays or runtime restart is involved. An explicit `heartbeat` reads
+`daemon.defaults.heartbeat.body`; an optional foreground
+`daemon -- heartbeat --from heartbeat --to INTERFACE_ROLE` asks the current CLI
+for `daemon.defaults.heartbeat.every` on each scheduling cycle. A custom file
+supplies its own values without inheriting embedded defaults. Intervals below
+one second are invalid. These values do not change the routing registration
+fingerprint.
 
 Mermaid `---` edges define local peers; `command_approver_node` selects a
 reviewer and `interface_node` selects an interface role. Nearest live interface
