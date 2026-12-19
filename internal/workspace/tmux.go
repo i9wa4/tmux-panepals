@@ -86,7 +86,9 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 		if len(fields) != 6 || fields[0] != first.owner.Session || !nativeID(fields[1], '%') {
 			return Snapshot{}, fmt.Errorf("%w: malformed native pane identity", ErrUnknown)
 		}
-		if !roles[fields[2]] {
+		// Heartbeat is a logical mail sender, not a physical role binding.
+		// Arbitrary panes with that title must not create a singleton gate.
+		if fields[2] == "heartbeat" || !roles[fields[2]] {
 			continue
 		}
 		if fields[3] == "1" {
@@ -190,9 +192,6 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 		}
 	}
 	if len(candidates) != 1 {
-		if len(candidates) == 0 && len(allowed) == 1 && allowed[0] == "heartbeat" {
-			return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible heartbeat pane in this tmux session and canonical workspace (found 0); create a separate live pane in this session at the same canonical workspace cwd, set its literal title with `tmux select-pane -T heartbeat` from that pane, then start the daemon from a plain pane", ErrUnknown)
-		}
 		return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible role pane in this session and workspace (found %d)", ErrUnknown, len(candidates))
 	}
 	selected := t

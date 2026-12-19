@@ -19,7 +19,7 @@ from notice_evidence import addressed_greeting, count_notices
 from burst_progress import approval_progress
 
 EXTERNAL_CASES = ["external", "external-blocked", "external-decision"]
-CASES = ["rally", "busy", "concurrent", "parent-child", "child-parent", "approval", "rejected", "disabled", "absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst", *EXTERNAL_CASES]
+CASES = ["rally", "heartbeat", "busy", "concurrent", "parent-child", "child-parent", "approval", "rejected", "disabled", "absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst", *EXTERNAL_CASES]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--agent", choices=["fixture", "codex"], default="fixture")
 parser.add_argument("--terminal", choices=["both", "plain", "bracketed"], default="both")
@@ -66,7 +66,7 @@ def run_case(case, terminal):
             (bin_dir / name).symlink_to(path)
     cross, approval = case in ["parent-child", "child-parent"], case in ["approval", "rejected", "approval-burst"]
     roles = ["coordinator", "approver" if approval else "builder"]
-    initiator = "builder" if case == "child-parent" else "coordinator"
+    initiator = "builder" if case in ["child-parent", "heartbeat"] else "coordinator"
     receiver = next(role for role in roles if role != initiator)
     if case == "approval-burst":
         roles += ["builder-a", "builder-b", "builder-c"]
@@ -90,6 +90,10 @@ def run_case(case, terminal):
             config = ("---\ninterface_node: gateway\n---\n"
                       "## 1. `edges`\n```mermaid\ngraph LR\ngateway\nclass gateway interface_node\n```\n"
                       "## 2. `gateway`\nRoute to the nearest live gateway.\n")
+        if case == "heartbeat":
+            config = ("---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n"
+                      "      every: 1s\n      body: check backlog\n---\n" +
+                      config.replace("graph LR\n", "graph LR\nheartbeat --- coordinator\n"))
         if case in EXTERNAL_CASES:
             config = ("---\ninterface_node: coordinator\nexternal_workspace: ~/work-tree\n"
                       "external_session: work\nexternal_mailbox_root: " + str(root / "external") + "\n---\n" + config)
@@ -234,7 +238,47 @@ def run_case(case, terminal):
             tmux("copy-mode", "-t", panes[receiver])
         if case == "busy":
             wait_for("recipient busy in a real Codex tool", lambda: (evidence / "busy").exists())
-        if case in EXTERNAL_CASES:
+        if case == "heartbeat":
+            route = ["heartbeat", "--from", "heartbeat", "--to", "coordinator"]
+            direct = subprocess.run([postman, "heartbeat", "--config", str(configs[initiator]),
+                                     "--from", "heartbeat", "--to", "coordinator"],
+                                    input="direct heartbeat\n", env=sender_env(initiator),
+                                    text=True, capture_output=True, timeout=20)
+            if direct.returncode:
+                raise RuntimeError("direct heartbeat failed: " + direct.stdout + direct.stderr)
+            direct_result = json.loads(direct.stdout)
+            if not direct_result.get("success") or direct_result.get("notification", {}).get("status") == "unavailable":
+                raise RuntimeError("direct heartbeat notice failed: " + direct.stdout)
+            wait_for("direct heartbeat claim", lambda: len(list(evidence.glob("coordinator.claim.*.json"))) == 1)
+            daemon = subprocess.Popen([postman, "daemon", "--config", str(configs[initiator]),
+                                       "--every", "5s", "--", *route],
+                                      env=sender_env(initiator), text=True,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            try:
+                def daemon_accepted():
+                    proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
+                    if len(proofs) < 2:
+                        return False
+                    for proof in proofs:
+                        records = list((root / "state").glob("**/runtime/notices/" + proof["message"]["id"] + ".json"))
+                        if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
+                            return False
+                    return True
+                wait_for("daemon heartbeat accepted receipt", daemon_accepted)
+            finally:
+                daemon.terminate()
+                daemon_stdout, daemon_stderr = daemon.communicate(timeout=5)
+            proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
+            for proof in proofs:
+                verify_proof(proof, ready)
+                msg = proof["message"]
+                if msg["kind"] != "heartbeat" or msg["from"] != "heartbeat" or msg["to"] != "coordinator" or msg["needs_reply"]:
+                    raise RuntimeError("wrong heartbeat archive: " + json.dumps(msg))
+                records = list((root / "state").glob("**/runtime/notices/" + msg["id"] + ".json"))
+                if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
+                    raise RuntimeError("heartbeat notice receipt not accepted: " + msg["id"])
+            report.update(direct=direct_result, daemon_stdout=daemon_stdout, daemon_stderr=daemon_stderr, claims=proofs)
+        elif case in EXTERNAL_CASES:
             def channel_sync():
                 result = subprocess.run([postman, "channel-sync", "--config", str(configs[initiator])],
                                         env=sender_env(initiator), text=True, capture_output=True, timeout=70)

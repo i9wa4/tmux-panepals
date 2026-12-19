@@ -32,6 +32,50 @@ func committedNotice(t *testing.T) (Mail, noticeRuntime, Message) {
 	return m, noticeRuntime{storedRuntime: source, notify: func(context.Context, Binding, string) error { return nil }}, msg
 }
 
+func TestHeartbeatNoticeUsesVerifiedPhysicalCaller(t *testing.T) {
+	m := mailFixture(t)
+	source := mailRuntime("worker")
+	msg, err := m.SendHeartbeat(context.Background(), source, "peer", "check backlog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	rt := noticeRuntime{storedRuntime: source, notify: func(_ context.Context, target Binding, prompt string) error {
+		calls++
+		if target.Role != "peer" || !strings.Contains(prompt, "Run `panepals pop`") {
+			t.Fatal(target, prompt)
+		}
+		return nil
+	}}
+	wrongCaller := msg
+	wrongCaller.noticeCaller = mailRuntime("peer").snapshot.Caller
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, wrongCaller); got.Status != "unavailable" || calls != 0 {
+		t.Fatal("different physical caller notified heartbeat", got, calls)
+	}
+	staleCaller := msg
+	staleCaller.noticeCaller.PanePID = "99999"
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, staleCaller); got.Status != "unavailable" || calls != 0 {
+		t.Fatal("stale physical caller notified heartbeat", got, calls)
+	}
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, msg); got.Status != "accepted" || calls != 1 {
+		t.Fatal(got, calls)
+	}
+	if _, err := os.Stat(mailPath(m, "peer", "inbox", msg.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, msg); got.Status != "accepted" || calls != 1 {
+		t.Fatal("heartbeat notice replayed", got, calls)
+	}
+	ordinary := msg
+	ordinary.Kind = ""
+	if noticeSource(source.snapshot, ordinary) {
+		t.Fatal("ordinary sender mismatch accepted")
+	}
+	if noticeSource(source.snapshot, Message{From: "peer", To: "worker"}) {
+		t.Fatal("ordinary send identity gate relaxed")
+	}
+}
+
 func TestNoticeFreshBudgetAndNoMailLock(t *testing.T) {
 	m, rt, msg := committedNotice(t)
 	rt.notify = func(ctx context.Context, b Binding, text string) error {

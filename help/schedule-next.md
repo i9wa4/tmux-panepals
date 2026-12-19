@@ -1,4 +1,4 @@
-# schedule-next [--config <absolute-panepals.md>] heartbeat --to INTERFACE_ROLE
+# schedule-next [--config <absolute-panepals.md>] heartbeat --from heartbeat --to INTERFACE_ROLE
 
 Return a small JSON object with `command`, `every`, and RFC3339Nano
 `next_due_at`. The foreground daemon invokes the current CLI afresh for each
