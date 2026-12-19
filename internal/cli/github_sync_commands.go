@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/i9wa4/tmux-panepals/internal/githubsync"
@@ -22,20 +23,64 @@ func githubSyncHome() (string, error) {
 	if base == "" || !filepath.IsAbs(base) {
 		home, err := os.UserHomeDir()
 		if err != nil || !filepath.IsAbs(home) {
-			return "", errors.New("github-sync needs an absolute state directory (set XDG_STATE_HOME or HOME)")
+			return "", errors.New("sync-gh-issue needs an absolute state directory (set XDG_STATE_HOME or HOME)")
 		}
 		base = filepath.Join(home, ".local", "state")
 	}
 	return filepath.Join(base, "panepals", "github-sync"), nil
 }
 
-// githubSyncState is the one state file of an Issue.
+// githubSyncState keeps the single old mixed-case file, if one exists, and
+// refuses conflicting nonempty variants of the same canonical Issue.
 func githubSyncState(issue githubsync.Issue) (string, error) {
 	home, err := githubSyncHome()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, issue.Owner, issue.Repo, fmt.Sprintf("%d.json", issue.Number)), nil
+	canonical := filepath.Join(home, strings.ToLower(issue.Owner), strings.ToLower(issue.Repo), fmt.Sprintf("%d.json", issue.Number))
+	owners, err := os.ReadDir(home)
+	if errors.Is(err, os.ErrNotExist) {
+		return canonical, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	var found []string
+	for _, owner := range owners {
+		if !owner.IsDir() || !strings.EqualFold(owner.Name(), issue.Owner) {
+			continue
+		}
+		repos, err := os.ReadDir(filepath.Join(home, owner.Name()))
+		if err != nil {
+			return "", err
+		}
+		for _, repo := range repos {
+			if !repo.IsDir() || !strings.EqualFold(repo.Name(), issue.Repo) {
+				continue
+			}
+			path := filepath.Join(home, owner.Name(), repo.Name(), fmt.Sprintf("%d.json", issue.Number))
+			info, err := os.Lstat(path)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if !info.Mode().IsRegular() {
+				return "", fmt.Errorf("sync-gh-issue state path %s is not a regular file", path)
+			}
+			if info.Size() > 0 {
+				found = append(found, path)
+			}
+		}
+	}
+	if len(found) > 1 {
+		return "", fmt.Errorf("sync-gh-issue found conflicting mixed-case state files for %s; inspect them before continuing", issue.URL())
+	}
+	if len(found) == 1 {
+		return found[0], nil
+	}
+	return canonical, nil
 }
 
 // githubSyncBinding is the claim file of one external binding.
@@ -47,22 +92,12 @@ func githubSyncBinding(b workspace.ExternalBinding) (string, error) {
 	return filepath.Join(home, "bindings", b.Key()+".json"), nil
 }
 
-// readGithubSyncClaim accepts only canonical Issue URLs for display and routing.
-func readGithubSyncClaim(path string) (string, error) {
-	url, _, err := githubsync.ReadClaim(path)
-	if err != nil {
-		return "", err
-	}
-	issue, err := githubsync.ParseIssueURL(url)
-	if err != nil || issue.URL() != url {
-		return "", errors.New("the GitHub Issue claim has an invalid URL")
-	}
-	return url, nil
-}
-
 func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
 	if !c.source.Builtin || c.topology.ExternalRoot != "" {
-		return c.externalBinding(ctx)
+		rt, b, err := c.externalBinding(ctx)
+		b.GitHub = true
+		b.Senders = c.remoteAllowedSenders()
+		return rt, b, err
 	}
 	rt, err := c.namedCaller(ctx)
 	if err != nil {
@@ -70,9 +105,56 @@ func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (worksp
 	}
 	node := c.topology.InterfaceNode
 	if node == "" || node != c.caller.Caller.Role {
-		return rt, workspace.ExternalBinding{}, errors.New("github-sync requires the verified interface pane")
+		return rt, workspace.ExternalBinding{}, errors.New("sync-gh-issue requires the verified interface pane")
 	}
-	return rt, embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), node), nil
+	b := embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), node)
+	b.Senders = c.remoteAllowedSenders()
+	return rt, b, nil
+}
+
+func (c workspaceCommand) remoteAllowedSenders() []string {
+	senders := []string{c.topology.InterfaceNode}
+	for from, targets := range c.topology.Edges {
+		for _, to := range targets {
+			if to == c.topology.InterfaceNode && from != c.topology.InterfaceNode {
+				senders = append(senders, from)
+				break
+			}
+		}
+	}
+	return senders
+}
+
+func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
+	rt, err := c.namedCaller(ctx)
+	if err != nil {
+		return rt, workspace.ExternalBinding{}, err
+	}
+	interfaceNode := c.topology.InterfaceNode
+	if interfaceNode == "" {
+		return rt, workspace.ExternalBinding{}, errors.New("remote recipient has no configured interface")
+	}
+	allowed := false
+	for _, sender := range c.remoteAllowedSenders() {
+		allowed = allowed || sender == c.caller.Caller.Role
+	}
+	if !allowed {
+		return rt, workspace.ExternalBinding{}, errors.New("recipient is not a configured outgoing edge")
+	}
+	var b workspace.ExternalBinding
+	switch {
+	case c.topology.ExternalRoot != "":
+		b = workspace.ExternalBinding{Root: c.topology.ExternalRoot, Workspace: c.topology.ExternalWorkspace, Session: c.topology.ExternalSession, Node: interfaceNode}
+	case c.source.Builtin:
+		b = embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), interfaceNode)
+	default:
+		return rt, b, errors.New("remote recipient has no configured external channel")
+	}
+	if b.Workspace != c.caller.Root || b.Session != rt.Name() {
+		return rt, b, errors.New("external channel is not configured for this workspace/session")
+	}
+	b.Senders = c.remoteAllowedSenders()
+	return rt, b, nil
 }
 
 func embeddedGithubSyncBinding(stateRoot, root, session, node string) workspace.ExternalBinding {
@@ -85,16 +167,27 @@ func embeddedGithubSyncBinding(stateRoot, root, session, node string) workspace.
 
 // githubSyncChannel adapts the verified external channel to the pass.
 type githubSyncChannel struct {
-	c  workspaceCommand
-	rt workspace.NamedRuntime
-	b  workspace.ExternalBinding
+	c     workspaceCommand
+	rt    workspace.NamedRuntime
+	b     workspace.ExternalBinding
+	issue string
 }
 
 func (g githubSyncChannel) Deliver(ctx context.Context, name string, text []byte) (bool, error) {
 	var wrote bool
 	err := retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var err error
-		wrote, err = g.c.mail.DeliverExternalInput(ctx, g.rt, g.b, name, text)
+		wrote, err = g.c.mail.DeliverExternalInputForIssue(ctx, g.rt, g.b, name, text, g.issue)
+		return !wrote, err
+	})
+	return wrote, err
+}
+
+func (g githubSyncChannel) DeliverReply(ctx context.Context, name string, text []byte, sourceID string) (bool, error) {
+	var wrote bool
+	err := retryWorkspaceAdmission(ctx, func() (bool, error) {
+		var err error
+		wrote, err = g.c.mail.DeliverExternalReplyForIssue(ctx, g.rt, g.b, name, text, g.issue, sourceID)
 		return !wrote, err
 	})
 	return wrote, err
@@ -119,7 +212,7 @@ func (g githubSyncChannel) Intake(ctx context.Context) error {
 			return nil
 		}
 	}
-	return errors.New("channel intake still has more items; run github-sync again")
+	return errors.New("channel intake still has more items; run sync-gh-issue again")
 }
 
 func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, error) {
@@ -136,7 +229,7 @@ func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, er
 	}
 	out := make([]githubsync.Report, 0, len(reports))
 	for _, report := range reports {
-		out = append(out, githubsync.Report{ID: report.ID, Body: report.Body, SourceFile: report.SourceFile, Fresh: report.Fresh, FreshIssue: report.FreshIssue, CreatedAt: report.CreatedAt})
+		out = append(out, githubsync.Report{ID: report.ID, Body: report.Body, SourceFile: report.SourceFile, Fresh: report.Fresh, FreshIssue: report.FreshIssue, ParentIssue: report.ParentIssue, CreatedAt: report.CreatedAt})
 	}
 	return out, nil
 }
@@ -145,13 +238,13 @@ func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, er
 // A rate limit or GitHub outage prints one line to stderr and exits 0; only
 // real errors return an error. A pass that changed nothing prints nothing.
 func RunWorkspaceGithubSync(args []string) error {
-	f := newWorkspaceFlags("github-sync")
+	f := newWorkspaceFlags("sync-gh-issue")
 	source, err := f.source(args)
 	if err != nil {
-		return fmt.Errorf("github-sync accepts one ISSUE_URL in the verified interface pane (daemon: panepals daemon -- github-sync ISSUE_URL); do not pass --to: %w", err)
+		return fmt.Errorf("sync-gh-issue accepts one ISSUE_URL in the verified interface pane (daemon: panepals daemon -- sync-gh-issue ISSUE_URL); do not pass --to: %w", err)
 	}
 	if f.fs.NArg() != 1 {
-		return errors.New("github-sync requires exactly one ISSUE_URL; run in the verified interface pane as: panepals github-sync https://github.com/OWNER/REPO/issues/NUMBER (daemon: panepals daemon -- github-sync ISSUE_URL); no --to flag")
+		return errors.New("sync-gh-issue requires exactly one ISSUE_URL; run in the verified interface pane as: panepals sync-gh-issue https://github.com/OWNER/REPO/issues/NUMBER (daemon: panepals daemon -- sync-gh-issue ISSUE_URL); no --to flag")
 	}
 	issue, err := githubsync.ParseIssueURL(f.fs.Arg(0))
 	if err != nil {
@@ -181,9 +274,33 @@ func RunWorkspaceGithubSync(args []string) error {
 	if err != nil {
 		return err
 	}
+	home, err := githubSyncHome()
+	if err != nil {
+		return err
+	}
+	lifetime, err := githubsync.BuiltinReservationLifetime(ctx)
+	if err != nil {
+		return err
+	}
+	reservation := &githubsync.ReservationOptions{
+		RegistryPath: filepath.Join(home, "reservations.json"),
+		Workspace:    b.Workspace, Session: b.Session, Identity: rt.SessionIdentity(), BindingKey: b.Key(), Lifetime: lifetime,
+		LegacyBindingPath: bindingPath, StatePathFor: githubSyncState,
+		WithVerified: func(fn func() error) error {
+			return retryWorkspaceAdmission(ctx, func() (bool, error) {
+				err := c.mail.Store.WithVerified(ctx, rt, func(_ *os.Root, snapshot workspace.Snapshot) error {
+					if snapshot.Root != b.Workspace || snapshot.Caller.Role != c.topology.InterfaceNode || rt.Name() != b.Session {
+						return workspace.ErrUnknown
+					}
+					return fn()
+				})
+				return true, err
+			})
+		},
+	}
 	result, err := githubsync.Run(ctx, githubsync.Options{
-		Issue: issue, StatePath: statePath, BindingPath: bindingPath, Client: githubsync.GhClient{},
-		Channel: githubSyncChannel{c: c, rt: rt, b: b}, Stderr: os.Stderr,
+		Issue: issue, StatePath: statePath, BindingPath: bindingPath, Reservation: reservation,
+		Client: githubsync.GhClient{}, Channel: githubSyncChannel{c: c, rt: rt, b: b, issue: strings.ToLower(issue.URL())}, Stderr: os.Stderr,
 	})
 	if err != nil {
 		return err

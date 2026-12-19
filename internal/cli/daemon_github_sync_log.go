@@ -70,12 +70,12 @@ func (l *daemonGithubSyncLog) line(message string) error {
 	}
 	level := l.level
 	message = strings.TrimPrefix(message, "panepals: ")
-	message = strings.TrimPrefix(message, "github-sync: ")
-	message = strings.TrimPrefix(message, "github-sync ")
+	message = strings.TrimPrefix(message, "sync-gh-issue: ")
+	message = strings.TrimPrefix(message, "sync-gh-issue ")
 	if level == "ERROR" && strings.HasPrefix(message, "skipped until ") {
 		level = "WARN"
 	}
-	if _, err := fmt.Fprintf(l.out, "%s %s github-sync %s\n", time.Now().Local().Format("2006-01-02T15:04:05-07:00"), level, message); err != nil {
+	if _, err := fmt.Fprintf(l.out, "%s %s sync-gh-issue %s\n", time.Now().Local().Format("2006-01-02T15:04:05-07:00"), level, message); err != nil {
 		return err
 	}
 	l.lines++

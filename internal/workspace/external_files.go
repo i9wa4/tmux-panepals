@@ -122,7 +122,7 @@ func openExternalRoot(binding ExternalBinding) (*os.Root, *os.File, error) {
 	err = readJSON(root, "binding.json", &saved)
 	if errors.Is(err, os.ErrNotExist) {
 		err = writeJSON(root, "binding.json", binding)
-	} else if err == nil && saved != binding {
+	} else if err == nil && (saved.Root != binding.Root || saved.Workspace != binding.Workspace || saved.Session != binding.Session || saved.Node != binding.Node || (saved.GitHub && !binding.GitHub)) {
 		err = errors.New("external root belongs to a different binding; provision a separate root")
 	}
 	if err != nil {

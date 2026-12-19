@@ -13,6 +13,7 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
+	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -316,25 +317,30 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		return errors.New("a reply to remote accepts exactly one claimed message ID")
 	}
 	// Other nodes get the same answer as for any unconfigured recipient.
-	if c.caller.Caller.Role != c.topology.InterfaceNode || (!c.source.Builtin && c.topology.ExternalRoot == "") {
+	if !c.source.Builtin && c.topology.ExternalRoot == "" {
 		return errors.New("recipient is not a configured outgoing edge")
 	}
-	rt, b, err := c.githubSyncExternalBinding(ctx)
+	rt, b, err := c.githubSyncRemoteBinding(ctx)
 	if err != nil {
 		return err
 	}
 	var issueURL string
+	var reservedIssue func() (string, error)
 	if !isReply {
-		// A new message needs an Issue to go to; nothing waits unaddressed.
-		claimPath, err := githubSyncBinding(b)
+		home, err := githubSyncHome()
 		if err != nil {
 			return err
 		}
-		issueURL, err = readGithubSyncClaim(claimPath)
-		if errors.Is(err, os.ErrNotExist) {
-			return errors.New("no Issue is bound yet; run github-sync ISSUE_URL first")
+		reservedIssue = func() (string, error) {
+			url, err := githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), b.Workspace, b.Session, rt.SessionIdentity(), b.Key(), time.Now())
+			if errors.Is(err, os.ErrNotExist) {
+				return "", errors.New("no active Issue reservation; run sync-gh-issue ISSUE_URL first")
+			}
+			return url, err
 		}
-		if err != nil {
+		// Refuse an unbound send before creating a private channel root. The
+		// mail commit repeats this lookup under the verified workspace lock.
+		if _, err := reservedIssue(); err != nil {
 			return err
 		}
 	}
@@ -347,7 +353,10 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		if isReply {
 			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
 		} else {
-			msg, err = c.mail.SendRemote(ctx, rt, b, issueURL, body)
+			msg, err = c.mail.SendRemoteReserved(ctx, rt, b, reservedIssue, body)
+			if msg.External != nil {
+				issueURL = msg.External.FreshIssue
+			}
 		}
 		return msg.ID == "", err
 	})

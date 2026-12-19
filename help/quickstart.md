@@ -117,7 +117,7 @@ and session as the interface. Use a private repository and your existing
 `gh` login.
 
 ```sh
-panepals daemon -- github-sync ISSUE_URL
+panepals daemon -- sync-gh-issue ISSUE_URL
 ```
 
 The embedded configuration derives the mailbox without a configuration file.
@@ -125,7 +125,7 @@ From the interface pane, use `pop` to receive comments,
 `send-heredoc --to <claimed-message-id>` to reply, and
 `send-heredoc --to remote` to start a conversation. If a `panepals.md`
 file is selected, GitHub sync uses its configured external binding. See
-`panepals help github-sync` for details.
+`panepals help sync-gh-issue` for details.
 
 For a filesystem channel, first provision a distinct private inbox/outbox/read
 root using the external channel contract

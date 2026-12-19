@@ -156,9 +156,9 @@ func RunScheduleNext(args []string) error {
 			return err
 		}
 	}
-	githubSync := f.fs.NArg() == 2 && task == "github-sync" && f.fs.Arg(1) != ""
+	githubSync := f.fs.NArg() == 2 && task == "sync-gh-issue" && f.fs.Arg(1) != ""
 	if !heartbeat && !githubSync {
-		return errors.New("schedule-next requires heartbeat --from heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL")
+		return errors.New("schedule-next requires heartbeat --from heartbeat --to INTERFACE_ROLE or sync-gh-issue ISSUE_URL")
 	}
 	topology, err := source.Load(context.Background())
 	if err != nil {
@@ -170,7 +170,7 @@ func RunScheduleNext(args []string) error {
 		}
 	}
 	configured := topology.HeartbeatEvery
-	if task == "github-sync" {
+	if task == "sync-gh-issue" {
 		configured = topology.GithubSyncEvery
 	}
 	if configured == "" {

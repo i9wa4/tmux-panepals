@@ -11,6 +11,7 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
 
 	"github.com/i9wa4/tmux-panepals/internal/config"
+	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
@@ -122,8 +123,8 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 					session = msg.ToSession
 				}
 				binding := embeddedGithubSyncBinding(c.mail.Store.StateRoot, recipientSnapshot.Root, session, msg.To)
-				if claimPath, err := githubSyncBinding(binding); err == nil {
-					remoteIssue, _ = readGithubSyncClaim(claimPath)
+				if home, err := githubSyncHome(); err == nil {
+					remoteIssue, _ = githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), binding.Workspace, binding.Session, workspace.SessionIdentity(recipientSnapshot.Caller.Owner), binding.Key(), time.Now())
 				}
 			}
 		}

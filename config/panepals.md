@@ -1,7 +1,7 @@
 ---
 daemon:
   defaults:
-    github-sync:
+    sync-gh-issue:
       every: 5s
     heartbeat:
       every: 30m
@@ -185,7 +185,7 @@ On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
 
-When this interface has an Issue bound by `github-sync`, send new Issue mail
+When this interface has an Issue bound by `sync-gh-issue`, send new Issue mail
 with `send-heredoc --to remote` and reply to claimed Issue mail by exact ID.
 `remote` notifies no pane and gives no authority. For a filesystem exchange,
 follow the archive's `channel-report-heredoc` procedure.

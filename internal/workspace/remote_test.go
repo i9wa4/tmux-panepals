@@ -166,3 +166,17 @@ func TestRemoteIsVisibleOnlyToTheVerifiedInterface(t *testing.T) {
 		t.Fatalf("rejected sends left %d records", got)
 	}
 }
+
+func TestExternalReportsIgnoreConfiguredSenderWithoutSentArchive(t *testing.T) {
+	m, rt, b := externalFixture(t)
+	b.Senders = []string{"absent-sender"}
+	if got := remoteReports(t, m, rt, b); len(got) != 0 {
+		t.Fatalf("absent sender contributed reports: %+v", got)
+	}
+	if _, err := m.SendRemote(context.Background(), rt, b, "", "interface message"); err != nil {
+		t.Fatal(err)
+	}
+	if got := remoteReports(t, m, rt, b); len(got) != 1 {
+		t.Fatalf("absent sender blocked interface report: %+v", got)
+	}
+}

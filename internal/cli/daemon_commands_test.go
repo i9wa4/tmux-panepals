@@ -11,7 +11,22 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 )
+
+func TestDaemonEveryDoesNotChangeBuiltinReservationLifetime(t *testing.T) {
+	for _, every := range []time.Duration{time.Second, time.Hour} {
+		options, err := parseDaemonArgs([]string{"--every", every.String(), "--", "sync-gh-issue", "https://github.com/o/r/issues/1"})
+		if err != nil || options.Every != every {
+			t.Fatalf("--every %v: %+v %v", every, options, err)
+		}
+		lifetime, err := githubsync.BuiltinReservationLifetime(context.Background())
+		if err != nil || lifetime != 15*time.Second {
+			t.Fatalf("--every %v changed built-in reservation lifetime: %v %v", every, lifetime, err)
+		}
+	}
+}
 
 func TestParseDaemonArgsAllowlist(t *testing.T) {
 	for _, tc := range []struct {
@@ -33,13 +48,13 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 		{[]string{"--config", "/tmp/panepals.md", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, true},
 		{[]string{"--config", "", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
 		{[]string{"heartbeat"}, false},
-		{[]string{"--", "github-sync", "https://github.com/o/r/issues/1"}, true},
-		{[]string{"--every", "5s", "--", "github-sync", "https://github.com/o/r/issues/1"}, true},
-		{[]string{"--config", "/tmp/panepals.md", "--", "github-sync", "https://github.com/o/r/issues/1"}, true},
-		{[]string{"--", "github-sync"}, false},
-		{[]string{"--", "github-sync", ""}, false},
-		{[]string{"--", "github-sync", "--help"}, false},
-		{[]string{"--", "github-sync", "https://github.com/o/r/issues/1", "extra"}, false},
+		{[]string{"--", "sync-gh-issue", "https://github.com/o/r/issues/1"}, true},
+		{[]string{"--every", "5s", "--", "sync-gh-issue", "https://github.com/o/r/issues/1"}, true},
+		{[]string{"--config", "/tmp/panepals.md", "--", "sync-gh-issue", "https://github.com/o/r/issues/1"}, true},
+		{[]string{"--", "sync-gh-issue"}, false},
+		{[]string{"--", "sync-gh-issue", ""}, false},
+		{[]string{"--", "sync-gh-issue", "--help"}, false},
+		{[]string{"--", "sync-gh-issue", "https://github.com/o/r/issues/1", "extra"}, false},
 		{[]string{"--", "heartbeat", "extra"}, false},
 		{[]string{"--", "GitHub-Sync", "https://github.com/o/r/issues/1"}, false},
 		{[]string{"--", "sh", "-c", "true"}, false},
@@ -236,12 +251,12 @@ func TestDaemonRunChildResolvesFreshExecutable(t *testing.T) {
 
 func TestParseDaemonArgsCarriesGithubSyncArgv(t *testing.T) {
 	url := "https://github.com/o/r/issues/1"
-	options, err := parseDaemonArgs([]string{"--config", "/tmp/panepals.md", "--", "github-sync", url})
-	if err != nil || options.Task != "github-sync" || len(options.Args) != 1 || options.Args[0] != url {
+	options, err := parseDaemonArgs([]string{"--config", "/tmp/panepals.md", "--", "sync-gh-issue", url})
+	if err != nil || options.Task != "sync-gh-issue" || len(options.Args) != 1 || options.Args[0] != url {
 		t.Fatalf("options=%+v err=%v", options, err)
 	}
 	got := strings.Join(daemonChildArgs(options, "schedule-next"), " ")
-	if got != "--config /tmp/panepals.md schedule-next github-sync "+url {
+	if got != "--config /tmp/panepals.md schedule-next sync-gh-issue "+url {
 		t.Fatalf("schedule args: %q", got)
 	}
 	heartbeat, err := parseDaemonArgs([]string{"--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"})
@@ -270,14 +285,14 @@ func TestDaemonPassesGithubSyncArgvToScheduleAndChild(t *testing.T) {
 	dir := t.TempDir()
 	runs := filepath.Join(t.TempDir(), "argv")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$POSTMAN_TEST_RUNS\"\n" +
-		"if [ \"$1\" = schedule-next ]; then printf '%s\\n' '{\"command\":\"github-sync\",\"every\":\"5s\",\"next_due_at\":\"2999-01-01T00:00:00Z\"}'; fi\n"
+		"if [ \"$1\" = schedule-next ]; then printf '%s\\n' '{\"command\":\"sync-gh-issue\",\"every\":\"5s\",\"next_due_at\":\"2999-01-01T00:00:00Z\"}'; fi\n"
 	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("POSTMAN_TEST_RUNS", runs)
 	t.Setenv("PATH", dir)
 	url := "https://github.com/o/r/issues/1"
-	options, err := parseDaemonArgs([]string{"--", "github-sync", url})
+	options, err := parseDaemonArgs([]string{"--", "sync-gh-issue", url})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +306,7 @@ func TestDaemonPassesGithubSyncArgvToScheduleAndChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "schedule-next github-sync "+url+"\ngithub-sync "+url+"\n" {
+	if string(got) != "schedule-next sync-gh-issue "+url+"\nsync-gh-issue "+url+"\n" {
 		t.Fatalf("child argv: %q", got)
 	}
 }
@@ -303,7 +318,7 @@ func TestDaemonNextDueRejectsOtherTaskScheduleResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	_, err := daemonNextDue(context.Background(), daemonOptions{Task: "github-sync", Args: []string{"https://github.com/o/r/issues/1"}})
+	_, err := daemonNextDue(context.Background(), daemonOptions{Task: "sync-gh-issue", Args: []string{"https://github.com/o/r/issues/1"}})
 	if err == nil || !strings.Contains(err.Error(), "invalid schedule-next response") {
 		t.Fatalf("mismatched command accepted: %v", err)
 	}
@@ -311,7 +326,7 @@ func TestDaemonNextDueRejectsOtherTaskScheduleResponse(t *testing.T) {
 
 func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 	base := "---\ninterface_node: worker\ndaemon:\n  defaults:\n%s---\n## `edges`\n```mermaid\ngraph LR\nworker --- approver\nheartbeat --- worker\n```\n## `worker`\nWorker instructions\n## `approver`\nApprover instructions\n"
-	both := "    github-sync:\n      every: 7s\n    heartbeat:\n      every: 30m\n      body: hello\n"
+	both := "    sync-gh-issue:\n      every: 7s\n    heartbeat:\n      every: 30m\n      body: hello\n"
 	run := func(content string, args ...string) (scheduleResult, error) {
 		t.Helper()
 		path := filepath.Join(t.TempDir(), "panepals.md")
@@ -337,8 +352,8 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 		return result, runErr
 	}
 	url := "https://github.com/o/r/issues/1"
-	if got, err := run(both, "github-sync", url); err != nil || got.Command != "github-sync" || got.Every != "7s" {
-		t.Fatalf("github-sync: %+v %v", got, err)
+	if got, err := run(both, "sync-gh-issue", url); err != nil || got.Command != "sync-gh-issue" || got.Every != "7s" {
+		t.Fatalf("sync-gh-issue: %+v %v", got, err)
 	}
 	if got, err := run(both, "heartbeat", "--from", "heartbeat", "--to", "worker"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
 		t.Fatalf("heartbeat: %+v %v", got, err)
@@ -352,16 +367,16 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 	if _, err := run(both, "heartbeat", "--to", "worker"); err == nil {
 		t.Fatal("legacy heartbeat schedule accepted")
 	}
-	if _, err := run("    heartbeat:\n      every: 30m\n      body: hello\n", "github-sync", url); err == nil || !strings.Contains(err.Error(), "github-sync interval is absent") {
-		t.Fatalf("absent github-sync default: %v", err)
+	if _, err := run("    heartbeat:\n      every: 30m\n      body: hello\n", "sync-gh-issue", url); err == nil || !strings.Contains(err.Error(), "sync-gh-issue interval is absent") {
+		t.Fatalf("absent sync-gh-issue default: %v", err)
 	}
-	if _, err := run("    github-sync:\n      every: 7s\n", "heartbeat", "--from", "heartbeat", "--to", "worker"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
+	if _, err := run("    sync-gh-issue:\n      every: 7s\n", "heartbeat", "--from", "heartbeat", "--to", "worker"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
 		t.Fatalf("absent heartbeat default: %v", err)
 	}
-	if _, err := run("    github-sync:\n      every: 500ms\n", "github-sync", url); err == nil {
+	if _, err := run("    sync-gh-issue:\n      every: 500ms\n", "sync-gh-issue", url); err == nil {
 		t.Fatal("below one second accepted")
 	}
-	for _, args := range [][]string{{"github-sync"}, {"github-sync", ""}, {"heartbeat", url}, {"sh"}, {}} {
+	for _, args := range [][]string{{"sync-gh-issue"}, {"sync-gh-issue", ""}, {"heartbeat", url}, {"sh"}, {}} {
 		if _, err := run(both, args...); err == nil {
 			t.Fatalf("args %q accepted", args)
 		}
@@ -428,7 +443,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("TMUX", socket+",0,0")
 	t.Setenv("TMUX_PANE", plain)
 	config := filepath.Join(base, "panepals.md")
-	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    github-sync:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\nheartbeat --- coordinator\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
+	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    sync-gh-issue:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\nheartbeat --- coordinator\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
 	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -449,8 +464,8 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	}
 	interfacePane := add("coordinator")
 	t.Setenv("TMUX_PANE", interfacePane)
-	if pane, role, err := selectPane("github-sync"); err != nil || pane != interfacePane || role != "coordinator" {
-		t.Fatalf("github-sync caller: %s %s %v", pane, role, err)
+	if pane, role, err := selectPane("sync-gh-issue"); err != nil || pane != interfacePane || role != "coordinator" {
+		t.Fatalf("sync-gh-issue caller: %s %s %v", pane, role, err)
 	}
 	t.Setenv("TMUX_PANE", plain)
 	senderPane := add("heartbeat")
@@ -470,7 +485,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, tc := range []struct{ task, pane, role string }{
 		{"heartbeat", plain, "worker"},
-		{"github-sync", interfacePane, "coordinator"},
+		{"sync-gh-issue", interfacePane, "coordinator"},
 	} {
 		t.Setenv("TMUX_PANE", tc.pane)
 		reader, writer, err := os.Pipe()
@@ -480,7 +495,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		oldStderr := os.Stderr
 		os.Stderr = writer
 		args := []string{"--config", config, "--every", "1s", "--", tc.task}
-		if tc.task == "github-sync" {
+		if tc.task == "sync-gh-issue" {
 			args = append(args, "https://github.com/o/r/issues/1")
 		} else {
 			args = append(args, "--from", "heartbeat", "--to", "coordinator")
@@ -510,7 +525,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	}
 	add("coordinator")
 	t.Setenv("TMUX_PANE", interfacePane)
-	if pane, role, err := selectPane("github-sync"); err == nil || pane != "" || role != "" {
+	if pane, role, err := selectPane("sync-gh-issue"); err == nil || pane != "" || role != "" {
 		t.Fatalf("duplicate interface panes bypassed verification: %s %s %v", pane, role, err)
 	}
 }

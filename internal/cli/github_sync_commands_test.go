@@ -108,7 +108,7 @@ func TestGithubSyncRejectsBadArgumentsBeforeTouchingAnything(t *testing.T) {
 	if err := RunWorkspaceGithubSync([]string{"https://github.com/o/r/pull/1"}); err == nil || !strings.Contains(err.Error(), "ISSUE_URL") {
 		t.Errorf("unhelpful error: %v", err)
 	}
-	if err := RunWorkspaceGithubSync([]string{"--to", "coordinator", "https://github.com/o/r/issues/1"}); err == nil || !strings.Contains(err.Error(), "github-sync") {
+	if err := RunWorkspaceGithubSync([]string{"--to", "coordinator", "https://github.com/o/r/issues/1"}); err == nil || !strings.Contains(err.Error(), "sync-gh-issue") {
 		t.Errorf("missing launch guidance: %v", err)
 	}
 }
@@ -125,5 +125,46 @@ func TestGithubSyncBindingClaimPathIsNamedByTheBindingKey(t *testing.T) {
 	other.Session = "other"
 	if again, _ := githubSyncBinding(other); again == got {
 		t.Fatal("different bindings share a claim file")
+	}
+}
+
+func TestGithubSyncStateKeepsSingleMixedCaseLegacyFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", home)
+	issue, err := githubsync.ParseIssueURL("https://github.com/Owner/Repo/issues/123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(home, "panepals", "github-sync", "Owner", "Repo", "123.json")
+	if err := os.MkdirAll(filepath.Dir(legacy), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(legacy, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := githubSyncState(issue)
+	if err != nil || got != legacy {
+		t.Fatalf("legacy state path: %q %v", got, err)
+	}
+	canonical := filepath.Join(home, "panepals", "github-sync", "owner", "repo", "123.json")
+	if err := os.MkdirAll(filepath.Dir(canonical), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacyInfo, err := os.Stat(filepath.Dir(legacy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonicalInfo, err := os.Stat(filepath.Dir(canonical))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(legacyInfo, canonicalInfo) {
+		return // Case-insensitive filesystem cannot hold both variants.
+	}
+	if err := os.WriteFile(canonical, []byte(`{"version":1,"initialized":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := githubSyncState(issue); err == nil || !strings.Contains(err.Error(), "conflicting mixed-case") {
+		t.Fatalf("conflicting legacy states accepted: %v", err)
 	}
 }

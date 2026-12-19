@@ -42,7 +42,7 @@ func TestDaemonGithubSyncLogLines(t *testing.T) {
 	if len(lines) != 2 || log.Lines() != 2 {
 		t.Fatalf("line count: %q", out.String())
 	}
-	pattern := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO github-sync `)
+	pattern := regexp.MustCompile(`^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO sync-gh-issue `)
 	for _, line := range lines {
 		if !pattern.MatchString(line) {
 			t.Fatalf("missing numeric-offset timestamp: %q", line)
@@ -56,9 +56,9 @@ func TestDaemonGithubSyncLogLines(t *testing.T) {
 func TestDaemonGithubSyncLogWarningAndError(t *testing.T) {
 	var out bytes.Buffer
 	log := newDaemonGithubSyncLog(&out, "ERROR")
-	_, _ = log.Write([]byte("github-sync: skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\nfailed to parse Issue\n"))
-	if got := out.String(); !strings.Contains(got, " WARN github-sync skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\n") ||
-		!strings.Contains(got, " ERROR github-sync failed to parse Issue\n") {
+	_, _ = log.Write([]byte("sync-gh-issue: skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\nfailed to parse Issue\n"))
+	if got := out.String(); !strings.Contains(got, " WARN sync-gh-issue skipped until 2026-12-19T11:00:00Z (HTTP 500 from GitHub)\n") ||
+		!strings.Contains(got, " ERROR sync-gh-issue failed to parse Issue\n") {
 		t.Fatalf("wrong severity: %q", got)
 	}
 }

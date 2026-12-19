@@ -8,8 +8,8 @@ and tmux context.
 ```
 
 channel-sync: bounded external inbox intake and report/decision catch-up.
-github-sync <ISSUE_URL>: one bounded pass between a GitHub Issue's comments and
-the external channel; see help github-sync.
+sync-gh-issue <ISSUE_URL>: one bounded pass between a GitHub Issue's comments
+and the external channel; see help sync-gh-issue.
 channel-report-heredoc --to <external-POP'd-id> --state <done|blocked|pending>:
 
 ```sh
