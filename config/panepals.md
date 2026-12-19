@@ -27,36 +27,36 @@ presets:
           - role: messenger
             command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
           - role: coordinator
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=high"
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
           - role: builder
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium"
-          - role: builder-alt
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium"
-      - panes:
-          - role: approver
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
-          - role: review-lead
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=high"
-          - role: review-peer
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-5.6-sol --config model_reasoning_effort=high"
-  env-b:
-    columns:
-      - panes:
-          - role: messenger
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
-          - role: coordinator
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium"
-          - role: builder
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
           - role: builder-alt
             command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
       - panes:
           - role: approver
             command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
           - role: review-lead
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=high"
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
           - role: review-peer
             command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+  env-b:
+    columns:
+      - panes:
+          - role: messenger
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+          - role: coordinator
+            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+          - role: builder
+            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
+          - role: builder-alt
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
+      - panes:
+          - role: approver
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+          - role: review-lead
+            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+          - role: review-peer
+            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
 ---
 
 # Standard PanePals team
@@ -64,8 +64,7 @@ presets:
 This complete default needs no personal configuration, installed Skill tree,
 launcher or initial prompt. Existing consoles with these native pane titles can
 start with a send. The `dev` preset opens an ordinary `editor` shell beside the
-`agent` role. The `env-a`/`env-b` presets retain the existing vde-layout
-seven-role layout and exact client, model, effort and permission arguments. All
+`agent` role. The `env-a` and `env-b` presets share a seven-role layout. All
 presets are in this file; inspect them with `launch-agents <preset> --dry-run`.
 Client authentication remains external. Customize a complete copy for other
 clients or local models. No daemon or constant supervisor is started.

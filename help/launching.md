@@ -112,15 +112,19 @@ presets from the embedded default `panepals.md`:
   on the left and one `agent` role on the right. Only the right pane runs the
   original explicit Codex command. `editor` is a native title, not a message
   recipient.
-- `env-a`: the existing vde-layout Codex team in two columns of four and
-  three roles.
-- `env-b`: the same seven-role layout with the existing mixed Codex/Claude
-  command mapping.
+- `env-a`: Codex coordinates, runs the primary builder and leads review.
+  Claude runs the alternate builder and peer review.
+- `env-b`: Claude coordinates, runs the primary builder and leads review.
+  Codex runs the alternate builder and peer review.
+
+Both teams use Codex Luna for messaging and command approval. Both clients
+must be available. The presets assign roles and do not enforce usage quotas.
 
 The original VDE `dev` uses `current-window`; PanePals creates a new window in
-the verified invoking session. The seven-role presets preserve their
-original model, effort and permission arguments. Preview with `--dry-run` to
-inspect the exact declared commands. All presets are in that one default file;
+the verified invoking session, or a dedicated session with valid `TMUX`
+context but no `TMUX_PANE`. It never rewrites an arbitrary existing window.
+Preview with `--dry-run` to inspect the exact declared commands.
+All presets are in that one default file;
 no separate preset configuration is needed. A custom `panepals.md` remains a
 complete replacement. See `help config` to inspect/export the default and
 `skill panepals-send-message` for first contact.
