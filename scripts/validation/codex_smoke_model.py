@@ -11,9 +11,12 @@ from notice_evidence import count_notices
 
 
 class ModelFixture:
-    def __init__(self, handler, trace):
+    def __init__(self, handler, trace, mail_probe=None, command=None, max_output_tokens=4000):
         self.handler = handler
         self.trace = trace
+        self.mail_probe = mail_probe
+        self.command = command
+        self.max_output_tokens = max_output_tokens
         fixture = self
 
         class HTTP(http.server.BaseHTTPRequestHandler):
@@ -30,6 +33,8 @@ class ModelFixture:
                     self.end_headers()
                     self.wfile.write(payload)
                     return
+                if fixture.mail_probe is not None:
+                    fixture.trace.append({"mail_visibility": fixture.mail_probe(data)})
                 text = json.dumps(data)
                 match = re.search(r"SMOKE_ROLE=(\w+) NONCE=([a-f0-9]+)", text)
                 if not match:
@@ -47,9 +52,9 @@ class ModelFixture:
                     item = {"type": "message", "role": "assistant", "id": "msg-" + uuid.uuid4().hex,
                             "content": [{"type": "output_text", "text": "SMOKE_IDLE " + role + " " + nonce}]}
                 else:
-                    command = "python3 " + shlex.quote(fixture.handler) + " " + shlex.quote(message) + " " + shlex.quote(nonce)
+                    command = fixture.command or ("python3 " + shlex.quote(fixture.handler) + " " + shlex.quote(message) + " " + shlex.quote(nonce))
                     item = {"type": "function_call", "call_id": call_id, "name": "exec_command",
-                            "arguments": json.dumps({"cmd": command, "yield_time_ms": 10000, "max_output_tokens": 4000, "login": False})}
+                            "arguments": json.dumps({"cmd": command, "yield_time_ms": 10000, "max_output_tokens": fixture.max_output_tokens, "login": False})}
                     # Codex's namespaced function tools require the namespace on the call.
                     if any(t.get("type") == "namespace" and t.get("name") == "functions" for t in data.get("tools", [])):
                         item["namespace"] = "functions"
