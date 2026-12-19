@@ -18,11 +18,14 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(topology.Nodes) != 8 || topology.Reviewer != "approver" || topology.InterfaceNode != "coordinator" {
+	if len(topology.Nodes) != 9 || topology.Reviewer != "approver" || topology.InterfaceNode != "coordinator" {
 		t.Fatal(topology)
 	}
 	if !slices.Contains(topology.Edges["review-peer"], "approver") || slices.Contains(topology.Edges["agent"], "approver") {
 		t.Fatal("unexpected builtin approval routes", topology.Edges)
+	}
+	if !slices.Contains(topology.Edges["heartbeat"], topology.InterfaceNode) {
+		t.Fatal("builtin heartbeat route missing", topology.Edges)
 	}
 	policy, err := topology.RecipientPolicy(ctx, path)
 	if err != nil {
@@ -39,7 +42,7 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 	if !strings.Contains(policy.Common, "Use English unless your role specifies otherwise") ||
 		!strings.Contains(policy.Common, "For ordinary native mail, use\n`send-heredoc` directly") ||
 		!strings.Contains(policy.Common, "Execution requests use\n`approve-execution` or `decline-execution`") ||
-		!strings.Contains(policy.Common, "external inbound requests use\n`channel-report-heredoc`") ||
+		!strings.Contains(policy.Common, "GitHub Issue requests use `send-heredoc` and filesystem\nreports use `channel-report-heredoc`") ||
 		!strings.Contains(policy.Common, "Run other shell\ncommands through `execute-heredoc`") ||
 		!strings.Contains(policy.Common, "omitting arguments, heredoc body, secrets\nand private paths") ||
 		strings.Contains(policy.Common, "Run shell commands through `execute-heredoc`") ||

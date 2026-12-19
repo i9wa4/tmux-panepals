@@ -24,23 +24,23 @@ applicable results gain only additive optional `instruction`. Status follows §3
 
 ## 1. Commands and common rules
 
-| Command                    | Purpose                                                         |
-| -------------------------- | --------------------------------------------------------------- |
-| `launch-agents`            | Explicitly create one preset team in a new window or session    |
-| `refresh-status`           | Collect one finite shared server snapshot                       |
-| `get-status`               | Read the saved explicit-server JSON snapshot                    |
-| `get-status-oneline`       | Render the same saved server snapshot as one human line         |
-| `pop`                      | Claim one own unread mail and return its final archive path     |
-| `send-heredoc`             | Send a new request or answer a claimed original request         |
-| `heartbeat`                | Send one reply-required request to the local verified interface |
-| `schedule-next heartbeat`  | Query the selected interval for a foreground daemon             |
-| `daemon -- heartbeat`      | Optional foreground loop invoking fresh CLI subprocesses        |
-| `execute-heredoc`          | Review and execute source in the caller's shell environment     |
-| `approve-execution`        | Send approval for one claimed execution request                 |
-| `decline-execution`        | Send rejection for one claimed execution request                |
-| `help [topic [reference]]` | Explain commands without initializing workspace state           |
-| `version`                  | Print name, version and commit as JSON                          |
-| `resources`                | Explicitly materialize the offline helper bundle                |
+| Command                                    | Purpose                                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `launch-agents`                            | Explicitly create one preset team in a new window or session                  |
+| `refresh-status`                           | Collect one finite shared server snapshot                                     |
+| `get-status`                               | Read the saved explicit-server JSON snapshot                                  |
+| `get-status-oneline`                       | Render the same saved server snapshot as one human line                       |
+| `pop`                                      | Claim one own unread mail and return its final archive path                   |
+| `send-heredoc`                             | Send a new request or answer a claimed original request                       |
+| `heartbeat`                                | Send one reminder from the dedicated heartbeat pane to the verified interface |
+| `schedule-next heartbeat --to coordinator` | Query the selected interval for a foreground daemon                           |
+| `daemon -- heartbeat --to coordinator`     | Optional foreground loop invoking fresh CLI subprocesses                      |
+| `execute-heredoc`                          | Review and execute source in the caller's shell environment                   |
+| `approve-execution`                        | Send approval for one claimed execution request                               |
+| `decline-execution`                        | Send rejection for one claimed execution request                              |
+| `help [topic [reference]]`                 | Explain commands without initializing workspace state                         |
+| `version`                                  | Print name, version and commit as JSON                                        |
+| `resources`                                | Explicitly materialize the offline helper bundle                              |
 
 `help` and command help read Markdown directly without configuration, tmux,
 credentials, extraction or runtime mutation. `help <name>` and
@@ -60,25 +60,26 @@ options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
 
-`heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the
-selected `daemon.defaults.heartbeat.body`. `schedule-next heartbeat` returns
-JSON `command`, `every`, and RFC3339Nano `next_due_at` from the selected
-`daemon.defaults.heartbeat.every`. `daemon [--every <duration>] -- heartbeat`
-resolves the current CLI on each query and run, waits for one child to exit,
-and streams that child's stdout/stderr directly. An explicit empty `--config`
-is an error. Configured and explicit intervals must be at least one second;
-schedule-query output is limited to 4096 bytes. Overdue responses are rebased
-by one interval, and near-future responses are clamped to one second after the
-query. An immutable executable path may keep selecting an old CLI.
-These opt-in commands do not prove claim, substantive progress, or completion;
-heartbeat occurrence recovery and top-level team routing are not yet specified.
+`heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the selected
+`daemon.defaults.heartbeat.body`. `schedule-next heartbeat --to coordinator`
+returns JSON `command`, `every`, and RFC3339Nano `next_due_at` from the selected
+`daemon.defaults.heartbeat.every`.
+`daemon [--every <duration>] -- heartbeat --to coordinator` resolves the current
+CLI on each query and run, waits for one child to exit, and streams that child's
+stdout/stderr directly. An explicit empty `--config` is an error. Configured and
+explicit intervals must be at least one second; schedule-query output is limited
+to 4096 bytes. Overdue responses are rebased by one interval, and near-future
+responses are clamped to one second after the query. An immutable executable
+path may keep selecting an old CLI. These opt-in commands do not prove claim,
+substantive progress, or completion; heartbeat occurrence recovery and top-level
+team routing are not yet specified.
 
-`launch-agents <preset>` is an optional finite operation with `--socket`,
-`--cwd`, `--session`, and inert `--dry-run`; `launch-agents --list` lists
-validated presets without creating anything. A verified invoking pane selects a
-new window in its session by default; explicit `--socket` or `--session` selects
-a dedicated session. It accepts one positional preset;
-the mail/status commands retain their argument contracts. See the
+`launch-agents <preset>` launches from the current directory on the `TMUX`
+server. A verified `TMUX_PANE` selects a new window in its session. With a valid
+server context and no pane, the workspace and preset determine a dedicated
+session name. `--dry-run` previews the directory, socket, placement and layout.
+`launch-agents --list` lists validated presets. An absolute `--config` selects
+a custom configuration. See
 `panepals help launching` for exact selection, shell initialization,
 config inheritance, native ownership, partial starts, and cleanup. It never
 injects initial mail or supervises consoles. Other commands never invoke it.
@@ -308,8 +309,9 @@ POSTMAN_BODY_7f4c39b2
 For every send, choose a fresh quoted delimiter absent as a complete body
 line; see `help send-heredoc`.
 
-`--to` is the only dedicated option. A configured local node or authorized
-direct `session:interface-node` route creates a new reply-required request.
+`--to` is the only dedicated option. A configured local node, its own-session
+`session:node` form, or an authorized direct `session:interface-node` route
+creates a new reply-required request.
 A claimed original reply-required request ID replies to that request's exact
 sender and return route; the CLI recovers correlation from its read archive and
 receipt. An ordinary reply's message ID is rejected as a reply target. To
@@ -608,18 +610,19 @@ boundaries, privacy, limits and measured cost.
 An existing application state root may remain 0755; it must be an owned real
 directory without group/other write access. PanePals preserves its permissions.
 Workspace/lock directories are 0700 and records 0600, with bounded private-file
-readers and symlink refusal. Transport operations scan at most 2048 entries per
-mailbox; sidecars consume scan entries but are not message counts. Status
-aggregation can count at most 16,384 entries per mailbox under its deadline; it
-may inspect another directory batch to detect overflow. When a scan or record
-validation cannot finish, affected counts are unknown with a reason;
-independently completed counts may remain known. No history is deleted to
-satisfy the transport bound.
-Per-record JSON is at most 64 KiB; mail/recovery encoding has a tighter 60-KiB
-bound. Execution audit/request encoding may reject a large escaped source before
-delivery or execution. Decision reasons are 1–4096 bytes. There is no automatic
-expiry, count pruning, rotation or external cleanup owner. The user deletes
-saved logs, snapshots and mail explicitly.
+readers and symlink refusal. Some transport operations still scan at most 2048
+entries per mailbox; sidecars consume scan entries but are not message counts.
+`github-sync` and `channel-sync` stream their interface and transport sent
+mailboxes and channel `read/` and `inbox/` in fixed-size directory batches under
+a deadline. Status aggregation can count at most 16,384 entries per mailbox
+under its deadline; it may inspect another directory batch to detect overflow.
+When a scan or record validation cannot finish, affected counts are unknown with
+a reason; independently completed counts may remain known. No history is deleted
+to satisfy the transport bound. Per-record JSON is at most 64 KiB; mail/recovery
+encoding has a tighter 60-KiB bound. Execution audit/request encoding may reject
+a large escaped source before delivery or execution. Decision reasons are 1–4096
+bytes. There is no automatic expiry, count pruning, rotation or external cleanup
+owner. The user deletes saved logs, snapshots and mail explicitly.
 
 Server refresh has a two-second total budget, one-second/64-pane capture sweep,
 200ms/60-KiB native frame bound and 30-second per-pane cadence. Raw captures

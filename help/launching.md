@@ -23,28 +23,23 @@ recipient policy or evaluated by config readers.
 ```sh
 panepals launch-agents --list
 panepals launch-agents dev --dry-run
-panepals launch-agents env-a \
-  --socket /absolute/private/tmux.sock --cwd /absolute/team-directory --dry-run
+panepals launch-agents env-a --dry-run
 ```
 
-Both commands are inert: no tmux creation, state registration, command
-execution, or persistent launch logs. Review the exact shell source in the
-preview. Remove `--dry-run` to run it. The new socket's parent directory must
-already exist.
+Listing and previewing presets leave tmux and state untouched. From the pane
+and team directory you plan to use, `--dry-run` shows the exact commands and
+the proposed cwd, socket and session. `window_session` gives the native ID of
+the session that would receive a new window. Remove `--dry-run` to launch.
 
 ## 2. Cwd, server, configuration, and shell
 
-Without `--socket`, the explicit native server in `TMUX` is selected. When
-`TMUX_PANE` identifies a verified pane on that server, a plain invocation
-creates a new window in that pane's session. An invalid supplied pane fails
-before mutation. Without a pane, the default dedicated session name is derived
-from preset and root. Explicit `--socket` retains dedicated-session behavior;
-`--session` names a dedicated session to create, not an existing target to
-modify. No existing pane is renamed, split, moved, or closed.
+`TMUX` supplies the tmux server. A verified `TMUX_PANE` selects a new window in
+that pane's session. Invalid context or pane identity fails before mutation.
+With a valid server context and no pane, the launcher derives the dedicated
+session name from the preset and workspace.
 
-Without `--cwd`, the invocation directory is used. It must resolve below
-`HOME` and is the exact cwd for every new pane; its canonical HOME-relative
-root identifies the workspace.
+Every new pane opens in the invocation directory, resolved within `HOME`.
+Its canonical HOME-relative path identifies the workspace.
 
 The consoles inherit **`PANEPALS_CONFIG`**, the absolute selected config
 path. Operational CLI selection is explicit `--config`, then that inherited

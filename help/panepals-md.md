@@ -239,8 +239,8 @@ title-only shell pane has a unique non-role `title`, no command, and no mail
 recipient identity. At least one agent role is required. `launch-agents --list`
 and `launch-agents <preset> --dry-run` are inert; only explicit launch starts
 shells and commands in a new window of the verified invoking session, or a
-dedicated session outside tmux or with an explicit target. New consoles inherit
-the absolute config selection described above. No startup policy mail,
+dedicated session when `TMUX` is valid and `TMUX_PANE` is unset. New consoles
+inherit the absolute config selection described above. No startup policy mail,
 credentials, model flags or supervisor are added. Use installed
 `help launch-agents` for selection, shell initialization, collisions and
 partial-start cleanup.

@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
 const (
@@ -20,10 +23,11 @@ const (
 
 type daemonOptions struct {
 	Config string
+	Pane   string
 	Every  time.Duration
 	Task   string
 	// Args follows the task and is passed through unchanged to the child and
-	// to the schedule query. The daemon never interprets it.
+	// to the schedule query. Heartbeat startup also verifies its destination.
 	Args []string
 }
 
@@ -43,7 +47,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat or -- github-sync ISSUE_URL")
+		return options, errors.New("daemon requires -- heartbeat --to INTERFACE_ROLE or -- github-sync ISSUE_URL")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -70,10 +74,13 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 	}
 	task := args[separator+1:]
 	switch {
-	case len(task) == 1 && task[0] == "heartbeat":
+	case len(task) > 0 && task[0] == heartbeatRole:
+		if _, err := heartbeatTargetArgs(task[1:]); err != nil {
+			return options, err
+		}
 	case len(task) == 2 && task[0] == "github-sync" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat or github-sync ISSUE_URL after --")
+		return options, errors.New("daemon allows only heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -107,7 +114,14 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 	if err != nil {
 		return time.Time{}, err
 	}
-	cmd.Stderr = os.Stderr
+	var stderr *daemonGithubSyncLog
+	if options.Task == "github-sync" {
+		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
+		cmd.Stderr = stderr
+		defer func() { _ = stderr.Flush() }()
+	} else {
+		cmd.Stderr = os.Stderr
+	}
 	if err := cmd.Start(); err != nil {
 		return time.Time{}, err
 	}
@@ -123,6 +137,13 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 		return time.Time{}, readErr
 	}
 	if err := cmd.Wait(); err != nil {
+		if stderr != nil {
+			_ = stderr.Flush()
+			var exit *exec.ExitError
+			if stderr.Lines() > 0 && errors.As(err, &exit) {
+				return time.Time{}, daemonChildExitError{commandExitError{code: exit.ExitCode()}}
+			}
+		}
 		return time.Time{}, err
 	}
 	var result scheduleResult
@@ -165,14 +186,35 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 	args = append(args, options.Task)
 	args = append(args, options.Args...)
 	cmd := exec.CommandContext(ctx, path, args...)
+	if options.Pane != "" {
+		cmd.Env = append(os.Environ(), "TMUX_PANE="+options.Pane)
+	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	var stdout, stderr *daemonGithubSyncLog
+	if options.Task == "github-sync" {
+		stdout = newDaemonGithubSyncLog(os.Stdout, "INFO")
+		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+	} else {
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	}
 	if err := cmd.Run(); err != nil {
+		if stdout != nil {
+			_ = stdout.Flush()
+			_ = stderr.Flush()
+		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
+			if stderr != nil && stderr.Lines() == 0 {
+				_, _ = fmt.Fprintf(stderr, "child exited with status %d\n", exit.ExitCode())
+			}
 			return daemonChildExitError{commandExitError{code: exit.ExitCode()}}
 		}
 		return err
+	}
+	if stdout != nil {
+		_ = stdout.Flush()
+		_ = stderr.Flush()
 	}
 	return nil
 }
@@ -203,9 +245,56 @@ func daemonLoop(ctx context.Context, next func(context.Context) (time.Time, erro
 	}
 }
 
-// RunDaemon is intentionally only a foreground scheduler. It never opens the
-// config, mail store, GitHub client or agent runtime, and never interprets the
-// child command's output.
+// daemonStartupPane binds a plain-pane invocation to one existing role pane.
+// The actual work child rechecks identity, edges and destinations as usual.
+func daemonStartupPane(ctx context.Context, options daemonOptions) (string, string, error) {
+	f := newWorkspaceFlags("daemon")
+	args := []string{}
+	if options.Config != "" {
+		args = []string{"--config", options.Config}
+	}
+	source, err := f.source(args)
+	if err != nil {
+		return "", "", err
+	}
+	topology, err := source.Load(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
+	if err != nil {
+		return "", "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	allowed := []string{}
+	if options.Task == "github-sync" {
+		allowed = append(allowed, topology.InterfaceNode)
+	} else {
+		to, err := heartbeatTargetArgs(options.Args)
+		if err != nil {
+			return "", "", err
+		}
+		if err := validateHeartbeatTarget(topology, to); err != nil {
+			return "", "", err
+		}
+		allowed = append(allowed, heartbeatRole)
+	}
+	rt := workspace.Tmux{
+		Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
+		ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
+	}
+	pane, role, err := rt.FindUniqueRolePane(ctx, allowed)
+	if err != nil {
+		return "", "", fmt.Errorf("%s daemon startup: %w", options.Task, err)
+	}
+	return pane, role, nil
+}
+
+// RunDaemon is a foreground scheduler. At startup it resolves one verified
+// role pane; the work child still owns current config, identity and delivery.
 func RunDaemon(args []string) error {
 	options, err := parseDaemonArgs(args)
 	if err != nil {
@@ -213,9 +302,42 @@ func RunDaemon(args []string) error {
 	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()
+	pane, role, err := daemonStartupPane(ctx, options)
+	if err != nil {
+		if options.Task == "github-sync" {
+			detail := strings.TrimPrefix(err.Error(), "github-sync daemon startup: ")
+			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+detail)
+			return daemonLoggedError{err}
+		}
+		return err
+	}
+	options.Pane = pane
+	if options.Task == "github-sync" {
+		_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "INFO"), "startup caller %s pane %s\n", role, pane)
+	} else {
+		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
+	}
 	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
-		return daemonNextDue(ctx, options)
+		due, err := daemonNextDue(ctx, options)
+		if err != nil && options.Task == "github-sync" {
+			var reported interface{ Reported() bool }
+			if errors.As(err, &reported) && reported.Reported() {
+				return due, err
+			}
+			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "schedule: %v\n", err)
+			return due, daemonLoggedError{err}
+		}
+		return due, err
 	}, func(ctx context.Context) error {
-		return daemonRunChild(ctx, options)
+		err := daemonRunChild(ctx, options)
+		if err != nil && options.Task == "github-sync" {
+			var reported interface{ Reported() bool }
+			if errors.As(err, &reported) && reported.Reported() {
+				return err
+			}
+			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "child: %v\n", err)
+			return daemonLoggedError{err}
+		}
+		return err
 	})
 }

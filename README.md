@@ -120,11 +120,11 @@ Start with the [builtin standard team](config/panepals.md) and
 `panepals skill panepals-send-message`; no dotfiles or Skill installation
 is required. That same default `panepals.md` contains all startup presets:
 
-| Preset  | Consoles and layout                                                   |
-| ------- | --------------------------------------------------------------------- |
-| `dev`   | Two equal columns: focused `editor` shell and one `agent` role        |
-| `env-a` | Codex coordinates, builds and leads review in a mixed team           |
-| `env-b` | Claude coordinates, builds and leads review in a mixed team          |
+| Preset  | Consoles and layout                                            |
+| ------- | -------------------------------------------------------------- |
+| `dev`   | Two equal columns: focused `editor` shell and one `agent` role |
+| `env-a` | Codex coordinates, builds and leads review in a mixed team     |
+| `env-b` | Claude coordinates, builds and leads review in a mixed team    |
 
 The `dev` preset runs no editor command; its agent uses the original explicit
 Codex command. Preview the exact commands before choosing a preset:
@@ -135,9 +135,9 @@ panepals launch-agents dev --dry-run
 panepals launch-agents env-a --dry-run
 ```
 
-Remove `--dry-run` to launch. From an existing tmux pane, the team opens in a
-new window of that session. `--session` or `--socket` selects dedicated-session
-behavior. Existing consoles can instead start with a send.
+Run the preview from the tmux pane and directory you plan to use. It shows the
+current directory and target session. Remove `--dry-run` to create the team in
+a new window of that session.
 Inspect the builtin `panepals.md` with
 `panepals help config default`.
 Read `help config` to export a custom copy and select it.
@@ -184,8 +184,6 @@ testdata/                test-only fixtures
   and portable procedures.
 - [Historical migration inventory](docs/design/standard-team-migration.md):
   source decisions and verification boundaries before the six-Skill layout.
-- [Planned task record design](docs/design/task-records.md): lifecycle,
-  authority and interrupted file publication for future task commands.
 - [Contributing](docs/development/contributing.md): development, deterministic
   tmux tests and evidence limits.
 

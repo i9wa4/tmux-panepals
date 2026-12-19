@@ -133,6 +133,84 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 	return result, nil
 }
 
+// FindUniqueRolePane selects a live role pane in the invoking plain pane's
+// session and workspace. The selected pane is reverified by Snapshot; a later
+// child invocation performs its normal identity and route checks again.
+func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if !filepath.IsAbs(t.Socket) || !nativeID(t.Pane, '%') {
+		return "", "", fmt.Errorf("%w: explicit tmux socket and native pane required", ErrUnknown)
+	}
+	first, err := t.describe(ctx, t.Socket, t.Pane)
+	if err != nil {
+		return "", "", err
+	}
+	root, err := CanonicalRoot(first.root, t.Home)
+	if err != nil {
+		return "", "", err
+	}
+	wanted := make(map[string]bool, len(allowed))
+	for _, role := range allowed {
+		wanted[role] = true
+	}
+	for _, role := range t.Roles {
+		if first.role == role {
+			if !wanted[role] {
+				return "", "", fmt.Errorf("%w: daemon startup caller role %s is not eligible for this task", ErrUnknown, role)
+			}
+			snapshot, err := t.Snapshot(ctx)
+			if err != nil || snapshot.Root != root || snapshot.Caller.Role != role || snapshot.Caller.Owner != first.owner {
+				return "", "", fmt.Errorf("%w: daemon caller pane could not be verified: %v", ErrUnknown, err)
+			}
+			return t.Pane, role, nil
+		}
+	}
+	out, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", first.owner.Session,
+		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
+	if err != nil {
+		return "", "", fmt.Errorf("%w: list caller session panes: %v", ErrUnknown, err)
+	}
+	type candidate struct{ pane, role string }
+	var candidates []candidate
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) != 6 || fields[0] != first.owner.Session || !nativeID(fields[1], '%') {
+			return "", "", fmt.Errorf("%w: malformed native pane identity", ErrUnknown)
+		}
+		if !wanted[fields[2]] || fields[3] == "1" {
+			continue
+		}
+		if fields[3] != "0" || !positivePID(fields[4]) {
+			return "", "", fmt.Errorf("%w: malformed candidate pane identity", ErrUnknown)
+		}
+		peerRoot, rootErr := CanonicalRoot(fields[5], t.Home)
+		if rootErr == nil && peerRoot == root {
+			candidates = append(candidates, candidate{fields[1], fields[2]})
+		}
+	}
+	if len(candidates) != 1 {
+		if len(candidates) == 0 && len(allowed) == 1 && allowed[0] == "heartbeat" {
+			return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible heartbeat pane in this tmux session and canonical workspace (found 0); create a separate live pane in this session at the same canonical workspace cwd, set its literal title with `tmux select-pane -T heartbeat` from that pane, then start the daemon from a plain pane", ErrUnknown)
+		}
+		return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible role pane in this session and workspace (found %d)", ErrUnknown, len(candidates))
+	}
+	selected := t
+	selected.Pane = candidates[0].pane
+	expectedOwner := first.owner
+	expectedOwner.Pane = selected.Pane
+	snapshot, err := selected.Snapshot(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	last, err := t.describe(ctx, t.Socket, t.Pane)
+	if err != nil || first != last || snapshot.Root != root ||
+		snapshot.Caller.Role != candidates[0].role || snapshot.Caller.Owner != expectedOwner {
+		return "", "", fmt.Errorf("%w: daemon pane identity changed during verification", ErrUnknown)
+	}
+	return candidates[0].pane, candidates[0].role, nil
+}
+
 type tmuxDescription struct {
 	owner   Owner
 	root    string

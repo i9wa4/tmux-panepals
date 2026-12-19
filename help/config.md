@@ -10,7 +10,7 @@ $XDG_CONFIG_HOME/panepals/panepals.md
 
 Operational commands accept one absolute --config override. Otherwise the
 documented inherited PANEPALS_CONFIG selection takes precedence over
-the XDG/HOME default. launch-agents sets it only for its newly created session.
+the XDG/HOME default. Launched panes inherit the selected configuration.
 The two cache-only status getters ignore config selection.
 Relative paths and a relative XDG_CONFIG_HOME fail closed. Configuration is
 reread by each invocation; no daemon restart is needed for these commands.
@@ -36,10 +36,11 @@ graph LR
 ````
 
 Only this Markdown topology configures the commands. The optional foreground
-`daemon -- heartbeat` uses `daemon.defaults.heartbeat.every` and `.body` from
-the selected file through fresh CLI child invocations. TOML overlays, legacy
-daemon policy settings, legacy daemon startup/RPC and notifier registration are
-removed. State uses the absolute XDG_STATE_HOME or HOME/.local/state.
+`daemon -- heartbeat --to coordinator` uses `daemon.defaults.heartbeat.every`
+and `.body` from the selected file through fresh CLI child invocations. TOML
+overlays, legacy daemon policy settings, legacy daemon startup/RPC and notifier
+registration are removed. State uses the absolute XDG_STATE_HOME or
+HOME/.local/state.
 
 Optional external filesystem binding (frontmatter scalar strings):
 

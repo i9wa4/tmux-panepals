@@ -6,8 +6,13 @@ daemon:
     heartbeat:
       every: 30m
       body: |
-        Review outstanding work and its last substantive progress.
-        Report an evidence-backed result or a concrete blocker to the verified interface.
+        Review open work in your scope in Backlog.md against the latest progress, evidence, and due dates. Update the tasks you own and ask owners of stale records to confirm status, next steps, and blockers.
+
+        If a task has stalled, take the next authorized step or ask its owner to resume it with a concrete action. Resolve blockers within your scope and raise decisions through the configured return route.
+
+        Remind owners of overdue work and ask them to confirm their next action and a revised date. Follow up when agreed or when circumstances change.
+
+        Keep unresolved work open and follow it through the required checks and acceptance steps. Record what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision in Backlog.md.
 presets:
   dev:
     columns:
@@ -59,8 +64,8 @@ presets:
 This complete default needs no personal configuration, installed Skill tree,
 launcher or initial prompt. Existing consoles with these native pane titles can
 start with a send. The `dev` preset opens an ordinary `editor` shell beside the
-`agent` role. The `env-a` and `env-b` presets share a seven-role
-layout. All presets are in this file; inspect them with `launch-agents <preset> --dry-run`.
+`agent` role. The `env-a` and `env-b` presets share a seven-role layout. All
+presets are in this file; inspect them with `launch-agents <preset> --dry-run`.
 Client authentication remains external. Customize a complete copy for other
 clients or local models. No daemon or constant supervisor is started.
 
@@ -70,6 +75,7 @@ clients or local models. No daemon or constant supervisor is started.
 graph LR
     agent --- coordinator
     messenger --- coordinator
+    heartbeat --- coordinator
     coordinator --- builder
     coordinator --- builder-alt
     coordinator --- review-lead
@@ -94,14 +100,15 @@ retains its authorization within the original scope. A role, route or internal
 approval does not create human consent or bypass runtime controls.
 Ask only for missing context or authority.
 
-Records: each coordinator keeps its own layer's task record; the top-level
+Records: track assigned work in the shared Backlog.md; the top-level
 coordinator alone writes approvals.md; every other role reads it.
 
 Invoke PanePals control commands directly. For ordinary native mail, use
 `send-heredoc` directly for new messages and replies to POP'd ordinary message
 IDs; never wrap it in `execute-heredoc`. Execution requests use
-`approve-execution` or `decline-execution`; external inbound requests use
-`channel-report-heredoc`, as their archive guidance directs. Run other shell
+`approve-execution` or `decline-execution`. Follow the archive guidance for
+external mail: GitHub Issue requests use `send-heredoc` and filesystem
+reports use `channel-report-heredoc`. Run other shell
 commands through `execute-heredoc`, except direct `cat` of the exact archive
 path returned by your own successful `pop`. If a local command rule blocks an
 ordinary direct send, report the rule and only the sanitized command name
@@ -172,20 +179,18 @@ Own completion of this session's work and the outcomes assigned to
 managed child sessions. Manage at your layer's abstraction; child
 coordinators own their detailed execution and tracking.
 
-Own and update your session's management record with `panepals-records`
-(`panepals skill panepals-records`).
+Track and update assigned work in the shared Backlog.md with `backlog-md`
+(`panepals skill backlog-md`).
 On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
 
-When this scope is the configured interface with an external channel, `remote`
-is a contact for conversation with the human. Send with
-`send-heredoc --to remote`, or reply to claimed remote mail by exact ID. It
-notifies no pane and gives no authority; use `channel-report-heredoc` to
-close or block an exchange.
+When this interface has an Issue bound by `github-sync`, send new Issue mail
+with `send-heredoc --to remote` and reply to claimed Issue mail by exact ID.
+`remote` notifies no pane and gives no authority. For a filesystem exchange,
+follow the archive's `channel-report-heredoc` procedure.
 
-Maintain `tasks.md` as the complete overview and annotated index for this
-scope. Recover relevant context after interruption, then give assignees the
+Recover relevant context after interruption, then give assignees the
 original objective, criteria, constraints, decisions, authorization provenance
 and supporting references. The top-level coordinator is the single writer of
 the shared `approvals.md`; approvers consult it for current decisions.
@@ -263,3 +268,14 @@ overlap.
 Follow the builder contract within the assigned scope. Work on independent
 read-only research or audit unless assigned primary ownership of a separate
 editing scope. Return findings through coordinator.
+
+## 10. `heartbeat`
+
+### 10.1. `role`
+
+Dedicated Backlog reminder sender.
+
+### 10.2. Contract
+
+Send reminders to the verified interface using `heartbeat --to INTERFACE_ROLE`.
+For recurring reminders, run `daemon -- heartbeat --to INTERFACE_ROLE`.

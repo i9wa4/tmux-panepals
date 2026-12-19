@@ -25,9 +25,6 @@ func RunLaunchAgents(args []string) (retErr error) {
 		}
 	}()
 	f := newWorkspaceFlags("launch-agents")
-	socket := f.fs.String("socket", "", "explicit absolute tmux socket; otherwise use TMUX")
-	cwd := f.fs.String("cwd", "", "absolute team directory; otherwise the invocation cwd")
-	session := f.fs.String("session", "", "explicit dedicated session name; otherwise use the invoking tmux session when verified")
 	dryRun := f.fs.Bool("dry-run", false, "validate and preview only; no tmux or state changes")
 	list := f.fs.Bool("list", false, "list validated preset names without starting commands")
 	selected, flags, err := launchArguments(f.fs, args)
@@ -68,60 +65,37 @@ func RunLaunchAgents(args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	if *cwd == "" {
-		*cwd, err = os.Getwd()
-		if err != nil {
-			return err
-		}
-	}
-	if !filepath.IsAbs(*cwd) {
-		return errors.New("--cwd must be absolute")
-	}
-	*cwd, err = filepath.EvalSymlinks(*cwd)
+	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	root, err := workspace.CanonicalRoot(*cwd, home)
+	cwd, err = filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return err
 	}
-	server := workspace.ServerContext{}
-	explicitSocket := *socket != ""
-	if *socket == "" {
-		server, err = workspace.ParseServerContext(os.Getenv("TMUX"))
-		if err != nil {
-			return errors.New("launch-agents requires an explicit TMUX context or --socket /absolute/path")
-		}
-		*socket = server.Socket
-	} else {
-		if !filepath.IsAbs(*socket) || filepath.Clean(*socket) != *socket || strings.ContainsAny(*socket, "\x00\r\n") {
-			return errors.New("--socket must be an absolute clean path")
-		}
-		server.Socket = *socket
+	root, err := workspace.CanonicalRoot(cwd, home)
+	if err != nil {
+		return err
 	}
+	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
+	if err != nil {
+		return errors.New("launch-agents requires a valid TMUX context")
+	}
+
 	windowSession := ""
-	if *session == "" && !explicitSocket && os.Getenv("TMUX_PANE") != "" {
-		windowSession, *session, err = workspace.InvokingLaunchSession(ctx, server, os.Getenv("TMUX_PANE"))
+	session := workspace.DefaultLaunchSession(root, selected)
+	if pane := os.Getenv("TMUX_PANE"); pane != "" {
+		windowSession, session, err = workspace.InvokingLaunchSession(ctx, server, pane)
 		if err != nil {
 			return fmt.Errorf("invoking tmux pane unavailable: %w", err)
 		}
 	}
-	if *session == "" {
-		*session = workspace.DefaultLaunchSession(root, selected)
+	plan := workspace.LaunchPlan{
+		Preset: selected, Config: path.Path, BuiltinConfig: path.Builtin,
+		CWD: cwd, Workspace: root, Socket: server.Socket, ExpectedPID: server.PID,
+		Session: session, WindowSession: windowSession, Shell: os.Getenv("SHELL"),
+		Columns: preset.Columns, Home: home, Topology: topology,
 	}
-	if windowSession == "" {
-		// Dedicated session names use the routing selector grammar.
-		for i, char := range *session {
-			allowed := char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || i > 0 && (char == '_' || char == '-')
-			if !allowed {
-				return errors.New("invalid dedicated session name")
-			}
-		}
-	}
-	if len(*session) == 0 || len(*session) > 128 {
-		return errors.New("session name must contain 1 to 128 characters")
-	}
-	plan := workspace.LaunchPlan{Preset: selected, Config: path.Path, BuiltinConfig: path.Builtin, CWD: *cwd, Workspace: root, Socket: *socket, ExpectedPID: server.PID, Session: *session, WindowSession: windowSession, Shell: os.Getenv("SHELL"), Columns: preset.Columns, Home: home, Topology: topology}
 	if *dryRun {
 		output["dry_run"] = true
 		output["plan"] = plan

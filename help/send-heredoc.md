@@ -1,10 +1,13 @@
 # send-heredoc — publish mail and attempt a bounded input notification
 
 Invoke this PanePals control command directly for ordinary native mail and
-exact-ID replies to ordinary messages. Do not wrap it in `execute-heredoc`;
-shell commands still use that approval entry point. Execution requests use
-`approve-execution` or `decline-execution`; external inbound requests use
-`channel-report-heredoc`, following their archive guidance.
+exact-ID replies, including GitHub Issue comments received through
+`github-sync`. Use the message ID returned by `pop` as the `--to` value.
+Follow the archive guidance for filesystem-channel requests, which use
+`channel-report-heredoc`.
+
+Shell commands use `execute-heredoc`. Execution requests use
+`approve-execution` or `decline-execution`.
 
 ```sh
 panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
@@ -18,7 +21,10 @@ Use the same quoted opening and unquoted closing delimiter. A collision ends
 stdin early and can execute following body lines in the sender shell. This
 also applies to reply and external report heredocs.
 
-Required: --to <node|session:interface|POP'd-message-id[,POP'd-message-id...]>.
+Required: --to <node|session:node|POP'd-message-id[,POP'd-message-id...]>.
+An own-session `session:node` address follows the same local route as `node` for
+any sender that can reach that node by its bare name. A different-session
+address still requires the verified interface route.
 Optional: `--config <absolute-path>`. No positional arguments or reply flags.
 The nonterminal stdin body is 1–61440 bytes; JSON escaping and recovery metadata
 must also fit the durable-record limit, so some bodies have a smaller limit.

@@ -5,7 +5,7 @@ get-status         Read the saved whole-server JSON snapshot
 get-status-oneline Read a compact human overview of the selected tmux server
 pop                Claim one own unread message; return its archive path
 send-heredoc       Send a new request or reply to claimed message IDs
-heartbeat          Send one reply-required request to the verified interface
+heartbeat          Send one reminder from the dedicated heartbeat pane
 schedule-next      Query the current CLI heartbeat schedule as JSON
 daemon             Opt-in foreground wrapper for repeated fresh CLI calls
 execute-heredoc    Run source in an initialized shell after needed approval
