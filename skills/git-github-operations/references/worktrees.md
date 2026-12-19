@@ -26,6 +26,15 @@ Keep the caller's checkout and native pane intact. Follow the repository's setup
 and trust instructions; no worktree operation automatically starts tmux sessions
 or resident agents.
 
+If the trusted main checkout has a `.envrc` and the linked worktree does not,
+copy it from that checkout to the worktree root before checks or commits. Keep
+an existing worktree `.envrc` intact and review any difference explicitly.
+Review a copied file before following the repository's normal direnv approval
+and environment-loading steps. Run ordinary Git hook setup and hooks in that
+environment. When no `.envrc` exists, follow the repository's normal setup
+instead. Keep local environment files and generated hook configuration out of
+the commit unless the repository explicitly tracks them.
+
 For PR review, resolve the PR's repository and number, actual head repository,
 owner, branch and exact head/base revisions before checkout. Use the existing PR
 head; do not rename it by the Issue naming rule. Fetch from the

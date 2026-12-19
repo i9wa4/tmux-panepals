@@ -76,10 +76,12 @@ watcher or daemon. Without a caller, there is no autonomous intake. Check
 failures and retry unchanged identities after fixing their cause. Do not add
 empty POP or status polling to conceal a missing producer trigger.
 
-One scan has a 60-second foreground context, at most 16 attention items and a
-2048-entry cap per directory. `more=true` means drain the known mail and scan
-again. Scan-limit/error results do not establish complete catch-up. Notification
-retains its existing bounded post-commit tail.
+One scan has a 60-second foreground context and at most 16 attention items.
+The interface and transport sent mailboxes and channel `read/` and `inbox/`
+use fixed-size directory batches with no fixed 2048-entry cap. `more=true`
+means drain the known mail and scan again. Deadline or validation errors do
+not establish complete catch-up. Notification retains its existing bounded
+post-commit tail.
 
 ## 4. Durable intake and crash recovery
 

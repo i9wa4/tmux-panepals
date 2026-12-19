@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,13 +16,14 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 )
 
-// ExternalBinding is provisioned by local configuration, never by message text.
+// ExternalBinding is provisioned locally, never by message text.
 // Its persistent identity deliberately excludes replaceable tmux pane IDs.
 type ExternalBinding struct {
 	Root      string `json:"root"`
 	Workspace string `json:"workspace"`
 	Session   string `json:"session"`
 	Node      string `json:"node"`
+	GitHub    bool   `json:"github,omitempty"`
 }
 
 type ExternalMessage struct {
@@ -29,6 +31,8 @@ type ExternalMessage struct {
 	Filename        string `json:"filename"`
 	ExchangeID      string `json:"exchange_id"`
 	Direction       string `json:"direction"`
+	FreshIssue      string `json:"fresh_issue,omitempty"`
+	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
 	DecisionID      string `json:"decision_id,omitempty"`
@@ -65,6 +69,12 @@ func validateExternalMessage(m Message) error {
 	}
 	if !hashString(x.Binding) || !externalFilename(x.Filename) || !messageID(x.ExchangeID) || m.FromSession != "" || m.ToSession != "" {
 		return errors.New("invalid external message correlation")
+	}
+	if x.FreshIssue != "" && (x.Direction != "out" || x.State != remoteMessageState) {
+		return errors.New("only fresh messages may carry an Issue destination")
+	}
+	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
+		return errors.New("GitHub mail must be an ordinary incoming request")
 	}
 	role := externalRole(x.Binding)
 	switch x.Direction {
@@ -114,6 +124,13 @@ func noticeSource(s Snapshot, m Message) bool {
 	if m.External != nil && m.External.Direction == "in" {
 		return validateExternalMessage(m) == nil && s.Caller.Role == m.To
 	}
+	if m.From == "heartbeat" && m.Kind == "heartbeat" && m.External == nil &&
+		m.FromSession == "" && m.ToSession == "" && !m.NeedsReply &&
+		m.ReplyTo == "" && m.FillsInputRequestID == "" {
+		// Heartbeat is a logical sender. The proof was captured by the
+		// verified send transaction; every notice step rechecks that caller.
+		return m.noticeCaller.Owner.valid() && s.Caller == m.noticeCaller
+	}
 	return s.Caller.Role == m.From
 }
 
@@ -154,15 +171,12 @@ type ExternalSync struct {
 }
 
 func externalReports(ctx context.Context, ws *os.Root, b ExternalBinding) ([]Message, error) {
-	all, err := readSummaryBox(ctx, ws, b.Node, "sent")
+	key := b.key()
+	reports, err := readSummaryBoxMatching(ctx, ws, b.Node, "sent", func(m Message) bool {
+		return m.External != nil && m.External.Binding == key && m.External.Direction == "out"
+	})
 	if err != nil {
 		return nil, err
-	}
-	var reports []Message
-	for _, m := range all {
-		if m.External != nil && m.External.Binding == b.key() && m.External.Direction == "out" {
-			reports = append(reports, m)
-		}
 	}
 	sort.Slice(reports, func(i, j int) bool {
 		a, _ := time.Parse(time.RFC3339Nano, reports[i].CreatedAt)
@@ -222,8 +236,11 @@ func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in"}
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", GitHub: b.GitHub}
 	if strings.HasPrefix(name, "answer--") {
+		if b.GitHub {
+			return Message{}, errors.New("GitHub mail cannot carry a decision")
+		}
 		parts := strings.Split(strings.TrimSuffix(name, ".md"), "--")
 		if len(parts) != 4 || !messageID(parts[1]) || !hashString(parts[2]) || (parts[3] != "approve" && parts[3] != "decline") {
 			return Message{}, errors.New("decision filename must identify one exact decision, scope and choice")
@@ -246,10 +263,103 @@ func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []
 	return Message{ID: id, From: externalRole(b.key()), To: b.Node, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 3, External: x}, nil
 }
 
-// SyncExternal performs a bounded scan. A producer invokes it after atomic file
-// publication and again on startup/reconnect. No resident watcher is implied.
+// channelInputNames validates the complete channel box before intake effects.
+// It retains at most one pass of attention plus a continuation candidate.
+func channelInputNames(ctx context.Context, root *os.Root, eligible func(string) (bool, error)) ([]string, bool, error) {
+	f, err := root.Open(".")
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	var names []string
+	omitted := false
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		batch, readErr := f.ReadDir(128)
+		for _, entry := range batch {
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".md") {
+				continue
+			}
+			if !externalFilename(name) {
+				return nil, false, errors.New("invalid external filename")
+			}
+			if eligible != nil {
+				keep, err := eligible(name)
+				if err != nil {
+					return nil, false, err
+				}
+				if !keep {
+					continue
+				}
+			}
+			at := sort.SearchStrings(names, name)
+			if at >= 17 {
+				omitted = true
+				continue
+			}
+			names = append(names, "")
+			copy(names[at+1:], names[at:])
+			names[at] = name
+			if len(names) > 17 {
+				names = names[:17]
+				omitted = true
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return nil, false, readErr
+		}
+	}
+	return names, omitted, nil
+}
+
+// An attempted notification has a durable no-replay reservation. Validate its
+// receipt before treating an old read archive as consumed for the More budget.
+func externalNoticeAttempted(ws *os.Root, id, recipient string) (bool, error) {
+	runtime, err := privateDir(ws, "runtime", false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = runtime.Close() }()
+	notices, err := privateDir(runtime, "notices", false)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = notices.Close() }()
+	var record noticeRecord
+	err = readJSON(notices, id+".json", &record)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if record.Version != 1 || record.MessageID != id || record.Recipient.Role != recipient ||
+		(record.Status != "unknown" && record.Status != "accepted") {
+		return false, ErrUnknown
+	}
+	return true, nil
+}
+
+// SyncExternal scans the channel with fixed directory batches. A producer invokes
+// it after atomic file publication and again on startup/reconnect.
 func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding) (ExternalSync, error) {
 	out := ExternalSync{Accepted: []ExternalIntake{}, Published: []string{}, Pending: []ExternalPending{}}
+	key := b.key()
 	initial, err := rt.Snapshot(ctx)
 	if err != nil {
 		return out, err
@@ -288,27 +398,75 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			if err := m.recover(ws); err != nil {
 				return err
 			}
+			// Validate both complete name sets before publishing reports or accepting
+			// any input. A malformed tail cannot cause a partial successful pass.
+			inboxNames, inboxOmitted, err := channelInputNames(ctx, inbox, nil)
+			if err != nil {
+				return err
+			}
 			reports, err := externalReports(ctx, ws, b)
 			if err != nil {
 				return err
 			}
-			received, err := readSummaryBox(ctx, ws, externalRole(b.key()), "sent")
+			// Keep only identity and digest facts. History bodies are validated while
+			// streaming and reloaded only for selected inputs that need attention.
+			answered := map[string]string{}
+			acceptedByName := map[string]externalInputFact{}
+			err = walkExternalSummaryBox(ctx, ws, externalRole(key), "sent", func(input Message) error {
+				if input.External == nil || input.External.Binding != key || input.External.Direction != "in" {
+					return nil
+				}
+				fact := externalInputFact{ID: input.ID, Filename: input.External.Filename, BodyDigest: sha256.Sum256([]byte(input.Body))}
+				nameKey := strings.ToLower(fact.Filename)
+				if prior, exists := acceptedByName[nameKey]; exists && prior.ID != fact.ID {
+					return errors.New("multiple transport identities for one external input")
+				}
+				acceptedByName[nameKey] = fact
+				if input.External.DecisionID != "" {
+					answered[input.External.DecisionID] = input.ID
+				}
+				return nil
+			})
 			if err != nil {
 				return err
 			}
-			answered := map[string]string{}
-			acceptedByName := map[string]Message{}
-			for _, input := range received {
-				if input.External != nil && input.External.Binding == b.key() && input.External.Direction == "in" {
-					key := strings.ToLower(input.External.Filename)
-					if prior, exists := acceptedByName[key]; exists && prior.ID != input.ID {
-						return errors.New("multiple transport identities for one external input")
+			// A historical read archive is actionable only when it still needs its
+			// first notification. Validate each archive before skipping it, then
+			// retain only the earliest 17 actionable names for this pass.
+			readNames, readOmitted, err := channelInputNames(ctx, read, func(name string) (bool, error) {
+				prior, found := acceptedByName[strings.ToLower(name)]
+				if !found || prior.Filename != name {
+					return false, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
+				}
+				raw, err := externalText(read, name)
+				if err != nil {
+					return false, err
+				}
+				if len(raw) > 32*1024 {
+					return false, errors.New("external input exceeds 32768 bytes")
+				}
+				if prior.BodyDigest != sha256.Sum256(raw) {
+					return false, errors.New("external identity reused with changed payload")
+				}
+				claimed, err := openOwnBox(ws, b.Node, "read")
+				if err == nil {
+					_, checkErr := claimed.Lstat(prior.ID + ".md")
+					_ = claimed.Close()
+					if checkErr == nil {
+						_, err := claimedReplySources(ws, b.Node, []string{prior.ID})
+						return false, err
 					}
-					acceptedByName[key] = input
+					if !errors.Is(checkErr, os.ErrNotExist) {
+						return false, checkErr
+					}
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return false, err
 				}
-				if input.External != nil && input.External.Binding == b.key() && input.External.DecisionID != "" {
-					answered[input.External.DecisionID] = input.ID
-				}
+				attempted, err := externalNoticeAttempted(ws, prior.ID, b.Node)
+				return !attempted, err
+			})
+			if err != nil {
+				return err
 			}
 			for _, report := range reports {
 				raw := []byte(externalReportText(report))
@@ -325,25 +483,20 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					out.Pending = append(out.Pending, pending)
 				}
 			}
-			// Read archives also recover the accepted-but-not-notified crash gap.
+			// Fresh files take priority over historical read archives. Read
+			// archives still recover the accepted-but-not-notified crash gap.
 			seenAttention := map[string]bool{}
-			for _, box := range []*os.Root{read, inbox} {
-				entries, err := boundedEntries(box)
-				if err != nil {
-					return err
-				}
-				for _, entry := range entries {
+			for _, source := range []struct {
+				box   *os.Root
+				names []string
+				fresh bool
+			}{{inbox, inboxNames, true}, {read, readNames, false}} {
+				box := source.box
+				for _, name := range source.names {
 					if err := ctx.Err(); err != nil {
 						return err
 					}
-					name := entry.Name()
-					if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".md") {
-						continue
-					}
-					if !externalFilename(name) {
-						return errors.New("invalid external filename")
-					}
-					if len(out.Accepted) >= 16 {
+					if source.fresh && len(out.Accepted) >= 16 {
 						out.More = true
 						return nil
 					}
@@ -354,11 +507,11 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					if len(raw) > 32*1024 {
 						return errors.New("external input exceeds 32768 bytes")
 					}
-					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, box == inbox)
+					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, source.fresh)
 					if err != nil {
 						return err
 					}
-					acceptedByName[strings.ToLower(name)] = msg
+					acceptedByName[strings.ToLower(name)] = externalInputFact{ID: msg.ID, Filename: name, BodyDigest: sha256.Sum256(raw)}
 					if msg.External.DecisionID != "" {
 						for i := range out.Pending {
 							if out.Pending[i].DecisionID == msg.External.DecisionID {
@@ -368,7 +521,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 							}
 						}
 					}
-					if box == inbox {
+					if source.fresh {
 						if err := m.step("external-accepted"); err != nil {
 							return err
 						}
@@ -406,12 +559,33 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					} else if !errors.Is(err, os.ErrNotExist) {
 						return err
 					}
-					if !seenAttention[msg.ID] {
-						out.Accepted = append(out.Accepted, ExternalIntake{Filename: name, MessageID: msg.ID, message: msg})
-						seenAttention[msg.ID] = true
+					// An already accepted duplicate can reappear in fresh INBOX.
+					// Its durable notification reservation still prevents replay.
+					attempted, err := externalNoticeAttempted(ws, msg.ID, b.Node)
+					if err != nil {
+						return err
 					}
+					if attempted {
+						continue
+					}
+					if seenAttention[msg.ID] {
+						continue
+					}
+					if len(out.Accepted) >= 16 {
+						out.More = true
+						return nil
+					}
+					out.Accepted = append(out.Accepted, ExternalIntake{Filename: name, MessageID: msg.ID, message: msg})
+					seenAttention[msg.ID] = true
+				}
+				// Omitted fresh names may include the next actionable file even if
+				// all selected names were already accepted. Resume before old READ.
+				if source.fresh && inboxOmitted {
+					out.More = true
+					return nil
 				}
 			}
+			out.More = readOmitted
 			return nil
 		})
 	}()
@@ -429,11 +603,44 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 	return out, nil
 }
 
-func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b ExternalBinding, name, body string, reports []Message, accepted map[string]Message, published bool) (Message, error) {
-	// Sync already read and validated sent history once. Keep this lookup in
-	// memory so retained read archives do not rescan the whole mailbox per file.
-	if prior, found := accepted[strings.ToLower(name)]; found {
-		if prior.External == nil || prior.External.Binding != b.key() || prior.External.Filename != name || prior.Body != body {
+type externalInputFact struct {
+	ID         string
+	Filename   string
+	BodyDigest [32]byte
+}
+
+// walkExternalSummaryBox validates the whole box while retaining no messages.
+func walkExternalSummaryBox(ctx context.Context, ws *os.Root, role, box string, visit func(Message) error) error {
+	var visitErr error
+	_, err := readSummaryBoxMatching(ctx, ws, role, box, func(item Message) bool {
+		if visitErr == nil {
+			visitErr = visit(item)
+		}
+		return false
+	})
+	if err != nil {
+		return err
+	}
+	return visitErr
+}
+
+func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b ExternalBinding, name, body string, reports []Message, accepted map[string]externalInputFact, published bool) (Message, error) {
+	if fact, found := accepted[strings.ToLower(name)]; found {
+		if fact.Filename != name || fact.BodyDigest != sha256.Sum256([]byte(body)) {
+			return Message{}, errors.New("external identity reused with changed payload")
+		}
+		// The random transport ID is indexed from validated sent history.
+		// Reopen only this selected message, then verify its complete identity.
+		sent, err := openOwnBox(ws, externalRole(b.key()), "sent")
+		if err != nil {
+			return Message{}, err
+		}
+		prior, readErr := readMessage(sent, fact.ID+".md")
+		_ = sent.Close()
+		if readErr != nil {
+			return Message{}, readErr
+		}
+		if prior.ID != fact.ID || prior.External == nil || prior.External.Binding != b.key() || prior.External.Direction != "in" || prior.External.Filename != name || prior.Body != body {
 			return Message{}, errors.New("external identity reused with changed payload")
 		}
 		return prior, nil
@@ -446,14 +653,14 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 		return Message{}, err
 	}
 	if msg.External.DecisionID != "" {
-		previous, err := readSummaryBox(ctx, ws, msg.From, "sent")
+		previous, err := readSummaryBoxMatching(ctx, ws, msg.From, "sent", func(item Message) bool {
+			return item.External != nil && item.External.Binding == b.key() && item.External.DecisionID == msg.External.DecisionID
+		})
 		if err != nil {
 			return Message{}, err
 		}
-		for _, item := range previous {
-			if item.External != nil && item.External.DecisionID == msg.External.DecisionID {
-				return Message{}, errors.New("decision already answered; conflicting or repeated choice has no effect")
-			}
+		if len(previous) != 0 {
+			return Message{}, errors.New("decision already answered; conflicting or repeated choice has no effect")
 		}
 	}
 	if err := m.addMessageContext(ctx, s, &msg); err != nil {
@@ -472,7 +679,7 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 // Logical correlation, rather than a filename assignment registry, retains the
 // original random ID across retries and the draft-before-intent crash boundary.
 func findExternalIdentity(ctx context.Context, ws *os.Root, role, box string, matches func(Message) bool) (Message, bool, error) {
-	messages, err := readSummaryBox(ctx, ws, role, box)
+	messages, err := readSummaryBoxMatching(ctx, ws, role, box, matches)
 	if err != nil {
 		return Message{}, false, err
 	}
@@ -639,7 +846,10 @@ func (m Mail) ReportExternal(ctx context.Context, rt ExternalRuntime, b External
 // exchange, including superseded answers, without treating them as authority.
 // Unclaimed mail must still pass POP/full-read handling before a terminal result.
 func externalTerminalReferences(ctx context.Context, ws *os.Root, b ExternalBinding, exchange string) ([]ReplyReference, error) {
-	incoming, err := readSummaryBox(ctx, ws, b.Node, "inbox")
+	key := b.key()
+	incoming, err := readSummaryBoxMatching(ctx, ws, b.Node, "inbox", func(msg Message) bool {
+		return msg.External != nil && msg.External.Binding == key && msg.External.ExchangeID == exchange
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +858,9 @@ func externalTerminalReferences(ctx context.Context, ws *os.Root, b ExternalBind
 			return nil, errors.New("external exchange has unread mail; POP and read it before reporting a terminal result")
 		}
 	}
-	read, err := readSummaryBox(ctx, ws, b.Node, "read")
+	read, err := readSummaryBoxMatching(ctx, ws, b.Node, "read", func(msg Message) bool {
+		return msg.External != nil && msg.External.Binding == key && msg.External.Direction == "in" && msg.External.ExchangeID == exchange
+	})
 	if err != nil {
 		return nil, err
 	}

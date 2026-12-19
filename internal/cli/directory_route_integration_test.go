@@ -164,6 +164,29 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	}
 	t.Log("local interface send with 18 native sessions: pre-stage full-server enumerations: 0")
 	localRequest := claim(parentPane, "local interface task\n")
+	if result, err := invoke(messengerPane, "qualified local task\n", RunWorkspaceSendHeredoc, "--to", "parent:coordinator"); err != nil || !result.Success {
+		t.Fatalf("non-interface own-session qualified send: %+v %v", result, err)
+	}
+	qualifiedRequest := claim(parentPane, "qualified local task\n")
+	if qualifiedRequest.From != localRequest.From || qualifiedRequest.To != localRequest.To ||
+		qualifiedRequest.FromSession != localRequest.FromSession || qualifiedRequest.ToSession != localRequest.ToSession {
+		t.Fatalf("qualified local request did not use bare local route: bare=%+v qualified=%+v", localRequest, qualifiedRequest)
+	}
+	if result, err := invoke(messengerPane, "cross-session shortcut must fail\n", RunWorkspaceSendHeredoc, "--to", "child:coordinator"); err == nil || !strings.Contains(err.Error(), "recipient is not a directory interface") || result.Success || result.RecoveryMessageID != "" {
+		t.Fatalf("non-interface cross-session target was not rejected: %+v %v", result, err)
+	}
+	if result, err := invoke(parentPane, "bare local interface task\n", RunWorkspaceSendHeredoc, "--to", "messenger"); err != nil || !result.Success {
+		t.Fatalf("interface bare local send: %+v %v", result, err)
+	}
+	bareInterfaceRequest := claim(messengerPane, "bare local interface task\n")
+	if result, err := invoke(parentPane, "qualified local interface task\n", RunWorkspaceSendHeredoc, "--to", "parent:messenger"); err != nil || !result.Success {
+		t.Fatalf("interface own-session qualified send: %+v %v", result, err)
+	}
+	qualifiedInterfaceRequest := claim(messengerPane, "qualified local interface task\n")
+	if qualifiedInterfaceRequest.From != bareInterfaceRequest.From || qualifiedInterfaceRequest.To != bareInterfaceRequest.To ||
+		qualifiedInterfaceRequest.FromSession != bareInterfaceRequest.FromSession || qualifiedInterfaceRequest.ToSession != bareInterfaceRequest.ToSession {
+		t.Fatalf("interface qualified request did not use bare local route: bare=%+v qualified=%+v", bareInterfaceRequest, qualifiedInterfaceRequest)
+	}
 	if result, err := invoke(parentPane, "local answer\n", RunWorkspaceSendHeredoc, "--to", localRequest.ID); err != nil || !result.Success {
 		t.Fatalf("local exact reply: %+v %v", result, err)
 	}

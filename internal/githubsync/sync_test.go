@@ -48,11 +48,20 @@ type fakeClient struct {
 	gets     []getCall
 	posts    []string
 	getFn    func(endpoint, etag string) (Response, bool)
+	repoFn   func(endpoint string) Response
 	postFn   func(body string) (Response, error)
 	nextID   int64
 }
 
 func (f *fakeClient) Get(_ context.Context, endpoint, etag string) (Response, error) {
+	// Keep metadata calls separate from the comment paging and ETag assertions.
+	if !strings.Contains(endpoint, "?") {
+		if f.repoFn != nil {
+			return f.repoFn(endpoint), nil
+		}
+		return Response{Status: http.StatusOK, Body: fmt.Appendf(nil,
+			`{"full_name":%q,"private":true,"visibility":"private"}`, strings.TrimPrefix(endpoint, "repos/"))}, nil
+	}
 	f.gets = append(f.gets, getCall{endpoint, etag})
 	if f.getFn != nil {
 		if resp, ok := f.getFn(endpoint, etag); ok {
@@ -178,7 +187,7 @@ func TestFirstRunMarksNewestSeenAndDeliversNothing(t *testing.T) {
 	}
 	client.comments = append(client.comments, comment{ID: 13, Body: "new", CreatedAt: ts(3)})
 	client.etag = `"e2"`
-	if r := mustRun(t, o); r.Delivered != 1 || channel.delivered["13.md"] != "new" || channel.intakes != 1 {
+	if r := mustRun(t, o); r.Delivered != 1 || channel.delivered["13.md"] != "new" || channel.intakes != 2 {
 		t.Fatalf("second run %+v %v intakes=%d", r, channel.delivered, channel.intakes)
 	}
 }
@@ -209,7 +218,7 @@ func TestRepeatedPassDeliversNothingTwiceAndAlreadyDeliveredNamesAreNotErrors(t 
 	mustRun(t, o)
 	mustRun(t, o)
 	mustRun(t, o)
-	if len(channel.order) != 1 || channel.order[0] != "12.md" || channel.intakes != 1 {
+	if len(channel.order) != 1 || channel.order[0] != "12.md" || channel.intakes != 4 {
 		t.Fatalf("order=%v intakes=%d", channel.order, channel.intakes)
 	}
 }
@@ -559,6 +568,47 @@ func TestCrashAfterDeliveryBeforeStateKeepsDeliveryIdempotent(t *testing.T) {
 	}
 }
 
+type failOnceIntakeChannel struct {
+	*fakeChannel
+	fail bool
+}
+
+func (c *failOnceIntakeChannel) Intake(context.Context) error {
+	c.intakes++
+	if c.fail {
+		c.fail = false
+		return errors.New("interrupted intake")
+	}
+	return nil
+}
+
+func TestQuietPassResumesDurablyDeliveredInputAfterInterruptedIntake(t *testing.T) {
+	o, client, base, _ := newPass(t)
+	channel := &failOnceIntakeChannel{fakeChannel: base}
+	o.Channel = channel
+	client.comments = []comment{{ID: 11, Body: "seed", CreatedAt: ts(1)}}
+	mustRun(t, o)
+	client.comments = append(client.comments, comment{ID: 12, Body: "new", CreatedAt: ts(2)})
+	client.etag = `"e2"`
+	channel.fail = true
+	first, err := Run(context.Background(), o)
+	if err == nil || first.Delivered != 1 || channel.intakes != 2 {
+		t.Fatalf("interrupted intake: %+v err=%v intakes=%d", first, err, channel.intakes)
+	}
+	st, err := loadState(o.StatePath)
+	if err != nil || st.LastSeenID != 12 || !st.Delivered["12"] {
+		t.Fatalf("delivery checkpoint: %+v err=%v", st, err)
+	}
+	quiet := mustRun(t, o)
+	if quiet.Delivered != 0 || quiet.Posted != 0 || channel.intakes != 3 || len(base.delivered) != 1 {
+		t.Fatalf("quiet recovery: %+v intakes=%d delivered=%v", quiet, channel.intakes, base.delivered)
+	}
+	again := mustRun(t, o)
+	if again.Delivered != 0 || again.Posted != 0 || channel.intakes != 4 || len(base.delivered) != 1 {
+		t.Fatalf("duplicate on quiet pass: %+v intakes=%d delivered=%v", again, channel.intakes, base.delivered)
+	}
+}
+
 func TestStateFileIsPrivateAtomicAndUnreadableStateIsAnError(t *testing.T) {
 	o, client, _, _ := newPass(t)
 	client.comments = []comment{{ID: 11, Body: "seed", CreatedAt: ts(1)}}
@@ -638,12 +688,13 @@ func TestADifferentIssueOnTheSameBindingIsRefusedBeforeAnyWork(t *testing.T) {
 	other.Issue, _ = ParseIssueURL("https://github.com/o/public/issues/9")
 	other.StatePath = filepath.Join(t.TempDir(), "state", "9.json")
 	client.gets, client.posts = nil, nil
+	intakesBefore := channel.intakes
 	channel.reports = []Report{{ID: "m-1", Body: "x", SourceFile: "11.md"}}
 	_, err := Run(context.Background(), other)
 	if err == nil || !strings.Contains(err.Error(), "https://github.com/o/r/issues/7") || !strings.Contains(err.Error(), "https://github.com/o/public/issues/9") || !strings.Contains(err.Error(), o.BindingPath) {
 		t.Fatalf("err=%v", err)
 	}
-	if len(client.gets) != 0 || len(client.posts) != 0 || channel.intakes != 0 {
+	if len(client.gets) != 0 || len(client.posts) != 0 || channel.intakes != intakesBefore {
 		t.Fatalf("work was done: gets=%d posts=%d", len(client.gets), len(client.posts))
 	}
 	if _, err := os.Stat(other.StatePath); !os.IsNotExist(err) {
@@ -881,5 +932,66 @@ func TestNewClaimFilesRecordWhenTheClaimWasMade(t *testing.T) {
 	}
 	if _, at, err := ReadClaim(o.BindingPath); err != nil || !at.Equal(o.Now()) {
 		t.Fatalf("at=%v err=%v", at, err)
+	}
+}
+
+func TestVisibilityChangeStopsFurtherCommentIO(t *testing.T) {
+	publicRepository := Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":false,\"visibility\":\"public\"}")}
+	t.Run("between pages", func(t *testing.T) {
+		o, client, channel, _ := newPass(t)
+		for i := range pageSize {
+			client.comments = append(client.comments, comment{ID: int64(i + 1), Body: "existing", CreatedAt: ts(0)})
+		}
+		client.repoFn = func(string) Response {
+			if len(client.gets) == 0 {
+				return Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":true,\"visibility\":\"private\"}")}
+			}
+			return publicRepository
+		}
+		_, err := Run(context.Background(), o)
+		if err == nil || !strings.Contains(err.Error(), "private GitHub repository") || len(client.gets) != 1 || len(channel.delivered) != 0 {
+			t.Fatalf("second page must be refused: gets=%v delivered=%v err=%v", client.gets, channel.delivered, err)
+		}
+	})
+	t.Run("between posts", func(t *testing.T) {
+		o, client, channel, _ := newPass(t)
+		seedAndDeliver(t, o, client)
+		channel.reports = []Report{
+			{ID: "first", Body: "first report", SourceFile: "11.md"},
+			{ID: "second", Body: "second report", SourceFile: "11.md"},
+		}
+		client.repoFn = func(string) Response {
+			if len(client.posts) == 0 {
+				return Response{Status: http.StatusOK, Body: []byte("{\"full_name\":\"o/r\",\"private\":true,\"visibility\":\"private\"}")}
+			}
+			return publicRepository
+		}
+		result, err := Run(context.Background(), o)
+		if err == nil || !strings.Contains(err.Error(), "private GitHub repository") || len(client.posts) != 1 || result.Posted != 1 {
+			t.Fatalf("second post must be refused: posts=%v result=%+v err=%v", client.posts, result, err)
+		}
+		st, err := loadState(o.StatePath)
+		if err != nil || st.Posted["first"] == 0 || len(st.Pending) != 0 {
+			t.Fatalf("refused post must not create pending state: state=%+v err=%v", st, err)
+		}
+	})
+}
+
+func TestFreshIssueSurvivesInterruptedInitialization(t *testing.T) {
+	o, client, channel, _ := newPass(t)
+	o.BindingPath = filepath.Join(t.TempDir(), "binding.json")
+	claimedAt := o.Now().Add(-2 * time.Second)
+	// Simulate a stop after storing the claim and before creating Issue state.
+	if _, err := claimBinding(o.BindingPath, o.Issue, claimedAt, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	channel.reports = []Report{
+		{ID: "pinned", Body: "queued against the claim", Fresh: true, FreshIssue: o.Issue.URL(), CreatedAt: claimedAt.Add(time.Second)},
+		{ID: "other", Body: "queued against another Issue", Fresh: true, FreshIssue: "https://github.com/o/r/issues/8", CreatedAt: o.Now()},
+		{ID: "old", Body: "queued before the claim", Fresh: true, FreshIssue: o.Issue.URL(), CreatedAt: claimedAt.Add(-time.Second)},
+	}
+	result := mustRun(t, o)
+	if result.Posted != 1 || len(client.posts) != 1 || !strings.HasSuffix(client.posts[0], channel.reports[0].Body) {
+		t.Fatalf("only the matching queued report should be posted: got %v, %+v", client.posts, result)
 	}
 }

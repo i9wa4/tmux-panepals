@@ -1,19 +1,46 @@
 # github-sync [--config <absolute-panepals.md>] ISSUE_URL
 
-One bounded pass between the comments of one GitHub Issue and the configured
-external filesystem channel, then exit. `ISSUE_URL` must be
-`https://github.com/OWNER/REPO/issues/NUMBER`. Run it from the interface pane,
-as `channel-sync` requires, and see `panepals help external-filesystem-channel`
-for the binding. `daemon -- github-sync ISSUE_URL` repeats it; without that or
-another scheduler there is no automatic polling.
+One bounded pass between one GitHub Issue and the interface's mail, then exit.
+Run one pass from the verified interface pane with only the Issue URL. Do
+not pass `--to`; the interface role comes from the verified pane. To start a
+scheduler, invoke `daemon` from an ordinary tmux pane in the same workspace
+and session:
 
-Anyone who can comment on the Issue can send a request, and the command checks
-no author. Use it only on a private repository whose commenters you trust. A
-comment is a request, never approval of a command or decision.
+```sh
+panepals github-sync https://github.com/OWNER/REPO/issues/NUMBER
+panepals daemon -- github-sync https://github.com/OWNER/REPO/issues/NUMBER
+```
+
+With the embedded configuration, PanePals derives a private mailbox from the
+verified workspace, tmux session name and `interface_node` (normally
+`coordinator`). No configuration file is required. From the interface pane,
+use `pop` to receive Issue comments, `send-heredoc --to <claimed-message-id>`
+to reply, and `send-heredoc --to remote` to start a conversation. Without the
+daemon or a separate scheduler, `github-sync ISSUE_URL` runs only when invoked.
+
+For a bound Issue, the embedded interface's “You can talk to” list shows
+`remote` as a GitHub Issue contact with the exact URL. A new message sent
+with `send-heredoc --to remote` queues for that URL. The send result includes
+`github_issue_url`, and the next successful sync posts the comment. Someone
+with access can start a request by adding a comment to the Issue and read the
+reply in the same thread.
+
+When PanePals loads a `panepals.md` file, `github-sync` uses that file's
+external binding. See `panepals help external-filesystem-channel` for the
+binding fields and the standalone filesystem channel commands.
+
+Use a private repository for the GitHub mailbox. Manage which people and
+integrations can comment in GitHub. PanePals accepts requests from anyone who
+can comment on the Issue. Execution approvals and decisions use their existing
+local procedures.
+
+Before each comment request, including each page and each post, GitHub must
+report that the repository is private. Set the repository to private before
+binding it to the interface.
 
 ## 1. One pass
 
-1. Fetch the comments updated since the newest one already seen
+1. Fetch comments updated since the newest one already seen
    (`since`, one conditional request; an unchanged answer, HTTP 304, ends the
    fetch) and page only when a page is full.
 2. Each new comment, by id, becomes the channel file `<comment-id>.md` with the
@@ -30,22 +57,28 @@ comment is a request, never approval of a command or decision.
 
 Only those are posted. A report that answers a comment of another Issue or one
 seen before this Issue's first run, and any other report without a source
-comment, are never posted; each is named once on stderr and then left alone. A
-`remote` message with no source goes to the claimed Issue only, and only if it
-was sent after both this Issue's first run and the current claim was made, so
-switching the claim, even back to an earlier Issue, never repeats an older
-message into an Issue. If the claim is switched to another Issue,
-replies stay with the Issue that delivered the comment.
+comment, are never posted; each is named once on stderr and then left alone.
+New `remote` messages post only to the Issue recorded when queued and only
+if sent during the current claim. Older messages without a recorded Issue
+must also have been sent after the Issue's first run. Replies stay with the
+Issue that delivered the original comment.
 
 `send-heredoc --to remote` for a new message fails at once with "no Issue is
 bound yet; run github-sync ISSUE_URL first" until a `github-sync` run has
 claimed the binding (next section). Nothing waits unaddressed. Replying to a
 claimed message by its exact ID does not need the claim file.
 
-On the first run for an Issue the newest existing comment is only marked
-seen; nothing already there is delivered, and no report is posted.
+The first run for an Issue marks the newest existing comment seen without
+delivering the existing comments. It can post a fresh message queued for the
+current claim.
 
 ## 2. Local state and recovery
+
+The embedded configuration keeps the private mailbox under
+`$XDG_STATE_HOME/panepals-github-sync/` (default `~/.local/state`). Its
+directory name is derived from the verified workspace, session name and
+interface role, so replacing their tmux panes keeps the same mailbox and Issue
+claim.
 
 One file per Issue under `$XDG_STATE_HOME/panepals/github-sync/OWNER/REPO/`
 (default `~/.local/state`): the last seen comment, the ETag with the exact URL
@@ -87,7 +120,8 @@ Issue other than the one that delivered the comment it answers.
 - Success with nothing to report prints nothing and exits 0. A pass that
   delivered or posted prints one JSON line with the counts.
 - A rate limit (HTTP 429, or 403 with Retry-After or an exhausted limit) or an
-  HTTP 5xx answer, on reading comments or on posting a reply, stores a
+  HTTP 5xx answer, while checking repository visibility, fetching comments or
+  posting a reply, stores a
   not-before time (Retry-After, else the reset time, else one minute; one
   minute for 5xx), prints one line to stderr and exits 0. Runs before that
   time print the same kind of line and exit 0. A rate-limited post counts as
@@ -112,15 +146,12 @@ request body goes through stdin; PanePals stores no token.
   seen.
 - Reports are posted in the order the mail archive lists them.
 - Messages sent before the current claim was made are not posted.
-- Each message sent to `remote` adds a file to the interface's sent mailbox,
-  which brings the limit below closer.
-- Known limit: each pass runs the channel's intake and report listing. They
-  read the interface's whole sent mailbox (every message it has sent, not only
-  reports), the channel transport's sent mailbox and the channel's `read/` and
-  `inbox/` folders, so a pass gets slower as that history grows and fails once
-  any of them holds more than 2048 entries. `channel-sync` has the same limit,
-  and the report command agents use also reads the interface's whole inbox and
-  read mailboxes with it. A fix is a separate follow-up
-  ([GitHub Issue bridge](https://github.com/i9wa4/tmux-panepals/issues/1076)).
+- Each pass validates the full interface sent mailbox and the binding's
+  transport sent mailbox, then scans channel `read/` and `inbox/`. These lanes
+  use fixed-size directory batches instead of a 2048-entry cap. The pass can
+  still take longer as history grows and can stop at its deadline; it does not
+  remove or move old mail. Only matching reports and incoming binding records
+  are retained after validation. Other transport operations still have their
+  own limits, and status aggregation has a separate 16384-entry cap.
 - No end-to-end run against a live Issue is part of the tests. After merging,
   do one manual run against a private test Issue before relying on the daemon.

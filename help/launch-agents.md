@@ -1,9 +1,7 @@
 # launch-agents — expand one explicit agent-team preset, then exit
 
 ```sh
-panepals launch-agents <preset> [--config /absolute/panepals.md]
-  [--socket /absolute/tmux.sock] [--cwd /absolute/team-directory]
-  [--session dedicated-name] [--dry-run]
+panepals launch-agents <preset> [--config /absolute/panepals.md] [--dry-run]
 panepals launch-agents --list [--config /absolute/panepals.md]
 ```
 
@@ -14,14 +12,17 @@ validated before tmux mutation. --list and --dry-run are inert: no commands,
 tmux creation, state registration or persistent logs. Commands are explicit
 user shell source, not words to split or message policy.
 
-Launch selects the invoking TMUX server unless --socket is supplied. A new
-socket requires an existing parent directory. From a verified tmux pane, the
-default target is a new window in that pane's session. Outside tmux, the
-default is a dedicated preset/workspace-derived session. Explicit --session or
---socket creates a dedicated session. An existing dedicated target or live
-workspace owner is rejected without modifying it. --cwd defaults to the
-invocation directory and must resolve below HOME. Columns are left-to-right;
-panes top-to-bottom.
+Launch uses the current working directory and the server in `TMUX`. The
+directory must resolve within `HOME`. From a verified `TMUX_PANE`, it creates a
+new window in that pane's session. With a valid `TMUX` context and no pane, it
+derives a dedicated session name from the preset and workspace. Launch refuses
+an existing dedicated target or live workspace owner. Columns are left-to-right
+and panes are top-to-bottom.
+
+Run `--dry-run` from the pane and directory you plan to use. The JSON `plan`
+shows the directory, socket, session name, and the native session ID in
+`window_session` when a new window would open there. It also shows the
+configured commands. Listing presets with `--list` works outside tmux.
 
 Only the new window or session and its panes are created. Native titles, cwd and
 config continuity are established before role commands. The first pane is
@@ -55,10 +56,10 @@ force-unlock or automatic repair is provided.
 With an absent automatic user configuration, the standard `dev` preset provides
 an `editor` shell on the left and the `agent` role with its original explicit
 Codex command on the right. The original VDE `current-window` setting maps to
-a new window in the invoking session, or a dedicated session outside tmux; no
-existing window is modified. The same default `panepals.md` contains
-vde-layout's `env-a` and `env-b`: two
-columns of four and three roles, preserving their exact client, model, effort
-and permission arguments. Use `--dry-run` to inspect the selected commands.
+a new window in the verified invoking session, or a dedicated session with
+valid `TMUX` context but no `TMUX_PANE`; no existing window is modified.
+The same default `panepals.md` contains
+`env-a` and `env-b`, each with two columns of four and three roles.
+Use `--dry-run` to inspect the selected commands.
 Custom presets and both clients remain supported. Inspect `help config` before
 exporting a complete custom configuration.
