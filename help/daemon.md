@@ -1,10 +1,22 @@
-# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat | github-sync ISSUE_URL
+# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from heartbeat --to INTERFACE_ROLE | github-sync ISSUE_URL
 
-Opt-in foreground scheduler for one command, either `heartbeat` or
-`github-sync ISSUE_URL`. It asks the currently resolved `panepals` CLI for the
-next due time (`schedule-next`, given the same command and arguments), sleeps,
-then runs a fresh CLI subprocess with the same arguments and waits for it to
-exit. The Issue URL comes only from the invocation and is passed through
+Opt-in foreground scheduler for one command, either
+`heartbeat --from heartbeat --to <interface-role>` or `github-sync ISSUE_URL`.
+Start it in a tmux pane. Startup loads the selected configuration and verifies
+the physical caller's native server, session, pane and canonical workspace.
+Heartbeat uses that ordinary configured role pane while recording `heartbeat`
+as the logical sender. Zero or multiple panes titled `heartbeat` do not affect
+startup. GitHub sync retains its interface-role selection: from an ordinary
+pane it requires exactly one live eligible interface pane in the same session
+and workspace. The `startup caller` line names the physical role. Each child
+rechecks identity and route. With the embedded configuration, `github-sync`
+derives its private mailbox from the verified interface; see
+`panepals help github-sync`.
+
+The daemon asks the currently resolved `panepals` CLI for the next due time
+(`schedule-next`, given the same command and arguments), sleeps, then runs a
+fresh CLI subprocess with the same arguments and waits for it to exit. The
+Issue URL comes only from the invocation and is passed through
 unchanged; the daemon does not read or validate it. The child reads the current
 selected defaults: the heartbeat body, and the interval for either command
 (`daemon.defaults.<command>.every`; the embedded default is 30m for heartbeat
@@ -18,4 +30,4 @@ schedule query response is limited to 4096 bytes.
 
 Each query and run resolves the executable on `PATH` again. An immutable
 binary path or a PATH entry that does not change will keep selecting the
-old CLI. The daemon does not read configuration or keep mail state.
+old CLI. The daemon does not keep mail state.

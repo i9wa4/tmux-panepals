@@ -319,8 +319,8 @@ func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, self, "-test.run=^TestIssue937PublicCLIChild$")
-		cmd.Dir = t.TempDir()
-		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, "config"), "PANEPALS_CONFIG=", "TMUX=", "TMUX_PANE=", "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
+		cmd.Dir = home
+		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, "config"), "PANEPALS_CONFIG=", "TMUX="+filepath.Join(home, "socket")+",0,0", "TMUX_PANE=", "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
 		return cmd.CombinedOutput()
 	}
 	out, err := run("launch-agents", "--list")
@@ -334,7 +334,7 @@ func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 	if err := json.Unmarshal(out, &listed); err != nil || !listed.Success || !reflect.DeepEqual(listed.Presets, []string{"dev", "env-a", "env-b"}) {
 		t.Fatal(string(out), err)
 	}
-	preview, err := run("launch-agents", "dev", "--dry-run", "--socket", filepath.Join(home, "socket"), "--cwd", home)
+	preview, err := run("launch-agents", "dev", "--dry-run")
 	if err != nil {
 		t.Fatal(string(preview), err)
 	}

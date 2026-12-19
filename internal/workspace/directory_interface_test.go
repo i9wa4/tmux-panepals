@@ -152,8 +152,8 @@ func TestDirectoryRouteAcceptsPinnedBuiltinParentAndRejectsStalePane(t *testing.
 	record.Fingerprint = "sha256:819dd379f45c6df17bc9a2129648c769e68449804a73ff16a51f3f59052aa3e4"
 	write()
 	adapter.Pane = childPane
-	if _, err := store.VerifiedDirectoryInterfacesOnRoute(ctx, adapter, "coordinator", "~/repo"); err == nil {
-		t.Fatal("prior v2 built-in registration was accepted without normal re-registration")
+	if _, err := store.VerifiedDirectoryInterfacesOnRoute(ctx, adapter, "coordinator", "~/repo"); err == nil || !strings.Contains(err.Error(), "panepals pop") {
+		t.Fatalf("stale registration needs an actionable fail-closed diagnostic: %v", err)
 	}
 	record.Fingerprint = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 	write()

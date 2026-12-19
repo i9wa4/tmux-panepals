@@ -38,6 +38,7 @@ type protocolOutput struct {
 	Parent              json.RawMessage           `json:"parent"`
 	Children            []json.RawMessage         `json:"children"`
 	Notification        *workspace.NoticeResult   `json:"notification"`
+	GitHubIssueURL      string                    `json:"github_issue_url"`
 	RecoveryMessageID   string                    `json:"recovery_message_id"`
 	RecoveryOperationID string                    `json:"recovery_operation_id"`
 	Reason              string                    `json:"reason"`

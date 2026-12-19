@@ -20,3 +20,13 @@ Distinguish an agreed decision from an older or superseded suggestion. When
 posting a result, state the tested revision, concrete evidence and remaining
 work. Use repository-relative paths or stable links in public text; omit private
 machine paths, tokens and local state.
+
+When citing a repository outside the current repository's owner or organization
+in public GitHub issues, PRs, comments, commits or similar text, write the
+repository name and PR or issue number as literal text, without a direct URL or
+a GitHub autolink form. In Markdown, use code spans, for example
+`example-org/sample` and `PR 1234`. In plain commit subjects, write `PR 1234`
+without Markdown backticks. This rule does not apply to same-owner or
+same-organization references or to text within a private repository. GitHub
+links and autolinks can create cross-references; notification and visibility
+depend on GitHub's rules and access.

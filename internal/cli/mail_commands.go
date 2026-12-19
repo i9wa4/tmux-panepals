@@ -13,7 +13,6 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
-	"github.com/i9wa4/tmux-panepals/internal/githubsync"
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -31,6 +30,7 @@ type mailOutput struct {
 	MarkdownPath      **string                `json:"markdown_absolute_path,omitempty"`
 	Instruction       string                  `json:"instruction,omitempty"`
 	Notification      *workspace.NoticeResult `json:"notification,omitempty"`
+	GitHubIssueURL    string                  `json:"github_issue_url,omitempty"`
 	RecoveryMessageID string                  `json:"recovery_message_id,omitempty"`
 	Reason            string                  `json:"reason,omitempty"`
 }
@@ -205,10 +205,20 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		return c.sendRemote(ctx, trace, &out, isReply, ids, body)
 	}
 	recipient := *to
-	if _, role, cross := strings.Cut(*to, ":"); cross {
-		recipient = role
-	}
 	crossSession := strings.Contains(*to, ":")
+	var caller workspace.NamedRuntime
+	if crossSession {
+		session, role, _ := strings.Cut(*to, ":")
+		recipient = role
+		caller, err = c.namedCaller(ctx)
+		if err != nil {
+			return err
+		}
+		if strings.Count(*to, ":") == 1 && session == caller.Name() {
+			*to = role
+			crossSession = false
+		}
+	}
 	if !crossSession {
 		if err := c.prepareRecipientContext(ctx, recipient, false); err != nil {
 			return err
@@ -218,10 +228,6 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	defer func() { mailSpan.Error(retErr) }()
 	var msg workspace.Message
 	if crossSession {
-		caller, err := c.namedCaller(ctx)
-		if err != nil {
-			return err
-		}
 		snapshot, err := caller.Snapshot(ctx)
 		if err != nil {
 			return err
@@ -310,22 +316,25 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		return errors.New("a reply to remote accepts exactly one claimed message ID")
 	}
 	// Other nodes get the same answer as for any unconfigured recipient.
-	if c.topology.ExternalRoot == "" || c.caller.Caller.Role != c.topology.InterfaceNode {
+	if c.caller.Caller.Role != c.topology.InterfaceNode || (!c.source.Builtin && c.topology.ExternalRoot == "") {
 		return errors.New("recipient is not a configured outgoing edge")
 	}
-	rt, b, err := c.externalBinding(ctx)
+	rt, b, err := c.githubSyncExternalBinding(ctx)
 	if err != nil {
 		return err
 	}
+	var issueURL string
 	if !isReply {
 		// A new message needs an Issue to go to; nothing waits unaddressed.
 		claimPath, err := githubSyncBinding(b)
 		if err != nil {
 			return err
 		}
-		if _, _, err := githubsync.ReadClaim(claimPath); errors.Is(err, os.ErrNotExist) {
+		issueURL, err = readGithubSyncClaim(claimPath)
+		if errors.Is(err, os.ErrNotExist) {
 			return errors.New("no Issue is bound yet; run github-sync ISSUE_URL first")
-		} else if err != nil {
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -338,13 +347,16 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		if isReply {
 			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
 		} else {
-			msg, err = c.mail.SendRemote(ctx, rt, b, body)
+			msg, err = c.mail.SendRemote(ctx, rt, b, issueURL, body)
 		}
 		return msg.ID == "", err
 	})
 	noteMessage(trace, msg, c.caller.Caller.Role)
 	if retErr == nil {
 		out.facts.Mail = "committed"
+		if issueURL != "" {
+			out.GitHubIssueURL = issueURL
+		}
 	} else {
 		out.facts.Mail = "unknown"
 	}

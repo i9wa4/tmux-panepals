@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -27,6 +28,7 @@ type statusConfigRecord struct {
 var (
 	errUnregisteredWorkspace   = errors.New("workspace has no registration")
 	errMissingConfigProvenance = errors.New("workspace configuration provenance unavailable; run a normal configured operation")
+	errRegisteredConfigChanged = errors.New("registered configuration changed; a normal operation must verify it again")
 )
 
 // StatusConfigFingerprint identifies routing structure without authored role
@@ -128,7 +130,7 @@ func readStatusScope(ctx context.Context, ws *os.Root, bindings []Binding) (*Sta
 			expected = legacyBuiltinStatusFingerprint(topology)
 		}
 		if record.Fingerprint != expected {
-			return nil, nil, errors.New("registered configuration changed; a normal operation must verify it again")
+			return nil, nil, fmt.Errorf("%w in live pane %s", errRegisteredConfigChanged, b.Owner.Pane)
 		}
 		// A verified current-legacy v2 record is represented by the current
 		// structural identity for routing and recipient context checks.
