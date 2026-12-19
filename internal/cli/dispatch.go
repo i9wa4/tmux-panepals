@@ -49,7 +49,7 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.LaunchAgents
 	case "channel-sync":
 		handler = h.ChannelSync
-	case "github-sync":
+	case "sync-gh-issue":
 		handler = h.GithubSync
 	case "channel-report-heredoc":
 		handler = h.ChannelReport

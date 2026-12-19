@@ -6,7 +6,7 @@ its optional foreground `daemon` wrapper. CLI help and Skill references each
 have one Markdown editing source embedded in the binary. Stable thin Skills
 select the relevant installed help topic.
 
-`github-sync ISSUE_URL` (common `--config`; see `panepals help github-sync`)
+`sync-gh-issue ISSUE_URL` (common `--config`; see `panepals help sync-gh-issue`)
 runs one bounded pass between one GitHub Issue's comments and that channel.
 
 The optional external binding adds `channel-sync` (no command arguments) and
@@ -613,7 +613,7 @@ directory without group/other write access. PanePals preserves its permissions.
 Workspace/lock directories are 0700 and records 0600, with bounded private-file
 readers and symlink refusal. Some transport operations still scan at most 2048
 entries per mailbox; sidecars consume scan entries but are not message counts.
-`github-sync` and `channel-sync` stream their interface and transport sent
+`sync-gh-issue` and `channel-sync` stream their interface and transport sent
 mailboxes and channel `read/` and `inbox/` in fixed-size directory batches under
 a deadline. Status aggregation can count at most 16,384 entries per mailbox
 under its deadline; it may inspect another directory batch to detect overflow.

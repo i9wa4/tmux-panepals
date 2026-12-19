@@ -191,6 +191,16 @@ func (t Tmux) NamedCaller(ctx context.Context) (NamedRuntime, error) {
 
 func (r NamedRuntime) Name() string { return r.name }
 
+// SessionIdentity remains stable when a pane is replaced but changes when the
+// native session or server incarnation is replaced under the same name.
+func (r NamedRuntime) SessionIdentity() string {
+	return SessionIdentity(Owner{Server: r.server, Incarnation: r.incarnation, Session: r.sessionID})
+}
+
+func SessionIdentity(owner Owner) string {
+	return owner.Server + "\x00" + owner.Incarnation + "\x00" + owner.Session
+}
+
 // WithDirectoryRoute requires a fresh direct-directory relation at the mail
 // publication boundary.
 func (r NamedRuntime) WithDirectoryRoute() NamedRuntime {

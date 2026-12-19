@@ -14,24 +14,41 @@ import (
 // State is the only local record for one Issue. Message-to-comment
 // correspondence lives here, never in a visible comment.
 type State struct {
-	Version           int               `json:"version"`
-	Initialized       bool              `json:"initialized"`
-	LastSeenID        int64             `json:"last_seen_id"`
-	LastSeenCreatedAt string            `json:"last_seen_created_at,omitempty"`
-	ETag              string            `json:"etag,omitempty"`
-	ETagURL           string            `json:"etag_url,omitempty"`
-	ETagFull          bool              `json:"etag_full,omitempty"`
-	NotBefore         string            `json:"not_before,omitempty"`
-	FirstRunAt        string            `json:"first_run_at,omitempty"`
-	Delivered         map[string]bool   `json:"delivered"`
-	Unposted          map[string]bool   `json:"unposted"`
-	Posted            map[string]int64  `json:"posted"`
-	Pending           map[string]string `json:"pending"`
+	Version           int                     `json:"version"`
+	Initialized       bool                    `json:"initialized"`
+	LastSeenID        int64                   `json:"last_seen_id"`
+	LastSeenCreatedAt string                  `json:"last_seen_created_at,omitempty"`
+	ETag              string                  `json:"etag,omitempty"`
+	ETagURL           string                  `json:"etag_url,omitempty"`
+	ETagFull          bool                    `json:"etag_full,omitempty"`
+	NotBefore         string                  `json:"not_before,omitempty"`
+	FirstRunAt        string                  `json:"first_run_at,omitempty"`
+	Delivered         map[string]bool         `json:"delivered"`
+	Unposted          map[string]bool         `json:"unposted"`
+	Posted            map[string]int64        `json:"posted"`
+	PostedIdentity    map[string]string       `json:"posted_identity,omitempty"`
+	Pending           map[string]string       `json:"pending"`
+	PendingIdentity   map[string]string       `json:"pending_identity,omitempty"`
+	PendingAt         map[string]string       `json:"pending_at,omitempty"`
+	PendingAuthorID   map[string]int64        `json:"pending_author_id,omitempty"`
+	Held              map[string]string       `json:"held,omitempty"`
+	HeldSnapshots     map[string]heldSnapshot `json:"held_snapshots,omitempty"`
+}
+
+// heldSnapshot is the bounded first observation. It is never replaced by a
+// later edit and never used as a native reply receipt.
+type heldSnapshot struct {
+	Body      string `json:"body"`
+	CreatedAt string `json:"created_at,omitempty"`
+	AuthorID  int64  `json:"author_id,omitempty"`
+	Reason    string `json:"reason"`
 }
 
 func newState() State {
-	return State{Version: 1, Delivered: map[string]bool{}, Unposted: map[string]bool{}, Posted: map[string]int64{}, Pending: map[string]string{}}
+	return State{Version: 1, Delivered: map[string]bool{}, Unposted: map[string]bool{}, Posted: map[string]int64{}, PostedIdentity: map[string]string{}, Pending: map[string]string{}, PendingIdentity: map[string]string{}, PendingAt: map[string]string{}, PendingAuthorID: map[string]int64{}, Held: map[string]string{}, HeldSnapshots: map[string]heldSnapshot{}}
 }
+
+var errStateBusy = errors.New("another sync-gh-issue owns this Issue's state")
 
 // lockState takes the per-Issue lock; the returned func releases it.
 func lockState(path string) (func(), error) {
@@ -45,7 +62,7 @@ func lockState(path string) (func(), error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errors.New("another github-sync owns this Issue's state")
+			return nil, errStateBusy
 		}
 		return nil, err
 	}
@@ -62,7 +79,7 @@ func loadState(path string) (State, error) {
 	}
 	st := newState()
 	if err := json.Unmarshal(raw, &st); err != nil || st.Version != 1 {
-		return State{}, errors.New("github-sync state file is unreadable; inspect it, do not delete it blindly")
+		return State{}, errors.New("sync-gh-issue state file is unreadable; inspect it, do not delete it blindly")
 	}
 	if st.Delivered == nil {
 		st.Delivered = map[string]bool{}
@@ -75,6 +92,29 @@ func loadState(path string) (State, error) {
 	}
 	if st.Pending == nil {
 		st.Pending = map[string]string{}
+	}
+	if st.PostedIdentity == nil {
+		st.PostedIdentity = map[string]string{}
+	}
+	if st.PendingIdentity == nil {
+		st.PendingIdentity = map[string]string{}
+	}
+	if st.Held == nil {
+		st.Held = map[string]string{}
+	}
+	if st.PendingAt == nil {
+		st.PendingAt = map[string]string{}
+	}
+	if st.PendingAuthorID == nil {
+		st.PendingAuthorID = map[string]int64{}
+	}
+	if st.HeldSnapshots == nil {
+		st.HeldSnapshots = map[string]heldSnapshot{}
+	}
+	for id := range st.Held {
+		if _, ok := st.HeldSnapshots[id]; !ok {
+			return State{}, errors.New("sync-gh-issue held comment lacks its first snapshot; inspect the state before continuing")
+		}
 	}
 	return st, nil
 }
@@ -147,7 +187,7 @@ func claimBinding(path string, issue Issue, now time.Time, verify func() error) 
 		return time.Time{}, err
 	}
 	if held != issue.URL() {
-		return time.Time{}, fmt.Errorf("this interface binding is claimed by %s; github-sync will not run for %s (to switch Issues, remove the claim file %s)", held, issue.URL(), path)
+		return time.Time{}, fmt.Errorf("this interface binding is claimed by %s; sync-gh-issue will not run for %s (to switch Issues, remove the claim file %s)", held, issue.URL(), path)
 	}
 	if newClaim {
 		if err := verify(); err != nil {

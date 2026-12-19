@@ -1,7 +1,7 @@
-# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from heartbeat --to INTERFACE_ROLE | github-sync ISSUE_URL
+# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from heartbeat --to INTERFACE_ROLE | sync-gh-issue ISSUE_URL
 
 Opt-in foreground scheduler for one command, either
-`heartbeat --from heartbeat --to <interface-role>` or `github-sync ISSUE_URL`.
+`heartbeat --from heartbeat --to <interface-role>` or `sync-gh-issue ISSUE_URL`.
 Start it in a tmux pane. Startup loads the selected configuration and verifies
 the physical caller's native server, session, pane and canonical workspace.
 Heartbeat uses that ordinary configured role pane while recording `heartbeat`
@@ -9,9 +9,9 @@ as the logical sender. Zero or multiple panes titled `heartbeat` do not affect
 startup. GitHub sync retains its interface-role selection: from an ordinary
 pane it requires exactly one live eligible interface pane in the same session
 and workspace. The `startup caller` line names the physical role. Each child
-rechecks identity and route. With the embedded configuration, `github-sync`
+rechecks identity and route. With the embedded configuration, `sync-gh-issue`
 derives its private mailbox from the verified interface; see
-`panepals help github-sync`.
+`panepals help sync-gh-issue`.
 
 The daemon asks the currently resolved `panepals` CLI for the next due time
 (`schedule-next`, given the same command and arguments), sleeps, then runs a
@@ -20,7 +20,7 @@ Issue URL comes only from the invocation and is passed through
 unchanged; the daemon does not read or validate it. The child reads the current
 selected defaults: the heartbeat body, and the interval for either command
 (`daemon.defaults.<command>.every`; the embedded default is 30m for heartbeat
-and 5s for `github-sync`). `--every` replaces the schedule query's interval.
+and 5s for `sync-gh-issue`). `--every` replaces the schedule query's interval.
 The daemon inherits the child's stdout and stderr directly and stops on a
 child or scheduling error. Stop it with an interrupt.
 Configured and explicit intervals must be at least one second. An elapsed

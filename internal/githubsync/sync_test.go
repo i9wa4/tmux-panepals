@@ -19,6 +19,7 @@ type fakeChannel struct {
 	reports   []Report
 	intakes   int
 	deliverFn func(name string) error
+	routed    map[string]string
 }
 
 func (f *fakeChannel) Deliver(_ context.Context, name string, text []byte) (bool, error) {
@@ -40,6 +41,62 @@ func (f *fakeChannel) Deliver(_ context.Context, name string, text []byte) (bool
 func (f *fakeChannel) Intake(context.Context) error              { f.intakes++; return nil }
 func (f *fakeChannel) Reports(context.Context) ([]Report, error) { return f.reports, nil }
 
+func (f *fakeChannel) DeliverReply(ctx context.Context, name string, text []byte, sourceID string) (bool, error) {
+	if f.routed == nil {
+		f.routed = map[string]string{}
+	}
+	f.routed[name] = sourceID
+	return f.Deliver(ctx, name, text)
+}
+
+func TestConfirmedParentRequiresExactIssueReceipt(t *testing.T) {
+	o, _, channel, _ := newPass(t)
+	st := newState()
+	st.Posted["m-a"] = 501
+	if source, parented := confirmedReplySource(o, &st, "to "+o.Issue.CommentURL(501)+"\n\nreply"); !parented || source != "m-a" {
+		t.Fatalf("confirmed parent: %q %v", source, parented)
+	}
+	for _, body := range []string{
+		"to https://github.com/o/r/issues/8#issuecomment-501\n\nreply",
+		"to " + o.Issue.CommentURL(502) + "\n\nreply",
+	} {
+		if source, parented := confirmedReplySource(o, &st, body); !parented || source != "" {
+			t.Fatalf("unconfirmed parent was routed: %q %v", source, parented)
+		}
+	}
+	if source, parented := confirmedReplySource(o, &st, "ordinary request"); parented || source != "" {
+		t.Fatalf("ordinary input treated as parent: %q %v", source, parented)
+	}
+	o.Reservation = &ReservationOptions{Identity: "original-session"}
+	st.PostedIdentity["m-a"] = o.Reservation.Identity
+	if source, parented := confirmedReplySource(o, &st, "to "+o.Issue.CommentURL(501)+"\n\nreply"); !parented || source != "m-a" {
+		t.Fatalf("original session lost confirmed parent: %q %v", source, parented)
+	}
+	o.Reservation.Identity = "recreated-session"
+	if source, parented := confirmedReplySource(o, &st, "to "+o.Issue.CommentURL(501)+"\n\nreply"); !parented || source != "" {
+		t.Fatalf("recreated session inherited parent: %q %v", source, parented)
+	}
+	o.Reservation.Identity = "original-session"
+	delete(st.PostedIdentity, "m-a")
+	if source, parented := confirmedReplySource(o, &st, "to "+o.Issue.CommentURL(501)+"\n\nreply"); !parented || source != "" {
+		t.Fatalf("legacy posted ID without session proof was routed: %q %v", source, parented)
+	}
+	st.PostedIdentity["m-a"] = o.Reservation.Identity
+	result := Result{}
+	comments := []comment{{ID: 601, Body: "to " + o.Issue.CommentURL(502) + "\n\nreply"}}
+	if err := ingest(context.Background(), o, &st, comments, &result, func() error { return nil }); err != nil || st.Held["601"] == "" {
+		t.Fatalf("unconfirmed parent not held: %+v %v", st.Held, err)
+	}
+	if len(channel.delivered) != 0 || len(channel.routed) != 0 {
+		t.Fatalf("unconfirmed parent reached interface: %+v %+v", channel.delivered, channel.routed)
+	}
+	comments[0].ID = 602
+	comments[0].Body = "to " + o.Issue.CommentURL(501) + "\n\nreply"
+	if err := ingest(context.Background(), o, &st, comments, &result, func() error { return nil }); err != nil || channel.routed["602.md"] != "m-a" {
+		t.Fatalf("confirmed parent route: %v %+v", err, channel.routed)
+	}
+}
+
 type getCall struct{ endpoint, etag string }
 
 type fakeClient struct {
@@ -51,9 +108,18 @@ type fakeClient struct {
 	repoFn   func(endpoint string) Response
 	postFn   func(body string) (Response, error)
 	nextID   int64
+	userFn   func() Response
+	userGets int
 }
 
 func (f *fakeClient) Get(_ context.Context, endpoint, etag string) (Response, error) {
+	if endpoint == "user" {
+		f.userGets++
+		if f.userFn != nil {
+			return f.userFn(), nil
+		}
+		return Response{Status: http.StatusOK, Body: []byte(`{"id":42}`)}, nil
+	}
 	// Keep metadata calls separate from the comment paging and ETag assertions.
 	if !strings.Contains(endpoint, "?") {
 		if f.repoFn != nil {
@@ -344,7 +410,7 @@ func TestTwoIssuesOnOneChannelNeverShareReplies(t *testing.T) {
 	}
 }
 
-func TestUncertainPostIsMatchedNotRepostedAndNotEchoed(t *testing.T) {
+func TestUncertainPostIsHeldNotRepostedAndNotEchoed(t *testing.T) {
 	o, client, channel, _ := newPass(t)
 	seedAndDeliver(t, o, client)
 	channel.reports = []Report{{ID: "m-1", Body: "Done.", SourceFile: "11.md"}}
@@ -367,20 +433,79 @@ func TestUncertainPostIsMatchedNotRepostedAndNotEchoed(t *testing.T) {
 		t.Fatalf("result=%+v posts=%d delivered=%v", r, len(client.posts), channel.delivered)
 	}
 	st, _ = loadState(o.StatePath)
-	if st.Posted["m-1"] != 500 || len(st.Pending) != 0 {
+	if st.Posted["m-1"] != 0 || st.Pending["m-1"] == "" || st.Held["500"] == "" {
 		t.Fatalf("state %+v", st)
 	}
 }
 
-func TestLeftoverPendingWithoutMatchingCommentIsPostedAgain(t *testing.T) {
+func TestEditedUncertainPostKeepsFirstSnapshotWhileExcludedCommentsFlow(t *testing.T) {
+	o, _, channel, _ := newPass(t)
+	if err := os.MkdirAll(filepath.Dir(o.StatePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st := newState()
+	st.Initialized = true
+	st.Pending["reply"] = digest("original reply")
+	st.PendingAt["reply"] = "2026-12-09T02:00:00Z"
+	st.PendingAuthorID["reply"] = 42
+	st.Posted["confirmed"] = 504
+	save := func() error { return saveState(o.StatePath, st) }
+	observed := comment{ID: 500, Body: "edited before first observation", CreatedAt: "2026-12-09T01:59:59Z"}
+	observed.User.ID = 42
+	result := Result{}
+	if err := ingest(context.Background(), o, &st, []comment{observed}, &result, save); err != nil {
+		t.Fatal(err)
+	}
+	first, err := loadState(o.StatePath)
+	if err != nil || first.HeldSnapshots["500"].Body != observed.Body || first.LastSeenID != 500 || len(channel.delivered) != 0 {
+		t.Fatalf("first edited observation was not held durably: %+v %v", first, err)
+	}
+	observed.Body = "later edit"
+	if err := ingest(context.Background(), o, &st, []comment{observed}, &result, save); err != nil {
+		t.Fatal(err)
+	}
+	later := []comment{
+		{ID: 501, Body: "other account", CreatedAt: "2026-12-09T02:00:06Z"},
+		{ID: 502, Body: "skewed same account", CreatedAt: "2026-12-09T01:59:59Z"},
+		{ID: 503, Body: "  ", CreatedAt: "2026-12-09T02:00:07Z"},
+		{ID: 504, Body: "confirmed echo", CreatedAt: "2026-12-09T02:00:08Z"},
+		{ID: 505, Body: "older other account", CreatedAt: "2026-12-09T01:59:58Z"},
+	}
+	later[0].User.ID, later[1].User.ID, later[2].User.ID, later[3].User.ID, later[4].User.ID = 99, 42, 42, 42, 99
+	if err := ingest(context.Background(), o, &st, later, &result, save); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := loadState(o.StatePath)
+	if err != nil || loaded.HeldSnapshots["500"].Body != "edited before first observation" || loaded.HeldSnapshots["502"].Body != "skewed same account" || loaded.HeldSnapshots["503"].Body != "  " || loaded.LastSeenID != 505 {
+		t.Fatalf("held snapshot changed or cursor lost: %+v %v", loaded, err)
+	}
+	if channel.delivered["501.md"] != "other account" || channel.delivered["505.md"] != "older other account" || len(channel.delivered) != 2 {
+		t.Fatalf("excluded comments or confirmed echo mishandled: %+v", channel.delivered)
+	}
+}
+
+func TestLegacyUncertainAttemptWithoutEvidenceHoldsUnknownComment(t *testing.T) {
+	o, _, channel, _ := newPass(t)
+	st := newState()
+	st.Pending["legacy"] = digest("old reply")
+	result := Result{}
+	if err := ingest(context.Background(), o, &st, []comment{{ID: 500, Body: "unknown author and time"}}, &result, func() error { return nil }); err != nil || st.HeldSnapshots["500"].Body == "" || len(channel.delivered) != 0 {
+		t.Fatalf("legacy attempt was promoted: %+v %v", st, err)
+	}
+}
+
+func TestLeftoverPendingWithoutMatchingCommentIsHeld(t *testing.T) {
 	o, client, channel, _ := newPass(t)
 	seedAndDeliver(t, o, client)
 	channel.reports = []Report{{ID: "m-1", Body: "Done.", SourceFile: "11.md"}}
 	client.postFn = func(string) (Response, error) { return Response{}, errors.New("timeout") }
 	_, _ = Run(context.Background(), o)
 	client.postFn = nil
-	if r := mustRun(t, o); r.Posted != 1 || len(client.posts) != 2 {
+	if r := mustRun(t, o); r.Posted != 0 || len(client.posts) != 1 {
 		t.Fatalf("result=%+v posts=%d", r, len(client.posts))
+	}
+	if st, err := loadState(o.StatePath); err != nil || st.Pending["m-1"] == "" || len(st.Posted) != 0 {
+		t.Fatalf("pending receipt lost: %+v %v", st, err)
 	}
 }
 
@@ -401,6 +526,26 @@ func TestPostRateLimitMeansNotSentAndWaits(t *testing.T) {
 	}
 }
 
+func TestPostingActorTransientResponsePersistsWaitBeforePendingOrPost(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			o, client, channel, _ := newPass(t)
+			seedAndDeliver(t, o, client)
+			channel.reports = []Report{{ID: "m-1", Body: "Done.", SourceFile: "11.md"}}
+			client.userFn = func() Response { return Response{Status: status, Header: map[string]string{"retry-after": "120"}} }
+			first := mustRun(t, o)
+			st, err := loadState(o.StatePath)
+			if err != nil || first.Skipped == "" || st.NotBefore == "" || len(st.Pending) != 0 || len(client.posts) != 0 || client.userGets != 1 {
+				t.Fatalf("actor transient did not wait before POST: result=%+v state=%+v posts=%d gets=%d err=%v", first, st, len(client.posts), client.userGets, err)
+			}
+			second := mustRun(t, o)
+			if second.Skipped == "" || client.userGets != 1 || len(client.posts) != 0 {
+				t.Fatalf("persisted actor wait repeated GitHub request: result=%+v posts=%d gets=%d", second, len(client.posts), client.userGets)
+			}
+		})
+	}
+}
+
 func TestPostRefusalIsAnErrorAndNotPending(t *testing.T) {
 	o, client, channel, _ := newPass(t)
 	seedAndDeliver(t, o, client)
@@ -418,13 +563,11 @@ func TestPostRefusalIsAnErrorAndNotPending(t *testing.T) {
 
 func TestPost5xxIsTransientKeepsPendingAndExitsZeroWithOneLine(t *testing.T) {
 	for _, tc := range []struct {
-		name        string
-		created     bool
-		wantPosts   int
-		wantComment int64
+		name    string
+		created bool
 	}{
-		{"comment was created", true, 1, 500},
-		{"comment was not created", false, 2, 9001},
+		{"comment was created", true},
+		{"comment was not created", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o, client, channel, stderr := newPass(t)
@@ -444,14 +587,14 @@ func TestPost5xxIsTransientKeepsPendingAndExitsZeroWithOneLine(t *testing.T) {
 			if st.Pending["m-1"] == "" || st.NotBefore != "2026-12-09T02:01:00Z" || len(st.Posted) != 0 {
 				t.Fatalf("state %+v", st)
 			}
-			// After the wait, the next pass reconciles or re-posts.
+			// After the wait, neither matching text nor absence proves a POST result.
 			client.postFn = nil
 			client.etag = `"e9"`
 			later := o
 			later.Now = func() time.Time { return time.Date(2026, 12, 9, 2, 1, 1, 0, time.UTC) }
 			mustRun(t, later)
 			st, _ = loadState(o.StatePath)
-			if len(client.posts) != tc.wantPosts || st.Posted["m-1"] != tc.wantComment || len(st.Pending) != 0 || len(channel.delivered) != 1 {
+			if len(client.posts) != 1 || st.Posted["m-1"] != 0 || st.Pending["m-1"] == "" || len(channel.delivered) != 1 {
 				t.Fatalf("posts=%d state=%+v delivered=%v", len(client.posts), st, channel.delivered)
 			}
 		})
@@ -640,7 +783,7 @@ func TestSecondProcessCannotUseTheSameIssueState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	if _, err := Run(context.Background(), o); err == nil || !strings.Contains(err.Error(), "another github-sync") {
+	if _, err := Run(context.Background(), o); err == nil || !strings.Contains(err.Error(), "another sync-gh-issue") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -991,7 +1134,191 @@ func TestFreshIssueSurvivesInterruptedInitialization(t *testing.T) {
 		{ID: "old", Body: "queued before the claim", Fresh: true, FreshIssue: o.Issue.URL(), CreatedAt: claimedAt.Add(-time.Second)},
 	}
 	result := mustRun(t, o)
-	if result.Posted != 1 || len(client.posts) != 1 || !strings.HasSuffix(client.posts[0], channel.reports[0].Body) {
-		t.Fatalf("only the matching queued report should be posted: got %v, %+v", client.posts, result)
+	if result.Posted != 2 || len(client.posts) != 2 || !strings.HasSuffix(client.posts[0], channel.reports[0].Body) || !strings.HasSuffix(client.posts[1], channel.reports[2].Body) {
+		t.Fatalf("both reports pinned to the matching Issue should be posted: got %v, %+v", client.posts, result)
+	}
+}
+
+func TestReservedPassHoldsAmbiguousLegacyFreshReport(t *testing.T) {
+	o, _, _, _ := newPass(t)
+	o.Reservation = &ReservationOptions{}
+	o.BindingPath = "legacy-claim"
+	claimed := o.Now().Add(-time.Minute)
+	st := newState()
+	st.FirstRunAt = claimed.Format(time.RFC3339Nano)
+	legacy := Report{ID: "legacy", Fresh: true, CreatedAt: o.Now()}
+	if _, ok := replyTarget(o, &st, claimed, legacy); ok {
+		t.Fatal("ambiguous binding-wide report was retargeted")
+	}
+	pinned := legacy
+	pinned.FreshIssue = "https://github.com/O/R/issues/7"
+	if got, ok := replyTarget(o, &st, claimed, pinned); !ok || got != o.Issue.URL() {
+		t.Fatalf("pinned report: %q %v", got, ok)
+	}
+	pinned.FreshIssue = "https://github.com/o/r/issues/8"
+	if _, ok := replyTarget(o, &st, claimed, pinned); ok {
+		t.Fatal("report pinned to another Issue was retargeted")
+	}
+}
+
+func TestReservedReplyRequiresOriginalIssueAndCommittedDelivery(t *testing.T) {
+	o, _, _, _ := newPass(t)
+	o.Reservation = &ReservationOptions{}
+	st := newState()
+	st.Delivered["11"] = true
+	report := Report{ID: "reply", SourceFile: "11.md", ParentIssue: o.Issue.URL()}
+	if got, ok := replyTarget(o, &st, time.Time{}, report); !ok || got != o.Issue.CommentURL(11) {
+		t.Fatalf("confirmed parent: %q %v", got, ok)
+	}
+	report.ParentIssue = "https://github.com/o/r/issues/8"
+	if _, ok := replyTarget(o, &st, time.Time{}, report); ok {
+		t.Fatal("queued Issue A reply was retargeted to Issue B with the same comment ID")
+	}
+	report.ParentIssue = ""
+	if _, ok := replyTarget(o, &st, time.Time{}, report); ok {
+		t.Fatal("legacy reply without positive Issue attribution was posted")
+	}
+	report.ParentIssue = o.Issue.URL()
+	delete(st.Delivered, "11")
+	if _, ok := replyTarget(o, &st, time.Time{}, report); ok {
+		t.Fatal("reply was posted before its parent delivery receipt")
+	}
+}
+
+func TestReservedPassHoldsUnresolvedPostReceipt(t *testing.T) {
+	o, client, channel, _ := newPass(t)
+	o.Reservation = &ReservationOptions{}
+	channel.reports = []Report{{ID: "m-1", Body: "Done.", SourceFile: "11.md", ParentIssue: o.Issue.URL()}}
+	st := newState()
+	st.Delivered["11"] = true
+	st.Pending["m-1"] = digest("to " + o.Issue.CommentURL(11) + "\n\nDone.")
+	_, err := post(context.Background(), o, &st, o.Now(), Result{}, func() error { return nil }, nil)
+	if err != nil {
+		t.Fatalf("legacy unresolved receipt blocked pass: %v", err)
+	}
+	if len(client.posts) != 0 || st.Pending["m-1"] == "" {
+		t.Fatalf("unresolved receipt retried: posts=%v state=%+v", client.posts, st)
+	}
+}
+
+func TestReservedUncertainPostRestartSendsExactlyOnce(t *testing.T) {
+	o, client, channel, _ := newPass(t)
+	now := o.Now()
+	pass := reservationPass(t, t.TempDir(), "workspace", "team", o.Issue.URL(), &now)
+	o.StatePath, o.Reservation = pass.StatePath, pass.Reservation
+	o.Now = func() time.Time { return now }
+	seedAndDeliver(t, o, client)
+	channel.reports = []Report{{ID: "m-1", Body: "Done.", SourceFile: "11.md", ParentIssue: o.Issue.URL()}}
+	client.postFn = func(body string) (Response, error) {
+		client.comments = append(client.comments, comment{ID: 500, Body: body, CreatedAt: ts(5)})
+		return Response{}, errors.New("connection reset after GitHub created comment")
+	}
+	if _, err := Run(context.Background(), o); err == nil || !strings.Contains(err.Error(), "outcome unknown") {
+		t.Fatalf("uncertain POST: %v", err)
+	}
+	if st, err := loadState(o.StatePath); err != nil || st.Pending["m-1"] == "" || st.PendingIdentity["m-1"] != o.Reservation.Identity || len(st.Posted) != 0 {
+		t.Fatalf("pending receipt not durable: %+v %v", st, err)
+	}
+	client.postFn = nil
+	client.comments = append(client.comments, comment{ID: 501, Body: client.comments[len(client.comments)-1].Body, CreatedAt: ts(6)})
+	client.etag = `"after-restart"`
+	restarted := o
+	restarted.Channel = &fakeChannel{reports: append(channel.reports, Report{ID: "m-2", Body: "Independent.", SourceFile: "11.md", ParentIssue: o.Issue.URL()})}
+	if result := mustRun(t, restarted); result.Posted != 1 || len(client.posts) != 2 {
+		t.Fatalf("restart blocked independent report or resent uncertain reply: result=%+v posts=%d", result, len(client.posts))
+	}
+	if st, err := loadState(o.StatePath); err != nil || st.Posted["m-1"] != 0 || st.Pending["m-1"] == "" || st.PendingIdentity["m-1"] != o.Reservation.Identity || st.Posted["m-2"] == 0 || st.Held["500"] == "" || st.Held["501"] == "" {
+		t.Fatalf("uncertain receipt or ambiguous comments lost: %+v %v", st, err)
+	}
+	if result := mustRun(t, restarted); result.Posted != 0 || len(client.posts) != 2 {
+		t.Fatalf("rerun duplicated a report: result=%+v posts=%d", result, len(client.posts))
+	}
+}
+
+func TestReservationPrivacyPreflightWaitsWithoutClaimOrRepeatRequest(t *testing.T) {
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+		for _, expired := range []bool{false, true} {
+			t.Run(fmt.Sprintf("status-%d-expired-%v", status, expired), func(t *testing.T) {
+				o, client, _, stderr := newPass(t)
+				now := o.Now()
+				pass := reservationPass(t, t.TempDir(), "workspace", "team", o.Issue.URL(), &now)
+				o.StatePath, o.Reservation = pass.StatePath, pass.Reservation
+				o.Now = func() time.Time { return now }
+				if expired {
+					mustRun(t, o)
+					now = now.Add(o.Reservation.Lifetime + time.Second)
+				}
+				calls := 0
+				client.repoFn = func(string) Response {
+					calls++
+					return Response{Status: status}
+				}
+				first := mustRun(t, o)
+				if first.Skipped == "" || calls != 1 || strings.Count(stderr.String(), "\n") != 1 {
+					t.Fatalf("first preflight: result=%+v calls=%d stderr=%q", first, calls, stderr.String())
+				}
+				st, err := loadState(o.StatePath)
+				if err != nil || st.NotBefore == "" {
+					t.Fatalf("transient wait not persisted: %+v %v", st, err)
+				}
+				if !expired {
+					if _, err := os.Stat(o.Reservation.RegistryPath); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("failed preflight created a reservation: %v", err)
+					}
+				}
+				second := mustRun(t, o)
+				if second.Skipped == "" || calls != 1 || strings.Count(stderr.String(), "\n") != 2 {
+					t.Fatalf("wait made another GitHub request: result=%+v calls=%d stderr=%q", second, calls, stderr.String())
+				}
+				if expired {
+					registry, err := readReservationRegistry(o.Reservation.RegistryPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					record := registry.Sessions[reservationSessionKey(o.Reservation.Workspace, o.Reservation.Identity)]
+					if record.RenewedAt != now.Format(time.RFC3339Nano) || record.Issue != o.Issue.URL() || record.BindingKey != o.Reservation.BindingKey {
+						t.Fatalf("same owner did not renew its expired qualified reservation during backoff: %+v", record)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestReservationPreflightRejectsActiveOwnerBeforeGitHubOrStateWrite(t *testing.T) {
+	a, _, channel, _ := newPass(t)
+	now := a.Now()
+	dir := t.TempDir()
+	owner := reservationPass(t, dir, "workspace", "owner", a.Issue.URL(), &now)
+	a.StatePath, a.Reservation = owner.StatePath, owner.Reservation
+	a.Now = func() time.Time { return now }
+	mustRun(t, a)
+	before, err := os.ReadFile(a.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := reservationPass(t, dir, "workspace", "other", a.Issue.URL(), &now)
+	requests := 0
+	b := a
+	b.Reservation = other.Reservation
+	b.Client = &fakeClient{repoFn: func(string) Response {
+		requests++
+		return Response{Status: http.StatusTooManyRequests}
+	}}
+	b.Channel = channel
+	if _, err := Run(context.Background(), b); err == nil || !strings.Contains(err.Error(), "reserved by another") {
+		t.Fatalf("active owner not rejected: %v", err)
+	}
+	after, err := os.ReadFile(a.StatePath)
+	if err != nil || string(after) != string(before) || requests != 0 {
+		t.Fatalf("other session touched owner state or GitHub: calls=%d err=%v", requests, err)
+	}
+	conflict := reservationPass(t, dir, "workspace", "owner", "https://github.com/o/r/issues/8", &now)
+	b.Issue, b.StatePath, b.Reservation = conflict.Issue, conflict.StatePath, conflict.Reservation
+	if _, err := Run(context.Background(), b); err == nil || !strings.Contains(err.Error(), "already reserves") {
+		t.Fatalf("active session switched Issue before expiry: %v", err)
+	}
+	if requests != 0 {
+		t.Fatalf("active session conflict made %d GitHub requests", requests)
 	}
 }

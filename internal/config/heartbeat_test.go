@@ -12,7 +12,7 @@ func TestParseHeartbeatDefaults(t *testing.T) {
 		fail                      bool
 	}{
 		{"absent", "---\nname: team\n---\n", "", "", false},
-		{"other daemon default", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 5s\n---\n", "", "", false},
+		{"other daemon default", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 5s\n---\n", "", "", false},
 		{"valid", "---\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: |\n        first\n        second\n---\n", "30m", "first\nsecond\n", false},
 		{"minimum", "---\ndaemon:\n  defaults:\n    heartbeat:\n      every: 1s\n      body: hello\n---\n", "1s", "hello", false},
 		{"bad interval", "---\ndaemon:\n  defaults:\n    heartbeat:\n      every: 0s\n      body: hello\n---\n", "", "", true},
@@ -36,15 +36,16 @@ func TestParseGithubSyncDefaults(t *testing.T) {
 		{"absent", "---\nname: team\n---\n", "", false},
 		{"no frontmatter", "plain\n", "", false},
 		{"heartbeat only", "---\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: hi\n---\n", "", false},
-		{"valid", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 5s\n---\n", "5s", false},
-		{"minimum", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 1s\n---\n", "1s", false},
-		{"below minimum", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 999ms\n---\n", "", true},
-		{"zero", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 0s\n---\n", "", true},
-		{"unparsable", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: soon\n---\n", "", true},
-		{"missing every", "---\ndaemon:\n  defaults:\n    github-sync: {}\n---\n", "", true},
-		{"not a mapping", "---\ndaemon:\n  defaults:\n    github-sync: 5s\n---\n", "", true},
-		{"every not a scalar", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: [5s]\n---\n", "", true},
-		{"both defaults", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 5s\n    heartbeat:\n      every: 30m\n      body: hi\n---\n", "5s", false},
+		{"valid", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 5s\n---\n", "5s", false},
+		{"legacy cadence fallback", "---\ndaemon:\n  defaults:\n    github-sync:\n      every: 7s\n---\n", "7s", false},
+		{"minimum", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 1s\n---\n", "1s", false},
+		{"below minimum", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 999ms\n---\n", "", true},
+		{"zero", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 0s\n---\n", "", true},
+		{"unparsable", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: soon\n---\n", "", true},
+		{"missing every", "---\ndaemon:\n  defaults:\n    sync-gh-issue: {}\n---\n", "", true},
+		{"not a mapping", "---\ndaemon:\n  defaults:\n    sync-gh-issue: 5s\n---\n", "", true},
+		{"every not a scalar", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: [5s]\n---\n", "", true},
+		{"both defaults", "---\ndaemon:\n  defaults:\n    sync-gh-issue:\n      every: 5s\n    heartbeat:\n      every: 30m\n      body: hi\n---\n", "5s", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			every, err := parseGithubSyncDefaults(tc.source)
@@ -61,6 +62,6 @@ func TestEmbeddedConfigDefaultsGithubSyncToFiveSeconds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if topology.GithubSyncEvery != "5s" || topology.HeartbeatEvery != "30m" {
-		t.Fatalf("github-sync=%q heartbeat=%q", topology.GithubSyncEvery, topology.HeartbeatEvery)
+		t.Fatalf("sync-gh-issue=%q heartbeat=%q", topology.GithubSyncEvery, topology.HeartbeatEvery)
 	}
 }

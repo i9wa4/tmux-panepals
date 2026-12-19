@@ -62,7 +62,7 @@ func parseHeartbeatDefaults(content string) (string, string, error) {
 	return every.Value, body.Value, nil
 }
 
-// parseGithubSyncDefaults reads daemon.defaults.github-sync.every from the
+// parseGithubSyncDefaults reads daemon.defaults.sync-gh-issue.every from the
 // selected configuration only. The Issue URL is never configuration.
 func parseGithubSyncDefaults(content string) (string, error) {
 	lines := strings.Split(content, "\n")
@@ -77,20 +77,24 @@ func parseGithubSyncDefaults(content string) (string, error) {
 	if len(doc.Content) == 0 {
 		return "", nil
 	}
-	sync := mappingValue(mappingValue(mappingValue(doc.Content[0], "daemon"), "defaults"), "github-sync")
+	sync := mappingValue(mappingValue(mappingValue(doc.Content[0], "daemon"), "defaults"), "sync-gh-issue")
+	if sync == nil {
+		// Existing custom configurations retain the pre-rename cadence key.
+		sync = mappingValue(mappingValue(mappingValue(doc.Content[0], "daemon"), "defaults"), "github-sync")
+	}
 	if sync == nil {
 		return "", nil
 	}
 	if sync.Kind != yaml.MappingNode {
-		return "", errors.New("daemon.defaults.github-sync must be a mapping")
+		return "", errors.New("daemon.defaults.sync-gh-issue must be a mapping")
 	}
 	every := mappingValue(sync, "every")
 	if every == nil || every.Kind != yaml.ScalarNode {
-		return "", errors.New("github-sync every must be a string")
+		return "", errors.New("sync-gh-issue every must be a string")
 	}
 	duration, err := time.ParseDuration(every.Value)
 	if err != nil || duration < time.Second {
-		return "", errors.New("github-sync every must be at least 1s")
+		return "", errors.New("sync-gh-issue every must be at least 1s")
 	}
 	return every.Value, nil
 }

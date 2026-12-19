@@ -2,7 +2,7 @@
 
 Invoke this PanePals control command directly for ordinary native mail and
 exact-ID replies, including GitHub Issue comments received through
-`github-sync`. Use the message ID returned by `pop` as the `--to` value.
+`sync-gh-issue`. Use the message ID returned by `pop` as the `--to` value.
 Follow the archive guidance for filesystem-channel requests, which use
 `channel-report-heredoc`.
 

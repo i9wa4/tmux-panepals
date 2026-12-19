@@ -47,7 +47,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat --from heartbeat --to INTERFACE_ROLE or -- github-sync ISSUE_URL")
+		return options, errors.New("daemon requires -- heartbeat --from heartbeat --to INTERFACE_ROLE or -- sync-gh-issue ISSUE_URL")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -78,9 +78,9 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		if _, err := heartbeatRouteArgs(task[1:]); err != nil {
 			return options, err
 		}
-	case len(task) == 2 && task[0] == "github-sync" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
+	case len(task) == 2 && task[0] == "sync-gh-issue" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat --from heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL after --")
+		return options, errors.New("daemon allows only heartbeat --from heartbeat --to INTERFACE_ROLE or sync-gh-issue ISSUE_URL after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -115,7 +115,7 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 		return time.Time{}, err
 	}
 	var stderr *daemonGithubSyncLog
-	if options.Task == "github-sync" {
+	if options.Task == "sync-gh-issue" {
 		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
 		cmd.Stderr = stderr
 		defer func() { _ = stderr.Flush() }()
@@ -191,7 +191,7 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
 	var stdout, stderr *daemonGithubSyncLog
-	if options.Task == "github-sync" {
+	if options.Task == "sync-gh-issue" {
 		stdout = newDaemonGithubSyncLog(os.Stdout, "INFO")
 		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
 		cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -270,7 +270,7 @@ func daemonStartupPane(ctx context.Context, options daemonOptions) (string, stri
 		return "", "", err
 	}
 	allowed := []string{}
-	if options.Task == "github-sync" {
+	if options.Task == "sync-gh-issue" {
 		allowed = append(allowed, topology.InterfaceNode)
 	} else {
 		to, err := heartbeatRouteArgs(options.Args)
@@ -312,22 +312,22 @@ func RunDaemon(args []string) error {
 	defer stop()
 	pane, role, err := daemonStartupPane(ctx, options)
 	if err != nil {
-		if options.Task == "github-sync" {
-			detail := strings.TrimPrefix(err.Error(), "github-sync daemon startup: ")
+		if options.Task == "sync-gh-issue" {
+			detail := strings.TrimPrefix(err.Error(), "sync-gh-issue daemon startup: ")
 			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+detail)
 			return daemonLoggedError{err}
 		}
 		return err
 	}
 	options.Pane = pane
-	if options.Task == "github-sync" {
+	if options.Task == "sync-gh-issue" {
 		_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "INFO"), "startup caller %s pane %s\n", role, pane)
 	} else {
 		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
 	}
 	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
 		due, err := daemonNextDue(ctx, options)
-		if err != nil && options.Task == "github-sync" {
+		if err != nil && options.Task == "sync-gh-issue" {
 			var reported interface{ Reported() bool }
 			if errors.As(err, &reported) && reported.Reported() {
 				return due, err
@@ -338,7 +338,7 @@ func RunDaemon(args []string) error {
 		return due, err
 	}, func(ctx context.Context) error {
 		err := daemonRunChild(ctx, options)
-		if err != nil && options.Task == "github-sync" {
+		if err != nil && options.Task == "sync-gh-issue" {
 			var reported interface{ Reported() bool }
 			if errors.As(err, &reported) && reported.Reported() {
 				return err
