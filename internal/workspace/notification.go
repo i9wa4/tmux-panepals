@@ -59,7 +59,11 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 			}
 			defer func() { _ = sent.Close() }()
 			committed, err := readMessage(sent, msg.ID+".md")
-			if err != nil || !sameMessage(committed, msg) {
+			// The physical heartbeat proof is in memory only. Compare every
+			// durable message field to the exact committed record.
+			durable := msg
+			durable.noticeCaller = Binding{}
+			if err != nil || !sameMessage(committed, durable) {
 				return ErrUnknown
 			}
 			from = snapshot

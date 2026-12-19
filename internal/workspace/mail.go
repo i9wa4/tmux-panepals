@@ -33,6 +33,9 @@ type Mail struct {
 }
 
 type Message struct {
+	// noticeCaller is a transaction-local proof of the physical heartbeat
+	// sender. It is never persisted in a mail record or recipient archive.
+	noticeCaller        Binding
 	External            *ExternalMessage `json:"external,omitempty"`
 	Context             *ArchiveContext  `json:"context,omitempty"`
 	Kind                string           `json:"kind,omitempty"`
@@ -360,7 +363,13 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		if !bound {
 			return m.failUnpublished(ws, msg, errors.New("recipient has no verified local binding"))
 		}
-		return m.beginStaged(ws, tx, staged)
+		if err := m.beginStaged(ws, tx, staged); err != nil {
+			return err
+		}
+		if kind == "heartbeat" {
+			msg.noticeCaller = s.Caller
+		}
+		return nil
 	})
 	return msg, err
 }

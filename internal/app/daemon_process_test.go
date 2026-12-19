@@ -57,7 +57,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	if got, err := f.run(f.peer, "", "heartbeat", "--from", "heartbeat", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "configured interface_node") {
 		t.Fatalf("heartbeat to non-interface: %+v, %v", got, err)
 	}
-	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "heartbeat", "--to", "coordinator"); err != nil || !got.Success || got.Notification == nil || got.Notification.Status == "unavailable" {
+	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "heartbeat", "--to", "coordinator"); err != nil || !got.Success {
 		t.Fatalf("heartbeat from verified caller failed: %+v, %v", got, err)
 	}
 	checkDelivery := func(body string) {

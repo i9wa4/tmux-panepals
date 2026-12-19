@@ -47,6 +47,16 @@ func TestHeartbeatNoticeUsesVerifiedPhysicalCaller(t *testing.T) {
 		}
 		return nil
 	}}
+	wrongCaller := msg
+	wrongCaller.noticeCaller = mailRuntime("peer").snapshot.Caller
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, wrongCaller); got.Status != "unavailable" || calls != 0 {
+		t.Fatal("different physical caller notified heartbeat", got, calls)
+	}
+	staleCaller := msg
+	staleCaller.noticeCaller.PanePID = "99999"
+	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, staleCaller); got.Status != "unavailable" || calls != 0 {
+		t.Fatal("stale physical caller notified heartbeat", got, calls)
+	}
 	if got := m.Store.NotifyCommittedAfterCommit(context.Background(), rt, rt, msg); got.Status != "accepted" || calls != 1 {
 		t.Fatal(got, calls)
 	}
