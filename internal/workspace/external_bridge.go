@@ -35,7 +35,7 @@ func externalInputIssue(root *os.Root, b ExternalBinding, name string) (string, 
 		if err != nil {
 			return "", err
 		}
-		defer attributions.Close()
+		defer func() { _ = attributions.Close() }()
 		if _, err := attributions.Lstat(name); err == nil {
 			return "", errors.New("GitHub-attributed input requires sync-gh-issue intake")
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -76,7 +76,7 @@ func externalReplySource(root *os.Root, b ExternalBinding, name string) (string,
 	if err != nil {
 		return "", err
 	}
-	defer routes.Close()
+	defer func() { _ = routes.Close() }()
 	raw, err := externalText(routes, name)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
@@ -204,7 +204,7 @@ func (m Mail) deliverExternalInput(ctx context.Context, rt ExternalRuntime, b Ex
 			if err != nil {
 				return false, err
 			}
-			defer routes.Close()
+			defer func() { _ = routes.Close() }()
 			if err := ensureExternalText(routes, name, []byte(sourceID)); err != nil {
 				return false, err
 			}

@@ -99,8 +99,8 @@ func Run(ctx context.Context, o Options) (result Result, retErr error) {
 	var renew func() error
 	var err error
 	if o.Reservation != nil {
-		if skipped, stop, prior, err := reservationPreflight(ctx, o, started); err != nil || stop {
-			return skipped, err
+		if skipped, stop, prior, preflightErr := reservationPreflight(ctx, o, started); preflightErr != nil || stop {
+			return skipped, preflightErr
 		} else {
 			claimedAt, unlock, renew, err = beginReservation(ctx, o, prior)
 		}

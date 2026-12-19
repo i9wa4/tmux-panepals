@@ -92,19 +92,6 @@ func githubSyncBinding(b workspace.ExternalBinding) (string, error) {
 	return filepath.Join(home, "bindings", b.Key()+".json"), nil
 }
 
-// readGithubSyncClaim accepts only canonical Issue URLs for display and routing.
-func readGithubSyncClaim(path string) (string, error) {
-	url, _, err := githubsync.ReadClaim(path)
-	if err != nil {
-		return "", err
-	}
-	issue, err := githubsync.ParseIssueURL(url)
-	if err != nil || issue.URL() != url {
-		return "", errors.New("the GitHub Issue claim has an invalid URL")
-	}
-	return url, nil
-}
-
 func (c workspaceCommand) githubSyncExternalBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
 	if !c.source.Builtin || c.topology.ExternalRoot != "" {
 		rt, b, err := c.externalBinding(ctx)
@@ -155,11 +142,12 @@ func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspac
 		return rt, workspace.ExternalBinding{}, errors.New("recipient is not a configured outgoing edge")
 	}
 	var b workspace.ExternalBinding
-	if c.topology.ExternalRoot != "" {
+	switch {
+	case c.topology.ExternalRoot != "":
 		b = workspace.ExternalBinding{Root: c.topology.ExternalRoot, Workspace: c.topology.ExternalWorkspace, Session: c.topology.ExternalSession, Node: interfaceNode}
-	} else if c.source.Builtin {
+	case c.source.Builtin:
 		b = embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), interfaceNode)
-	} else {
+	default:
 		return rt, b, errors.New("remote recipient has no configured external channel")
 	}
 	if b.Workspace != c.caller.Root || b.Session != rt.Name() {

@@ -1322,3 +1322,19 @@ func TestReservationPreflightRejectsActiveOwnerBeforeGitHubOrStateWrite(t *testi
 		t.Fatalf("active session conflict made %d GitHub requests", requests)
 	}
 }
+
+func TestRunReturnsBeginReservationFailureWithoutPanic(t *testing.T) {
+	o, client, channel, _ := newPass(t)
+	now := o.Now()
+	pass := reservationPass(t, t.TempDir(), "workspace", "team", o.Issue.URL(), &now)
+	o.StatePath, o.Reservation = pass.StatePath, pass.Reservation
+	want := errors.New("verified workspace unavailable")
+	o.Reservation.WithVerified = func(func() error) error { return want }
+	_, err := Run(context.Background(), o)
+	if !errors.Is(err, want) {
+		t.Fatalf("beginReservation error = %v, want %v", err, want)
+	}
+	if len(client.gets) != 0 || len(client.posts) != 0 || len(channel.delivered) != 0 {
+		t.Fatalf("reservation failure touched comments or channel: gets=%v posts=%v delivered=%v", client.gets, client.posts, channel.delivered)
+	}
+}

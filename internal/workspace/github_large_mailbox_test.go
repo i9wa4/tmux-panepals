@@ -23,6 +23,9 @@ type largeMailboxGithubClient struct {
 }
 
 func (c *largeMailboxGithubClient) Get(_ context.Context, endpoint, _ string) (githubsync.Response, error) {
+	if endpoint == "user" {
+		return githubsync.Response{Status: 200, Body: []byte(`{"id":123}`)}, nil
+	}
 	if !strings.Contains(endpoint, "?") {
 		return githubsync.Response{Status: 200, Body: []byte(`{"full_name":"fixture/repo","private":true,"visibility":"private"}`)}, nil
 	}
@@ -174,7 +177,7 @@ func (c largeMailboxGithubChannel) Reports(ctx context.Context) ([]githubsync.Re
 	return reports, nil
 }
 
-func TestGithubSyncLargeMailboxExactReplyAndFailureRetry(t *testing.T) {
+func TestGithubSyncLargeMailboxExactReplyAndUncertainPostHeld(t *testing.T) {
 	ctx := context.Background()
 	mail := mailFixture(t)
 	rt := externalTestRuntime{storageRuntime()}
@@ -241,12 +244,12 @@ func TestGithubSyncLargeMailboxExactReplyAndFailureRetry(t *testing.T) {
 		t.Fatalf("failed post: %+v %v (%d attempts)", failed, err, len(client.posts))
 	}
 	now = now.Add(2 * time.Minute)
-	retried, err := githubsync.Run(ctx, options)
-	if err != nil || retried.Posted != 1 || len(client.posts) != 2 || client.posts[1] != "to https://github.com/fixture/repo/issues/7#issuecomment-11\n\nexact answer" {
-		t.Fatalf("retry: %+v %v (%v)", retried, err, client.posts)
+	held, err := githubsync.Run(ctx, options)
+	if err != nil || held.Posted != 0 || len(client.posts) != 1 || client.posts[0] != "to https://github.com/fixture/repo/issues/7#issuecomment-11\n\nexact answer" {
+		t.Fatalf("uncertain post was retried: %+v %v (%v)", held, err, client.posts)
 	}
 	again, err := githubsync.Run(ctx, options)
-	if err != nil || again.Posted != 0 || len(client.posts) != 2 {
+	if err != nil || again.Posted != 0 || len(client.posts) != 1 {
 		t.Fatalf("duplicate post: %+v %v (%d attempts)", again, err, len(client.posts))
 	}
 }
