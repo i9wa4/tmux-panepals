@@ -123,7 +123,14 @@ func (g githubSyncChannel) Intake(ctx context.Context) error {
 }
 
 func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, error) {
-	reports, err := g.c.mail.ExternalReports(ctx, g.rt, g.b)
+	var reports []workspace.ExternalReport
+	// ExternalReports returns ErrBusy only when WithVerified fails to acquire
+	// the workspace lock, before recovery or report reads can mutate state.
+	err := retryWorkspaceAdmission(ctx, func() (bool, error) {
+		var err error
+		reports, err = g.c.mail.ExternalReports(ctx, g.rt, g.b)
+		return true, err
+	})
 	if err != nil {
 		return nil, err
 	}

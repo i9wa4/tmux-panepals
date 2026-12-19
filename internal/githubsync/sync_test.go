@@ -187,7 +187,7 @@ func TestFirstRunMarksNewestSeenAndDeliversNothing(t *testing.T) {
 	}
 	client.comments = append(client.comments, comment{ID: 13, Body: "new", CreatedAt: ts(3)})
 	client.etag = `"e2"`
-	if r := mustRun(t, o); r.Delivered != 1 || channel.delivered["13.md"] != "new" || channel.intakes != 1 {
+	if r := mustRun(t, o); r.Delivered != 1 || channel.delivered["13.md"] != "new" || channel.intakes != 2 {
 		t.Fatalf("second run %+v %v intakes=%d", r, channel.delivered, channel.intakes)
 	}
 }
@@ -218,7 +218,7 @@ func TestRepeatedPassDeliversNothingTwiceAndAlreadyDeliveredNamesAreNotErrors(t 
 	mustRun(t, o)
 	mustRun(t, o)
 	mustRun(t, o)
-	if len(channel.order) != 1 || channel.order[0] != "12.md" || channel.intakes != 1 {
+	if len(channel.order) != 1 || channel.order[0] != "12.md" || channel.intakes != 4 {
 		t.Fatalf("order=%v intakes=%d", channel.order, channel.intakes)
 	}
 }
@@ -568,6 +568,47 @@ func TestCrashAfterDeliveryBeforeStateKeepsDeliveryIdempotent(t *testing.T) {
 	}
 }
 
+type failOnceIntakeChannel struct {
+	*fakeChannel
+	fail bool
+}
+
+func (c *failOnceIntakeChannel) Intake(context.Context) error {
+	c.intakes++
+	if c.fail {
+		c.fail = false
+		return errors.New("interrupted intake")
+	}
+	return nil
+}
+
+func TestQuietPassResumesDurablyDeliveredInputAfterInterruptedIntake(t *testing.T) {
+	o, client, base, _ := newPass(t)
+	channel := &failOnceIntakeChannel{fakeChannel: base}
+	o.Channel = channel
+	client.comments = []comment{{ID: 11, Body: "seed", CreatedAt: ts(1)}}
+	mustRun(t, o)
+	client.comments = append(client.comments, comment{ID: 12, Body: "new", CreatedAt: ts(2)})
+	client.etag = `"e2"`
+	channel.fail = true
+	first, err := Run(context.Background(), o)
+	if err == nil || first.Delivered != 1 || channel.intakes != 2 {
+		t.Fatalf("interrupted intake: %+v err=%v intakes=%d", first, err, channel.intakes)
+	}
+	st, err := loadState(o.StatePath)
+	if err != nil || st.LastSeenID != 12 || !st.Delivered["12"] {
+		t.Fatalf("delivery checkpoint: %+v err=%v", st, err)
+	}
+	quiet := mustRun(t, o)
+	if quiet.Delivered != 0 || quiet.Posted != 0 || channel.intakes != 3 || len(base.delivered) != 1 {
+		t.Fatalf("quiet recovery: %+v intakes=%d delivered=%v", quiet, channel.intakes, base.delivered)
+	}
+	again := mustRun(t, o)
+	if again.Delivered != 0 || again.Posted != 0 || channel.intakes != 4 || len(base.delivered) != 1 {
+		t.Fatalf("duplicate on quiet pass: %+v intakes=%d delivered=%v", again, channel.intakes, base.delivered)
+	}
+}
+
 func TestStateFileIsPrivateAtomicAndUnreadableStateIsAnError(t *testing.T) {
 	o, client, _, _ := newPass(t)
 	client.comments = []comment{{ID: 11, Body: "seed", CreatedAt: ts(1)}}
@@ -647,12 +688,13 @@ func TestADifferentIssueOnTheSameBindingIsRefusedBeforeAnyWork(t *testing.T) {
 	other.Issue, _ = ParseIssueURL("https://github.com/o/public/issues/9")
 	other.StatePath = filepath.Join(t.TempDir(), "state", "9.json")
 	client.gets, client.posts = nil, nil
+	intakesBefore := channel.intakes
 	channel.reports = []Report{{ID: "m-1", Body: "x", SourceFile: "11.md"}}
 	_, err := Run(context.Background(), other)
 	if err == nil || !strings.Contains(err.Error(), "https://github.com/o/r/issues/7") || !strings.Contains(err.Error(), "https://github.com/o/public/issues/9") || !strings.Contains(err.Error(), o.BindingPath) {
 		t.Fatalf("err=%v", err)
 	}
-	if len(client.gets) != 0 || len(client.posts) != 0 || channel.intakes != 0 {
+	if len(client.gets) != 0 || len(client.posts) != 0 || channel.intakes != intakesBefore {
 		t.Fatalf("work was done: gets=%d posts=%d", len(client.gets), len(client.posts))
 	}
 	if _, err := os.Stat(other.StatePath); !os.IsNotExist(err) {

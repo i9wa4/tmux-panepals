@@ -390,6 +390,13 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		}
 	}
 	assertCount("heartbeat", 0)
+	if _, _, err := selectPane("heartbeat"); err == nil ||
+		!strings.Contains(err.Error(), "heartbeat") ||
+		!strings.Contains(err.Error(), "this tmux session") ||
+		!strings.Contains(err.Error(), "workspace") ||
+		!strings.Contains(err.Error(), "select-pane -T heartbeat") {
+		t.Fatalf("heartbeat zero-candidate setup guidance: %v", err)
+	}
 	assertCount("github-sync", 0)
 	add := func(role string) string {
 		pane := run("new-window", "-d", "-t", "work", "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")

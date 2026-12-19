@@ -190,6 +190,9 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 		}
 	}
 	if len(candidates) != 1 {
+		if len(candidates) == 0 && len(allowed) == 1 && allowed[0] == "heartbeat" {
+			return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible heartbeat pane in this tmux session and canonical workspace (found 0); create a separate live pane in this session at the same canonical workspace cwd, set its literal title with `tmux select-pane -T heartbeat` from that pane, then start the daemon from a plain pane", ErrUnknown)
+		}
 		return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible role pane in this session and workspace (found %d)", ErrUnknown, len(candidates))
 	}
 	selected := t

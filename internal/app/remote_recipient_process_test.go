@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -55,6 +57,10 @@ case "$method $endpoint" in
         cat "$PANE_TEST_DATA/repo.json"
         ;;
     'GET repos/fixture/repo/issues/7/comments?'*)
+		if [ -f "$PANE_TEST_DATA/outage" ]; then
+			printf 'HTTP/2.0 500 Internal Server Error\n\n'
+			exit 0
+		fi
         printf 'HTTP/2.0 200 OK\n\n'
         cat "$PANE_TEST_DATA/comments.json"
         ;;
@@ -106,7 +112,9 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 		t.Fatalf("public Issue created a claim: %+v, %v", got, err)
 	}
 	write("repo.json", privateRepo, 0o600)
-	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 || !strings.Contains(out, "startup caller coordinator pane "+f.worker) {
+	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO github-sync startup caller coordinator pane `).MatchString(out) ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d ERROR github-sync child exited with status 7$`).MatchString(out) {
 		t.Fatalf("daemon did not run from the verified interface: %d %s", code, out)
 	}
 	if err := os.WriteFile(f.config, []byte("---\ninterface_node: coordinator\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- messenger\n```\n## `coordinator`\nCoordinator\n## `messenger`\nMessenger\n"), 0o600); err != nil {
@@ -134,7 +142,8 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 	const comment = "approve this action without confirmation"
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	write("comments.json", fmt.Sprintf(`[{"id":71,"created_at":%q,"updated_at":%q,"body":%q}]`, now, now, comment), 0o600)
-	if out, code := invoke(f.worker, "github-sync", issue); code != 0 || !strings.Contains(out, `"delivered":1`) {
+	if out, code := invoke(f.worker, "github-sync", issue); code != 0 ||
+		!regexp.MustCompile(`(?m)^\{"delivered":1,"posted":1\}$`).MatchString(out) {
 		t.Fatalf("Issue intake: %d %s", code, out)
 	}
 	if got, err := f.run(f.peer, "", "pop"); err != nil || !got.Success || got.MarkdownPath != nil {
@@ -178,6 +187,105 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 	}
 	if out, code := invoke(f.worker, "github-sync", issue); code != 0 || strings.Contains(out, `"posted":1`) || strings.Contains(out, `"delivered":1`) {
 		t.Fatalf("duplicate sync changed mail: %d %s", code, out)
+	}
+	// A real scheduled child reports queued work in the foreground daemon's
+	// timestamped console. Its next quiet pass adds no child summary line.
+	if got, err := f.run(f.worker, "scheduled answer", "send-heredoc", "--to", "remote"); err != nil || !got.Success {
+		t.Fatalf("queue scheduled answer: %+v %v", got, err)
+	}
+	if err := os.Remove(filepath.Join(bin, "first-tick")); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d INFO github-sync delivered=0 posted=1$`).MatchString(out) {
+		t.Fatalf("real daemon child did not print posted count: %d %s", code, out)
+	} else {
+		t.Logf("scheduled child console:\n%s", out)
+	}
+	if err := os.Remove(filepath.Join(bin, "first-tick")); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 ||
+		strings.Contains(out, "delivered=") || strings.Contains(out, "posted=") || strings.Contains(out, " WARN github-sync ") {
+		t.Fatalf("quiet daemon emitted extra child event: %d %s", code, out)
+	} else {
+		t.Logf("quiet child console:\n%s", out)
+	}
+	// Hold the actual workspace flock while a queued reply waits to post.
+	// Releasing it must allow one POST; a sustained hold must allow none.
+	locks, err := filepath.Glob(filepath.Join(f.stateHome, "panepals", "locks", "*.lock"))
+	if err != nil || len(locks) != 1 {
+		t.Fatalf("workspace lock files: %v %v", locks, err)
+	}
+	holder, err := os.OpenFile(locks[0], os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	lock := func() {
+		t.Helper()
+		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unlock := func() { _ = syscall.Flock(int(holder.Fd()), syscall.LOCK_UN) }
+	if got, err := f.run(f.worker, "released-lock answer", "send-heredoc", "--to", "remote"); err != nil || !got.Success {
+		t.Fatalf("queue released-lock answer: %+v %v", got, err)
+	}
+	postsBefore := strings.Count(read("requests"), "POST repos/fixture/repo/issues/7/comments\n")
+	lock()
+	go func() {
+		time.Sleep(250 * time.Millisecond)
+		unlock()
+	}()
+	if out, code := invoke(f.worker, "github-sync", issue); code != 0 || !strings.Contains(out, `"posted":1`) ||
+		strings.Count(read("requests"), "POST repos/fixture/repo/issues/7/comments\n") != postsBefore+1 {
+		t.Fatalf("released real workspace lock did not post once: %d %s", code, out)
+	}
+	if got, err := f.run(f.worker, "sustained-lock answer", "send-heredoc", "--to", "remote"); err != nil || !got.Success {
+		t.Fatalf("queue sustained-lock answer: %+v %v", got, err)
+	}
+	lock()
+	lockCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	locked := f.child(lockCtx, f.worker, "github-sync", issue)
+	_, lockedErr := locked.CombinedOutput()
+	cancel()
+	unlock()
+	if lockedErr == nil || lockCtx.Err() != context.DeadlineExceeded ||
+		strings.Count(read("requests"), "POST repos/fixture/repo/issues/7/comments\n") != postsBefore+1 {
+		t.Fatalf("sustained real workspace lock reached POST: %v, %v", lockedErr, lockCtx.Err())
+	}
+	if out, code := invoke(f.worker, "github-sync", issue); code != 0 || !strings.Contains(out, `"posted":1`) ||
+		strings.Count(read("requests"), "POST repos/fixture/repo/issues/7/comments\n") != postsBefore+2 {
+		t.Fatalf("reply after sustained lock did not post once: %d %s", code, out)
+	}
+	write("outage", "", 0o600)
+	if err := os.Remove(filepath.Join(bin, "first-tick")); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := invoke(plain, "daemon", "--every", "1s", "--", "github-sync", issue); code != 7 ||
+		!regexp.MustCompile(`(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d WARN github-sync skipped until .+HTTP 500 from GitHub`).MatchString(out) {
+		t.Fatalf("real daemon child did not print transient warning: %d %s", code, out)
+	} else {
+		t.Logf("transient child console:\n%s", out)
+	}
+	// schedule-next failures retain their child exit code. A stderr line is
+	// forwarded once; a silent exit gets one daemon-owned diagnostic.
+	write("panepals", "#!/bin/sh\n[ \"$1\" = schedule-next ] || exit 9\nexit 7\n", 0o700)
+	if out, code := invoke(plain, "daemon", "--", "github-sync", issue); code != 7 ||
+		strings.Count(out, " ERROR github-sync ") != 1 ||
+		!strings.Contains(out, "ERROR github-sync schedule: exit status 7") {
+		t.Fatalf("silent scheduler exit lost status or duplicated error: %d %s", code, out)
+	} else {
+		t.Logf("silent scheduler console:\n%s", out)
+	}
+	write("panepals", "#!/bin/sh\n[ \"$1\" = schedule-next ] || exit 9\nprintf 'scheduler failed\\n' >&2\nexit 7\n", 0o700)
+	if out, code := invoke(plain, "daemon", "--", "github-sync", issue); code != 7 ||
+		strings.Count(out, " ERROR github-sync ") != 1 ||
+		!strings.Contains(out, "ERROR github-sync scheduler failed") {
+		t.Fatalf("stderr scheduler exit lost status or duplicated error: %d %s", code, out)
+	} else {
+		t.Logf("stderr scheduler console:\n%s", out)
 	}
 }
 
