@@ -287,10 +287,16 @@ func (m Mail) Send(ctx context.Context, rt Runtime, to, body, replyTo string, ne
 
 // SendWithReply fills only a request that this caller has already claimed.
 func (m Mail) SendWithReply(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool) (Message, error) {
-	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "")
+	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "", "")
 }
 
-func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind string) (Message, error) {
+// SendHeartbeat records the constrained logical sender while Store.WithVerified
+// continues to verify the actual caller pane and canonical workspace.
+func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, to, body string) (Message, error) {
+	return m.sendWithKind(ctx, rt, to, body, "", "", false, "", "heartbeat")
+}
+
+func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind, from string) (Message, error) {
 	var msg Message
 	err := m.Store.WithVerified(ctx, rt, func(ws *os.Root, s Snapshot) error {
 		bound := false
@@ -325,9 +331,12 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		if err != nil {
 			return err
 		}
+		if from == "" {
+			from = s.Caller.Role
+		}
 		msg = Message{
 			Kind: kind,
-			ID:   identity.ID, From: s.Caller.Role, To: to,
+			ID:   identity.ID, From: from, To: to,
 			ReplyTo: replyTo, NeedsReply: needsReply, CreatedAt: identity.CreatedAt, Body: body,
 			GuidanceVersion: 3,
 		}

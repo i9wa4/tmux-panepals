@@ -47,7 +47,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat --to INTERFACE_ROLE or -- github-sync ISSUE_URL")
+		return options, errors.New("daemon requires -- heartbeat --from heartbeat --to INTERFACE_ROLE or -- github-sync ISSUE_URL")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -75,12 +75,12 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 	task := args[separator+1:]
 	switch {
 	case len(task) > 0 && task[0] == heartbeatRole:
-		if _, err := heartbeatTargetArgs(task[1:]); err != nil {
+		if _, err := heartbeatRouteArgs(task[1:]); err != nil {
 			return options, err
 		}
 	case len(task) == 2 && task[0] == "github-sync" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL after --")
+		return options, errors.New("daemon allows only heartbeat --from heartbeat --to INTERFACE_ROLE or github-sync ISSUE_URL after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -273,14 +273,22 @@ func daemonStartupPane(ctx context.Context, options daemonOptions) (string, stri
 	if options.Task == "github-sync" {
 		allowed = append(allowed, topology.InterfaceNode)
 	} else {
-		to, err := heartbeatTargetArgs(options.Args)
+		to, err := heartbeatRouteArgs(options.Args)
 		if err != nil {
 			return "", "", err
 		}
 		if err := validateHeartbeatTarget(topology, to); err != nil {
 			return "", "", err
 		}
-		allowed = append(allowed, heartbeatRole)
+		rt := workspace.Tmux{
+			Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
+			ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
+		}
+		snapshot, err := rt.Snapshot(ctx)
+		if err != nil {
+			return "", "", fmt.Errorf("heartbeat daemon startup: %w", err)
+		}
+		return rt.Pane, snapshot.Caller.Role, nil
 	}
 	rt := workspace.Tmux{
 		Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,

@@ -24,23 +24,23 @@ applicable results gain only additive optional `instruction`. Status follows §3
 
 ## 1. Commands and common rules
 
-| Command                                    | Purpose                                                                       |
-| ------------------------------------------ | ----------------------------------------------------------------------------- |
-| `launch-agents`                            | Explicitly create one preset team in a new window or session                  |
-| `refresh-status`                           | Collect one finite shared server snapshot                                     |
-| `get-status`                               | Read the saved explicit-server JSON snapshot                                  |
-| `get-status-oneline`                       | Render the same saved server snapshot as one human line                       |
-| `pop`                                      | Claim one own unread mail and return its final archive path                   |
-| `send-heredoc`                             | Send a new request or answer a claimed original request                       |
-| `heartbeat`                                | Send one reminder from the dedicated heartbeat pane to the verified interface |
-| `schedule-next heartbeat --to coordinator` | Query the selected interval for a foreground daemon                           |
-| `daemon -- heartbeat --to coordinator`     | Optional foreground loop invoking fresh CLI subprocesses                      |
-| `execute-heredoc`                          | Review and execute source in the caller's shell environment                   |
-| `approve-execution`                        | Send approval for one claimed execution request                               |
-| `decline-execution`                        | Send rejection for one claimed execution request                              |
-| `help [topic [reference]]`                 | Explain commands without initializing workspace state                         |
-| `version`                                  | Print name, version and commit as JSON                                        |
-| `resources`                                | Explicitly materialize the offline helper bundle                              |
+| Command                                                     | Purpose                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `launch-agents`                                             | Explicitly create one preset team in a new window or session              |
+| `refresh-status`                                            | Collect one finite shared server snapshot                                 |
+| `get-status`                                                | Read the saved explicit-server JSON snapshot                              |
+| `get-status-oneline`                                        | Render the same saved server snapshot as one human line                   |
+| `pop`                                                       | Claim one own unread mail and return its final archive path               |
+| `send-heredoc`                                              | Send a new request or answer a claimed original request                   |
+| `heartbeat`                                                 | Send one reminder from the verified caller pane to the verified interface |
+| `schedule-next heartbeat --from heartbeat --to coordinator` | Query the selected interval for a foreground daemon                       |
+| `daemon -- heartbeat --from heartbeat --to coordinator`     | Optional foreground loop invoking fresh CLI subprocesses                  |
+| `execute-heredoc`                                           | Review and execute source in the caller's shell environment               |
+| `approve-execution`                                         | Send approval for one claimed execution request                           |
+| `decline-execution`                                         | Send rejection for one claimed execution request                          |
+| `help [topic [reference]]`                                  | Explain commands without initializing workspace state                     |
+| `version`                                                   | Print name, version and commit as JSON                                    |
+| `resources`                                                 | Explicitly materialize the offline helper bundle                          |
 
 `help` and command help read Markdown directly without configuration, tmux,
 credentials, extraction or runtime mutation. `help <name>` and
@@ -61,18 +61,19 @@ options, unexpected positional arguments and removed options are errors.
 similarly named fixture-copy option is a separate development interface.
 
 `heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the selected
-`daemon.defaults.heartbeat.body`. `schedule-next heartbeat --to coordinator`
-returns JSON `command`, `every`, and RFC3339Nano `next_due_at` from the selected
+`daemon.defaults.heartbeat.body`.
+`schedule-next heartbeat --from heartbeat --to coordinator` returns JSON
+`command`, `every`, and RFC3339Nano `next_due_at` from the selected
 `daemon.defaults.heartbeat.every`.
-`daemon [--every <duration>] -- heartbeat --to coordinator` resolves the current
-CLI on each query and run, waits for one child to exit, and streams that child's
-stdout/stderr directly. An explicit empty `--config` is an error. Configured and
-explicit intervals must be at least one second; schedule-query output is limited
-to 4096 bytes. Overdue responses are rebased by one interval, and near-future
-responses are clamped to one second after the query. An immutable executable
-path may keep selecting an old CLI. These opt-in commands do not prove claim,
-substantive progress, or completion; heartbeat occurrence recovery and top-level
-team routing are not yet specified.
+`daemon [--every <duration>] -- heartbeat --from heartbeat --to coordinator`
+resolves the current CLI on each query and run, waits for one child to exit, and
+streams that child's stdout/stderr directly. An explicit empty `--config` is an
+error. Configured and explicit intervals must be at least one second;
+schedule-query output is limited to 4096 bytes. Overdue responses are rebased by
+one interval, and near-future responses are clamped to one second after the
+query. An immutable executable path may keep selecting an old CLI. These opt-in
+commands do not prove claim, substantive progress, or completion; heartbeat
+occurrence recovery and top-level team routing are not yet specified.
 
 `launch-agents <preset>` launches from the current directory on the `TMUX`
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
