@@ -221,7 +221,7 @@ POSTMAN_TEST_PUBLIC_ARGS='["github-sync","`+issue+`"]' exec "$PANE_TEST_CLI" -te
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Close()
+	defer func() { _ = holder.Close() }()
 	lock := func() {
 		t.Helper()
 		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {

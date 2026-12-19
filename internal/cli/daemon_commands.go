@@ -118,7 +118,7 @@ func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error
 	if options.Task == "github-sync" {
 		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
 		cmd.Stderr = stderr
-		defer stderr.Flush()
+		defer func() { _ = stderr.Flush() }()
 	} else {
 		cmd.Stderr = os.Stderr
 	}

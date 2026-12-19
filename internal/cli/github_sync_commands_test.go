@@ -20,7 +20,7 @@ func TestRetryWorkspaceAdmissionRealFlockReleaseAndDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Close()
+	defer func() { _ = holder.Close() }()
 	lock := func() {
 		t.Helper()
 		if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
@@ -35,14 +35,14 @@ func TestRetryWorkspaceAdmissionRealFlockReleaseAndDeadline(t *testing.T) {
 		if err != nil {
 			return true, err
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 			if errors.Is(err, syscall.EWOULDBLOCK) {
 				return true, workspace.ErrBusy
 			}
 			return true, err
 		}
-		defer syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		defer func() { _ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN) }()
 		committed++
 		return false, nil
 	}
