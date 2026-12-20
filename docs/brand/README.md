@@ -14,10 +14,9 @@ it into three panes. Read `>_` and `_<` as a prompt and its reflection,
 then look at the curved underscores. The two prompts are smiling at each
 other.
 
-The design pairs the terminal and faces from sketch 01B with the envelope
-from 01D. Green recalls tmux and navy evokes a dark terminal. The rounded
-lettering follows IssuePals. Every letter is an SVG path, so the logo
-needs no installed font.
+Green recalls tmux and navy evokes a dark terminal. The rounded lettering
+matches IssuePals. Every letter is an SVG path, so the logo needs no
+installed font.
 
 ## 2. Colors
 
