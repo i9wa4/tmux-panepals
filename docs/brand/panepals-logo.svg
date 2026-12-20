@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 376 96" width="376" height="96" role="img" aria-label="PanePals">
+  <g id="terminal">
+    <rect y="10" width="96" height="76" rx="14" fill="#0b162f"/>
+    <g fill="#00e51b">
+      <circle cx="14" cy="17.5" r="3.25"/>
+      <circle cx="25" cy="17.5" r="3.25"/>
+      <circle cx="36" cy="17.5" r="3.25"/>
+    </g>
+    <rect x="5" y="25" width="86" height="56" rx="8" fill="#00a10a"/>
+    <path fill="#12213e" d="M46 25H83Q91 25 91 33V54H46Z"/>
+    <g fill="none" stroke="#fff">
+      <path stroke-width="2.5" d="M46 25V81M46 54H91M46 59L66.5 69Q68.5 70 70.5 69L91 59"/>
+      <path stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"
+        d="M12 41L19.5 46L12 51M26 54Q31.5 56.5 37 54M84 32L77 36.5L84 41M56 43Q61 45.5 66 43"/>
+    </g>
+  </g>
+  <style>@media (prefers-color-scheme: dark) { #pane { stroke: #f0f6fc } #pals { stroke: #57df76 } }</style>
+  <g fill="none" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path id="pane" stroke="#15233d"
+      d="M116 67V29h14c17 0 17 23 0 23h-14M177 41v26m0-13a13 13 0 1 1-26 0 13 13 0 1 1 26 0ZM190 67V52c0-15 22-15 22 0v15M224 54h24c0-19-25-18-25 0 0 13 14 18 23 10"/>
+    <path id="pals" stroke="#008e13"
+      d="M261 67V29h14c17 0 17 23 0 23h-14M321 41v26m0-13a13 13 0 1 1-26 0 13 13 0 1 1 26 0ZM334 27v40M364 43c-6-5-18-3-18 3 0 9 19 4 19 14 0 8-13 10-21 4"/>
+  </g>
+</svg>

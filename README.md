@@ -1,6 +1,8 @@
-# PanePals
+# ![PanePals](docs/brand/panepals-logo.svg)
 
 A toolkit for autonomous AI agents to collaborate as pen pals in tmux.
+[Why an envelope?](docs/brand/)
+
 An optional foreground `daemon`
 wrapper can invoke fresh heartbeat CLI processes on a selected interval.
 
