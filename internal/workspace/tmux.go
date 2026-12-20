@@ -26,6 +26,49 @@ type Tmux struct {
 	ConfigPath        string
 	BuiltinConfig     bool
 	ConfigFingerprint string
+	// AllowPlainCaller is used only by scheduler commands. It verifies the
+	// invoking native pane without treating its title as a routing role.
+	AllowPlainCaller bool
+	// HeartbeatTarget selects the only role whose ambiguity can block this
+	// reminder. A populated owner pins it to the first verified native pane.
+	HeartbeatTarget Binding
+	// HeartbeatCaller pins the physical pane and workspace across rechecks.
+	HeartbeatCaller CallerIdentity
+}
+
+// CallerIdentity is the physical heartbeat caller, independent of its title.
+type CallerIdentity struct {
+	Root    string
+	Binding Binding
+}
+
+// Verify checks a daemon's original caller before launching another child.
+func (c CallerIdentity) Verify(ctx context.Context, home string) error {
+	t := Tmux{Socket: c.Binding.Owner.Server, Pane: c.Binding.Owner.Pane, Home: home}
+	_, err := t.physicalCaller(ctx, c)
+	return err
+}
+
+func (t Tmux) physicalCaller(ctx context.Context, expected CallerIdentity) (CallerIdentity, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	desc, err := t.describe(ctx, t.Socket, t.Pane)
+	if err != nil {
+		return CallerIdentity{}, err
+	}
+	return t.callerIdentity(desc, expected)
+}
+
+func (t Tmux) callerIdentity(desc tmuxDescription, expected CallerIdentity) (CallerIdentity, error) {
+	root, err := CanonicalRoot(desc.root, t.Home)
+	if err != nil {
+		return CallerIdentity{}, err
+	}
+	fresh := CallerIdentity{Root: root, Binding: Binding{Owner: desc.owner, PanePID: desc.panePID}}
+	if expected != (CallerIdentity{}) && fresh != expected {
+		return CallerIdentity{}, fmt.Errorf("%w: heartbeat caller identity changed", ErrUnknown)
+	}
+	return fresh, nil
 }
 
 // Snapshot is fresh runtime evidence, not a durable registration or a lock.
@@ -35,6 +78,8 @@ type Snapshot struct {
 	BuiltinConfig     bool
 	ConfigFingerprint string
 	Caller            Binding
+	PlainCaller       bool
+	HeartbeatTarget   Binding
 	Bindings          []Binding
 	// AbsentRoles are configured roles proven absent by a complete native pane
 	// enumeration. A failed enumeration returns an error instead.
@@ -70,10 +115,11 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	root, err := CanonicalRoot(first.root, t.Home)
+	identity, err := t.callerIdentity(first, t.HeartbeatCaller)
 	if err != nil {
 		return Snapshot{}, err
 	}
+	root := identity.Root
 	out, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", first.owner.Session,
 		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
 	if err != nil {
@@ -85,6 +131,28 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 6 || fields[0] != first.owner.Session || !nativeID(fields[1], '%') {
 			return Snapshot{}, fmt.Errorf("%w: malformed native pane identity", ErrUnknown)
+		}
+		if fields[1] == t.Pane && t.AllowPlainCaller {
+			if fields[3] != "0" || !positivePID(fields[4]) || fields[4] != first.panePID {
+				return Snapshot{}, fmt.Errorf("%w: malformed plain caller identity", ErrUnknown)
+			}
+			peerRoot, rootErr := CanonicalRoot(fields[5], t.Home)
+			if rootErr != nil || peerRoot != root {
+				return Snapshot{}, fmt.Errorf("%w: plain caller workspace changed", ErrUnknown)
+			}
+			result.Caller = identity.Binding
+			result.PlainCaller = true
+			if t.HeartbeatTarget.Role != "" {
+				// The caller's title supplies no role evidence. A separately
+				// verified same-pane pin still competes with other candidates.
+				candidate := result.Caller
+				candidate.Role = t.HeartbeatTarget.Role
+				if candidate == t.HeartbeatTarget {
+					result.Bindings = append(result.Bindings, candidate)
+					liveRoles[candidate.Role] = true
+				}
+				continue
+			}
 		}
 		// Heartbeat is a logical mail sender, not a physical role binding.
 		// Arbitrary panes with that title must not create a singleton gate.
@@ -113,8 +181,13 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 		item := Binding{Role: fields[2], Owner: owner, PanePID: fields[4]}
 		result.Bindings = append(result.Bindings, item)
 		liveRoles[fields[2]] = true
-		if fields[1] == t.Pane {
+		if fields[1] == t.Pane && !t.AllowPlainCaller {
 			result.Caller = item
+		}
+	}
+	if t.HeartbeatTarget.Role != "" {
+		if err := result.scopeHeartbeat(t.HeartbeatTarget); err != nil {
+			return Snapshot{}, err
 		}
 	}
 	if err := ValidateBindings(result.Bindings); err != nil {
@@ -129,10 +202,43 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 		return Snapshot{}, fmt.Errorf("%w: caller pane has no unique configured role", ErrUnknown)
 	}
 	last, err := t.describe(ctx, t.Socket, t.Pane)
+	if t.HeartbeatTarget.Role != "" {
+		last.role = first.role
+	}
 	if err != nil || first != last {
 		return Snapshot{}, fmt.Errorf("%w: runtime changed during verification", ErrUnknown)
 	}
 	return result, nil
+}
+
+// scopeHeartbeat keeps unique live roles for registration and requires one
+// verified target. Ambiguous off-route panes cannot become routing bindings.
+func (s *Snapshot) scopeHeartbeat(pin Binding) error {
+	counts, panes := map[string]int{}, map[string]bool{}
+	for _, b := range s.Bindings {
+		if panes[b.Owner.Pane] {
+			return errors.New("ambiguous role or pane binding")
+		}
+		panes[b.Owner.Pane] = true
+		counts[b.Role]++
+		if b.Role == pin.Role {
+			s.HeartbeatTarget = b
+		}
+	}
+	if counts[pin.Role] > 1 {
+		return errors.New("ambiguous role or pane binding")
+	}
+	if counts[pin.Role] == 0 || (pin.Owner != (Owner{}) && s.HeartbeatTarget != pin) {
+		return fmt.Errorf("%w: heartbeat recipient has no matching verified local binding", ErrUnknown)
+	}
+	unique := s.Bindings[:0]
+	for _, b := range s.Bindings {
+		if counts[b.Role] == 1 {
+			unique = append(unique, b)
+		}
+	}
+	s.Bindings = unique
+	return nil
 }
 
 // FindUniqueRolePane selects a live role pane in the invoking plain pane's

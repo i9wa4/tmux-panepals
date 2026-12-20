@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 
 	"github.com/i9wa4/tmux-panepals/internal/binding"
@@ -57,6 +58,55 @@ func DefaultStateRoot(home, xdg string) (string, error) {
 		return "", errors.New("XDG_STATE_HOME must be absolute")
 	}
 	return filepath.Join(xdg, "panepals"), nil
+}
+
+// HeartbeatSnapshot admits the invoking pane as recipient only if its own
+// private registration already has the exact native owner and role binding.
+// The caller is still verified physically and participates in target ambiguity.
+func (s Store) HeartbeatSnapshot(ctx context.Context, t Tmux) (Snapshot, error) {
+	identity, err := t.physicalCaller(ctx, t.HeartbeatCaller)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	t.HeartbeatCaller = identity
+	candidate := identity.Binding
+	candidate.Role = t.HeartbeatTarget.Role
+	err = s.withReadWorkspace(ctx, identity.Root, func(ws *os.Root) error {
+		dir, err := privateDir(ws, "runtime", false)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = dir.Close() }()
+		var saved runtimeRecord
+		if err := readJSON(dir, "binding.json", &saved); err != nil {
+			return err
+		}
+		if saved.provesCallerBinding(candidate) {
+			t.HeartbeatTarget = candidate
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Snapshot{}, err
+	}
+	return t.Snapshot(ctx)
+}
+
+func (r runtimeRecord) provesCallerBinding(target Binding) bool {
+	if r.Version != 1 || !r.Owner.valid() || r.Owner != target.Owner ||
+		ValidateBindings(r.Bindings) != nil || !slices.Contains(r.Bindings, target) {
+		return false
+	}
+	for _, b := range r.Bindings {
+		if !sameRuntime(r.Owner, b.Owner) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s Snapshot) samePaneHeartbeat() bool {
+	return s.HeartbeatTarget.Role != "" && s.HeartbeatTarget.Owner == s.Caller.Owner
 }
 
 // WithVerified holds a nonblocking interprocess lock only through registration
@@ -136,7 +186,8 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 		return err
 	}
 	freshName, err := validateSnapshot(fresh)
-	if err != nil || freshName != name || fresh.Root != first.Root || !sameRuntime(first.Caller.Owner, fresh.Caller.Owner) {
+	if err != nil || freshName != name || fresh.Root != first.Root || !sameRuntime(first.Caller.Owner, fresh.Caller.Owner) ||
+		first.HeartbeatTarget != fresh.HeartbeatTarget {
 		return fmt.Errorf("%w: runtime changed before workspace lock", ErrUnknown)
 	}
 	if err := ctx.Err(); err != nil {
@@ -147,6 +198,9 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 	}
 	ws, err := privateDir(base, name, false)
 	if errors.Is(err, os.ErrNotExist) {
+		if fresh.samePaneHeartbeat() {
+			return fmt.Errorf("%w: heartbeat recipient has no matching verified local binding", ErrUnknown)
+		}
 		if err := s.createWorkspace(base, name, fresh); err != nil {
 			return err
 		}
@@ -174,11 +228,17 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 				}
 			}
 		}
+		if readErr == nil && fresh.samePaneHeartbeat() && !previous.provesCallerBinding(fresh.HeartbeatTarget) {
+			readErr = fmt.Errorf("%w: heartbeat recipient has no matching verified local binding", ErrUnknown)
+		}
 		if readErr == nil {
 			_, _, readErr = ResolveOwner(&previous.Owner, fresh.Caller.Owner,
 				func(owner Owner) (Liveness, error) { return rt.Probe(ctx, owner) })
 		}
-		if readErr == nil {
+		// A scoped heartbeat in an existing runtime uses the ordinary
+		// registry without refreshing its owner or any member. New runtimes
+		// have already passed ResolveOwner and start with fresh bindings.
+		if readErr == nil && (fresh.HeartbeatTarget.Role == "" || !sameRuntime(previous.Owner, fresh.Caller.Owner)) {
 			readErr = replaceJSON(runtimeDir, "binding.json", runtimeRecord{1, fresh.Caller.Owner, fresh.Bindings})
 		}
 		_ = runtimeDir.Close()
@@ -208,6 +268,12 @@ func validateSnapshot(s Snapshot) (string, error) {
 		if b == s.Caller {
 			found = true
 		}
+	}
+	if s.PlainCaller && s.Caller.Role == "" && s.Caller.PanePID != "" &&
+		sameRuntime(s.Bindings[0].Owner, s.Caller.Owner) {
+		found = true
+	} else if s.PlainCaller {
+		found = false
 	}
 	if !found {
 		return "", ErrUnknown

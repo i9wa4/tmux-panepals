@@ -13,22 +13,28 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/i9wa4/tmux-panepals/internal/binding"
 	"github.com/i9wa4/tmux-panepals/internal/config"
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-const heartbeatRole = "heartbeat"
+const (
+	heartbeatRole      = "heartbeat"
+	heartbeatCallerEnv = "PANEPALS_DAEMON_HEARTBEAT_CALLER"
+)
 
-var errHeartbeatRouteRequired = errors.New("heartbeat requires --from heartbeat --to INTERFACE_ROLE; for example: panepals heartbeat --from heartbeat --to coordinator")
+var errHeartbeatRouteRequired = errors.New("heartbeat requires --from SOURCE --to RECIPIENT; --from heartbeat is forbidden")
 
-func heartbeatRouteArgs(args []string) (string, error) {
+type heartbeatRoute struct{ from, to string }
+
+func heartbeatRouteArgs(args []string) (heartbeatRoute, error) {
 	return parseHeartbeatRouteArgs(args, false)
 }
 
 // parseHeartbeatRouteArgs is shared by direct heartbeat, daemon and
 // schedule-next. Only the direct command accepts its common --config option.
-func parseHeartbeatRouteArgs(args []string, allowConfig bool) (string, error) {
+func parseHeartbeatRouteArgs(args []string, allowConfig bool) (heartbeatRoute, error) {
 	fs := flag.NewFlagSet("heartbeat", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	from := fs.String("from", "", "logical heartbeat sender")
@@ -37,20 +43,27 @@ func parseHeartbeatRouteArgs(args []string, allowConfig bool) (string, error) {
 		fs.String("config", "", "selected panepals.md")
 	}
 	if err := ValidateFlagDuplicates(fs, args); err != nil {
-		return "", err
+		return heartbeatRoute{}, err
 	}
 	if err := fs.Parse(args); err != nil {
-		return "", err
+		return heartbeatRoute{}, err
 	}
-	if fs.NArg() != 0 || *from != heartbeatRole || *to == "" || strings.HasPrefix(*to, "-") {
-		return "", errHeartbeatRouteRequired
+	if fs.NArg() != 0 || *from == "" || *from == heartbeatRole || !binding.ValidateNodeName(*from) ||
+		!binding.ValidateNodeName(*to) || strings.HasPrefix(*to, "-") {
+		return heartbeatRoute{}, errHeartbeatRouteRequired
 	}
-	return *to, nil
+	return heartbeatRoute{from: *from, to: *to}, nil
 }
 
-func validateHeartbeatTarget(topology config.WorkspaceTopology, to string) error {
-	if to == heartbeatRole || to != topology.InterfaceNode || !slices.Contains(topology.Edges[heartbeatRole], to) {
-		return errors.New("heartbeat --to must name the configured interface_node with an outgoing edge from heartbeat")
+func validateHeartbeatTarget(topology config.WorkspaceTopology, builtin bool, route heartbeatRoute) error {
+	if route.from == "remote" {
+		if route.to == topology.InterfaceNode && (builtin || topology.ExternalRoot != "") {
+			return nil
+		}
+		return errors.New("heartbeat remote sender requires the reserved remote to interface route")
+	}
+	if route.to == heartbeatRole || !slices.Contains(topology.Edges[route.from], route.to) {
+		return errors.New("heartbeat requires a configured directed edge from --from to --to")
 	}
 	return nil
 }
@@ -63,7 +76,7 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	var c *workspaceCommand
 	out := mailOutput{trace: trace, facts: diagnostic.Facts{Mail: "not_attempted", Capture: "not_attempted", Notification: "not_attempted"}}
 	defer func() { retErr = finishMail(c, &out, retErr) }()
-	routeTo, err := parseHeartbeatRouteArgs(args, true)
+	route, err := parseHeartbeatRouteArgs(args, true)
 	if err != nil {
 		return err
 	}
@@ -87,7 +100,14 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	}
 	ctx, cancel := context.WithTimeout(diagnostic.With(context.Background(), trace), 10*time.Second)
 	defer cancel()
-	opened, err := openWorkspaceCommand(ctx, source)
+	var expected workspace.CallerIdentity
+	if raw := os.Getenv(heartbeatCallerEnv); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &expected); err != nil || expected.Root == "" ||
+			expected.Binding.PanePID == "" || expected.Binding.Role != "" {
+			return errors.New("invalid daemon heartbeat caller identity")
+		}
+	}
+	opened, err := openWorkspaceCommandWithPlainCaller(ctx, source, route, expected)
 	if err != nil {
 		return err
 	}
@@ -100,17 +120,14 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 		return errors.New("heartbeat default body is absent from selected panepals.md")
 	}
 
-	if err := validateHeartbeatTarget(c.topology, routeTo); err != nil {
-		return err
-	}
-	if err := c.prepareRecipientContext(ctx, routeTo, false); err != nil {
+	if err := c.prepareRecipientContext(ctx, route.to, false); err != nil {
 		return err
 	}
 	out.RefreshEligible = true
 	var msg workspace.Message
 	err = retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var sendErr error
-		msg, sendErr = c.mail.SendHeartbeat(ctx, c.boundRuntime(), routeTo, body)
+		msg, sendErr = c.mail.SendHeartbeat(ctx, c.boundRuntime(), route.from, route.to, body)
 		return msg.ID == "", sendErr
 	})
 	if err == nil {
@@ -120,7 +137,7 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 			out.Notification = &notice
 		}
 	}
-	noteMessage(trace, msg, heartbeatRole)
+	noteMessage(trace, msg, route.from)
 	if err == nil {
 		out.facts.Mail = "committed"
 	} else {
@@ -149,23 +166,23 @@ func RunScheduleNext(args []string) error {
 	task := f.fs.Arg(0)
 	// The daemon passes the child's whole argv; only the task selects a default.
 	heartbeat := task == heartbeatRole
-	var to string
+	var route heartbeatRoute
 	if heartbeat {
-		to, err = heartbeatRouteArgs(f.fs.Args()[1:])
+		route, err = heartbeatRouteArgs(f.fs.Args()[1:])
 		if err != nil {
 			return err
 		}
 	}
 	githubSync := f.fs.NArg() == 2 && task == "sync-gh-issue" && f.fs.Arg(1) != ""
 	if !heartbeat && !githubSync {
-		return errors.New("schedule-next requires heartbeat --from heartbeat --to INTERFACE_ROLE or sync-gh-issue ISSUE_URL")
+		return errors.New("schedule-next requires heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL")
 	}
 	topology, err := source.Load(context.Background())
 	if err != nil {
 		return err
 	}
 	if heartbeat {
-		if err := validateHeartbeatTarget(topology, to); err != nil {
+		if err := validateHeartbeatTarget(topology, source.Builtin, route); err != nil {
 			return err
 		}
 	}

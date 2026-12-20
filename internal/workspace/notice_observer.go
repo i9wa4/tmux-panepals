@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -76,12 +77,24 @@ const (
 	noticeSmallChangeLines = 4
 )
 
-func (s Store) observedNotice(ctx context.Context, _ Runtime, transport observedNotifier, target Binding, msg Message) error {
+func (s Store) verifySamePaneNotice(ctx context.Context, rt Runtime, msg Message) error {
+	if msg.noticeTarget.Role == "" || msg.noticeTarget.Owner != msg.noticeCaller.Owner {
+		return nil
+	}
+	return retryNoticeAdmission(ctx, func() error {
+		return s.withNoticeView(ctx, rt, msg, func(*os.Root, Snapshot) error { return nil })
+	})
+}
+
+func (s Store) observedNotice(ctx context.Context, rt Runtime, transport observedNotifier, target Binding, msg Message) error {
 	inputCtx, cancel := context.WithTimeout(ctx, NoticeInputBudget)
 	defer cancel()
 	trace := diagnostic.From(ctx)
 	base, err := noticeObservation(inputCtx, transport, target)
 	if err != nil {
+		return err
+	}
+	if err := s.verifySamePaneNotice(inputCtx, rt, msg); err != nil {
 		return err
 	}
 	pasteSpan := trace.Start("notification_paste")
@@ -113,6 +126,9 @@ func (s Store) observedNotice(ctx context.Context, _ Runtime, transport observed
 			if err != nil {
 				return err
 			}
+		}
+		if err := s.verifySamePaneNotice(inputCtx, rt, msg); err != nil {
+			return err
 		}
 		submitSpan := trace.Start("notification_submit")
 		err = transport.enterNotice(inputCtx, target)

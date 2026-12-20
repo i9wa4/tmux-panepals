@@ -24,8 +24,8 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 	if !slices.Contains(topology.Edges["review-peer"], "approver") || slices.Contains(topology.Edges["agent"], "approver") {
 		t.Fatal("unexpected builtin approval routes", topology.Edges)
 	}
-	if !slices.Contains(topology.Edges["heartbeat"], topology.InterfaceNode) {
-		t.Fatal("builtin heartbeat route missing", topology.Edges)
+	if slices.Contains(topology.Edges["heartbeat"], topology.InterfaceNode) {
+		t.Fatal("builtin heartbeat role must not be a routing endpoint", topology.Edges)
 	}
 	policy, err := topology.RecipientPolicy(ctx, path)
 	if err != nil {

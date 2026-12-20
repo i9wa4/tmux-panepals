@@ -1,14 +1,14 @@
-# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from heartbeat --to INTERFACE_ROLE | sync-gh-issue ISSUE_URL
+# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from SOURCE --to RECIPIENT | sync-gh-issue ISSUE_URL
 
 Opt-in foreground scheduler for one command, either
-`heartbeat --from heartbeat --to <interface-role>` or `sync-gh-issue ISSUE_URL`.
-Start it in a tmux pane. Startup loads the selected configuration and verifies
-the physical caller's native server, session, pane and canonical workspace.
-Heartbeat uses that ordinary configured role pane while recording `heartbeat`
-as the logical sender. Zero or multiple panes titled `heartbeat` do not affect
-startup. GitHub sync retains its interface-role selection: from an ordinary
-pane it requires exactly one live eligible interface pane in the same session
-and workspace. The `startup caller` line names the physical role. Each child
+`heartbeat --from <source> --to <recipient>` or `sync-gh-issue ISSUE_URL`. Start
+it in a tmux pane. Startup loads the selected configuration and verifies the
+physical caller's native server, session, pane and canonical workspace.
+Heartbeat accepts an ordinary caller and requires one live recipient role pane.
+It records the configured logical sender. The heartbeat startup line names the
+physical caller pane. GitHub sync retains its interface-role selection: from an
+ordinary pane it requires exactly one live eligible interface pane in the same
+session and workspace. Its startup line names that role and pane. Each child
 rechecks identity and route. With the embedded configuration, `sync-gh-issue`
 derives its private mailbox from the verified interface; see
 `panepals help sync-gh-issue`.

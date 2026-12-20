@@ -28,7 +28,8 @@ type daemonOptions struct {
 	Task   string
 	// Args follows the task and is passed through unchanged to the child and
 	// to the schedule query. Heartbeat startup also verifies its destination.
-	Args []string
+	Args            []string
+	heartbeatCaller workspace.CallerIdentity
 }
 
 // The child has already written its own stderr. The public CLI must forward
@@ -47,7 +48,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat --from heartbeat --to INTERFACE_ROLE or -- sync-gh-issue ISSUE_URL")
+		return options, errors.New("daemon requires -- heartbeat --from SOURCE --to RECIPIENT or -- sync-gh-issue ISSUE_URL")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -80,7 +81,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	case len(task) == 2 && task[0] == "sync-gh-issue" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat --from heartbeat --to INTERFACE_ROLE or sync-gh-issue ISSUE_URL after --")
+		return options, errors.New("daemon allows only heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -175,6 +176,20 @@ func boundedDaemonDue(now, due time.Time, every time.Duration) time.Time {
 }
 
 func daemonRunChild(ctx context.Context, options daemonOptions) error {
+	var heartbeatIdentity []byte
+	if options.heartbeatCaller != (workspace.CallerIdentity{}) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		if err := options.heartbeatCaller.Verify(ctx, home); err != nil {
+			return fmt.Errorf("heartbeat daemon child admission: %w", err)
+		}
+		heartbeatIdentity, err = json.Marshal(options.heartbeatCaller)
+		if err != nil {
+			return err
+		}
+	}
 	path, err := exec.LookPath("panepals")
 	if err != nil {
 		return err
@@ -188,6 +203,9 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 	cmd := exec.CommandContext(ctx, path, args...)
 	if options.Pane != "" {
 		cmd.Env = append(os.Environ(), "TMUX_PANE="+options.Pane)
+	}
+	if len(heartbeatIdentity) != 0 {
+		cmd.Env = append(cmd.Env, heartbeatCallerEnv+"="+string(heartbeatIdentity))
 	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
 	var stdout, stderr *daemonGithubSyncLog
@@ -245,9 +263,9 @@ func daemonLoop(ctx context.Context, next func(context.Context) (time.Time, erro
 	}
 }
 
-// daemonStartupPane binds a plain-pane invocation to one existing role pane.
-// The actual work child rechecks identity, edges and destinations as usual.
-func daemonStartupPane(ctx context.Context, options daemonOptions) (string, string, error) {
+// daemonStartupPane verifies the heartbeat caller and destination, or selects
+// the configured interface for sync. The child rechecks its own route.
+func daemonStartupPane(ctx context.Context, options *daemonOptions) (string, string, error) {
 	f := newWorkspaceFlags("daemon")
 	args := []string{}
 	if options.Config != "" {
@@ -256,6 +274,18 @@ func daemonStartupPane(ctx context.Context, options daemonOptions) (string, stri
 	source, err := f.source(args)
 	if err != nil {
 		return "", "", err
+	}
+	if options.Task == heartbeatRole {
+		route, err := heartbeatRouteArgs(options.Args)
+		if err != nil {
+			return "", "", err
+		}
+		opened, err := openWorkspaceCommandWithPlainCaller(ctx, source, route, workspace.CallerIdentity{})
+		if err != nil {
+			return "", "", fmt.Errorf("heartbeat daemon startup: %w", err)
+		}
+		options.heartbeatCaller = opened.runtime.HeartbeatCaller
+		return opened.runtime.Pane, "", nil
 	}
 	topology, err := source.Load(ctx)
 	if err != nil {
@@ -269,40 +299,19 @@ func daemonStartupPane(ctx context.Context, options daemonOptions) (string, stri
 	if err != nil {
 		return "", "", err
 	}
-	allowed := []string{}
-	if options.Task == "sync-gh-issue" {
-		allowed = append(allowed, topology.InterfaceNode)
-	} else {
-		to, err := heartbeatRouteArgs(options.Args)
-		if err != nil {
-			return "", "", err
-		}
-		if err := validateHeartbeatTarget(topology, to); err != nil {
-			return "", "", err
-		}
-		rt := workspace.Tmux{
-			Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
-			ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
-		}
-		snapshot, err := rt.Snapshot(ctx)
-		if err != nil {
-			return "", "", fmt.Errorf("heartbeat daemon startup: %w", err)
-		}
-		return rt.Pane, snapshot.Caller.Role, nil
-	}
 	rt := workspace.Tmux{
 		Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
 		ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
 	}
-	pane, role, err := rt.FindUniqueRolePane(ctx, allowed)
+	pane, role, err := rt.FindUniqueRolePane(ctx, []string{topology.InterfaceNode})
 	if err != nil {
 		return "", "", fmt.Errorf("%s daemon startup: %w", options.Task, err)
 	}
 	return pane, role, nil
 }
 
-// RunDaemon is a foreground scheduler. At startup it resolves one verified
-// role pane; the work child still owns current config, identity and delivery.
+// RunDaemon is a foreground scheduler. It verifies the startup pane; the
+// work child still owns current config, identity and delivery.
 func RunDaemon(args []string) error {
 	options, err := parseDaemonArgs(args)
 	if err != nil {
@@ -310,7 +319,7 @@ func RunDaemon(args []string) error {
 	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()
-	pane, role, err := daemonStartupPane(ctx, options)
+	pane, role, err := daemonStartupPane(ctx, &options)
 	if err != nil {
 		if options.Task == "sync-gh-issue" {
 			detail := strings.TrimPrefix(err.Error(), "sync-gh-issue daemon startup: ")
@@ -323,7 +332,7 @@ func RunDaemon(args []string) error {
 	if options.Task == "sync-gh-issue" {
 		_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "INFO"), "startup caller %s pane %s\n", role, pane)
 	} else {
-		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller %s pane %s\n", role, pane)
+		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller pane %s\n", pane)
 	}
 	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
 		due, err := daemonNextDue(ctx, options)

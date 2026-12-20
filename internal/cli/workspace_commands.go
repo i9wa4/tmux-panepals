@@ -139,6 +139,10 @@ func (f workspaceFlagSet) source(args []string) (config.Source, error) {
 }
 
 func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceCommand, error) {
+	return openWorkspaceCommandWithPlainCaller(ctx, source, heartbeatRoute{}, workspace.CallerIdentity{})
+}
+
+func openWorkspaceCommandWithPlainCaller(ctx context.Context, source config.Source, heartbeat heartbeatRoute, expected workspace.CallerIdentity) (workspaceCommand, error) {
 	var c workspaceCommand
 	configSpan := diagnostic.From(ctx).Start("configuration")
 	topology, err := source.Load(ctx)
@@ -155,14 +159,42 @@ func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceC
 		return c, errors.New("TMUX must contain an absolute native tmux socket")
 	}
 	rt := workspace.Tmux{Socket: server.Socket, ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology), Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes}
+	if heartbeat.to != "" {
+		if err := validateHeartbeatTarget(topology, source.Builtin, heartbeat); err != nil {
+			return c, err
+		}
+		rt.AllowPlainCaller = true
+		rt.HeartbeatTarget.Role = heartbeat.to
+		rt.HeartbeatCaller = expected
+	}
+	root, err := workspace.DefaultStateRoot(home, os.Getenv("XDG_STATE_HOME"))
+	if err != nil {
+		return c, err
+	}
+	store := workspace.Store{StateRoot: root}
 	identitySpan := diagnostic.From(ctx).Start("identity")
-	snapshot, err := rt.Snapshot(ctx)
+	var snapshot workspace.Snapshot
+	if heartbeat.to == "" {
+		snapshot, err = rt.Snapshot(ctx)
+	} else {
+		identityCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		err = retryWorkspaceAdmission(identityCtx, func() (bool, error) {
+			var snapshotErr error
+			snapshot, snapshotErr = store.HeartbeatSnapshot(identityCtx, rt)
+			return true, snapshotErr
+		})
+	}
 	identitySpan.Error(err)
 	if err != nil {
 		return c, err
 	}
 	if server.PID != 0 && !strings.HasPrefix(snapshot.Caller.Owner.Incarnation, fmt.Sprintf("%d:", server.PID)) {
 		return c, errors.New("explicit server PID disagrees with native caller")
+	}
+	rt.HeartbeatTarget = snapshot.HeartbeatTarget
+	if snapshot.PlainCaller {
+		rt.HeartbeatCaller = workspace.CallerIdentity{Root: snapshot.Root, Binding: snapshot.Caller}
 	}
 	configured := false
 	for _, node := range topology.Nodes {
@@ -171,14 +203,10 @@ func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceC
 			break
 		}
 	}
-	if !configured {
+	if !configured && !snapshot.PlainCaller {
 		return c, errors.New("caller is not a configured topology node")
 	}
-	root, err := workspace.DefaultStateRoot(home, os.Getenv("XDG_STATE_HOME"))
-	if err != nil {
-		return c, err
-	}
-	return workspaceCommand{topologyPath: source.Path, source: source, topology: topology, runtime: rt, mail: workspace.Mail{Store: workspace.Store{StateRoot: root}}, caller: snapshot}, nil
+	return workspaceCommand{topologyPath: source.Path, source: source, topology: topology, runtime: rt, mail: workspace.Mail{Store: store}, caller: snapshot}, nil
 }
 
 func (c workspaceCommand) permits(to string) bool {

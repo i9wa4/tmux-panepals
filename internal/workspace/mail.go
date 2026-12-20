@@ -35,7 +35,10 @@ type Mail struct {
 type Message struct {
 	// noticeCaller is a transaction-local proof of the physical heartbeat
 	// sender. It is never persisted in a mail record or recipient archive.
-	noticeCaller        Binding
+	noticeCaller Binding
+	// noticeTarget is the exact native recipient from the committed scoped
+	// heartbeat. Like noticeCaller it exists only for this live attempt.
+	noticeTarget        Binding
 	External            *ExternalMessage `json:"external,omitempty"`
 	Context             *ArchiveContext  `json:"context,omitempty"`
 	Kind                string           `json:"kind,omitempty"`
@@ -100,7 +103,7 @@ func validateMessage(msg Message) error {
 	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" && msg.Kind != "heartbeat" {
 		return errors.New("invalid message kind")
 	}
-	if msg.Kind == "heartbeat" && (msg.From != "heartbeat" || msg.External != nil ||
+	if msg.Kind == "heartbeat" && (msg.External != nil ||
 		msg.FromSession != "" || msg.ToSession != "" || msg.NeedsReply || msg.InputRequestID != "" ||
 		msg.ReplyTo != "" || msg.FillsInputRequestID != "" || len(msg.Replies) != 0) {
 		return errors.New("invalid heartbeat message")
@@ -300,13 +303,19 @@ func (m Mail) SendWithReply(ctx context.Context, rt Runtime, to, body, replyTo, 
 
 // SendHeartbeat records the constrained logical sender while Store.WithVerified
 // continues to verify the actual caller pane and canonical workspace.
-func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, to, body string) (Message, error) {
-	return m.sendWithKind(ctx, rt, to, body, "", "", false, "heartbeat", "heartbeat")
+func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, from, to, body string) (Message, error) {
+	if from == "heartbeat" || !binding.ValidateNodeName(from) {
+		return Message{}, errors.New("invalid heartbeat sender")
+	}
+	return m.sendWithKind(ctx, rt, to, body, "", "", false, "heartbeat", from)
 }
 
 func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind, from string) (Message, error) {
 	var msg Message
 	err := m.Store.WithVerified(ctx, rt, func(ws *os.Root, s Snapshot) error {
+		if kind == "heartbeat" && s.HeartbeatTarget.Role != "" && s.HeartbeatTarget.Role != to {
+			return ErrUnknown
+		}
 		bound := false
 		for _, b := range s.Bindings {
 			if b.Role == to {
@@ -368,6 +377,7 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		}
 		if kind == "heartbeat" {
 			msg.noticeCaller = s.Caller
+			msg.noticeTarget = s.HeartbeatTarget
 		}
 		return nil
 	})
