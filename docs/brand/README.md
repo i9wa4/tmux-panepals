@@ -45,10 +45,28 @@ Keep the `terminal` group identical in both SVGs. Regenerate the PNGs
 from the repository root with Inkscape.
 
 ```sh
-for file in docs/brand/*.svg; do
+for file in docs/brand/*-icon.svg docs/brand/*-logo.svg; do
   inkscape "$file" -h 512 -o "${file%.svg}.png"
 done
 ```
 
 Before committing, check the icon at 16, 24 and 32 pixels and preview
 the SVG logo on light and dark backgrounds.
+
+## 4. GitHub social preview
+
+![Two smiling tmux panes exchanging a letter](social-preview.png)
+
+The envelope crosses the divider between two tmux panes. The dotted
+line shows the path of a message between agents.
+
+The [source SVG](social-preview.svg) links to the logo in this directory.
+With Inter installed, run this from the repository root after editing
+the card or logo.
+
+```sh
+inkscape docs/brand/social-preview.svg -o docs/brand/social-preview.png
+```
+
+Upload the [1280 × 640 PNG](social-preview.png) under **Settings → General
+→ Social preview**. Repeat after each change to the card.

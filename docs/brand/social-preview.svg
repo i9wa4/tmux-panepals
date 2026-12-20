@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1280" height="640" viewBox="0 0 1280 640" font-family="Inter, sans-serif" font-weight="700">
+  <title>PanePals — two tmux panes exchanging a letter</title>
+  <rect width="1280" height="640" fill="#e7fbf3"/>
+  <image x="48" y="166" width="510" height="136" xlink:href="panepals-logo.svg"/>
+  <g fill="#44516b" font-size="46" letter-spacing="-1">
+    <text x="50" y="391">AI agents as pen pals</text>
+    <text x="50" y="451">in tmux.</text>
+  </g>
+  <g transform="translate(602 105)">
+    <rect y="10" width="630" height="430" rx="32" fill="#ccefe2"/>
+    <rect width="630" height="430" rx="32" fill="#0b162f"/>
+    <path d="M0 64H630V388H0Z" fill="#12213e"/>
+    <g fill="#00e51b">
+      <circle cx="35" cy="32" r="10"/>
+      <circle cx="71" cy="32" r="10"/>
+      <circle cx="107" cy="32" r="10"/>
+      <path d="M312 64H318V388H312ZM0 388H630V398Q630 430 598 430H32Q0 430 0 398Z"/>
+    </g>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M80 117L118 142L80 167M146 166Q174 181 202 166M550 117L512 142L550 167M428 166Q456 181 484 166"
+            stroke="white" stroke-width="16"/>
+      <g stroke="#43ed69" stroke-width="7">
+        <path d="M36 313C135 372 192 232 130 242S148 370 254 297M388 287C454 274 468 346 586 278" stroke-dasharray="15 16"/>
+        <path d="M551 271L588 277L575 312"/>
+      </g>
+      <g transform="translate(315 285) rotate(-13)">
+        <rect x="-96" y="-65" width="192" height="130" rx="25" fill="white"/>
+        <g stroke="#00a10a" stroke-width="10">
+          <rect x="-82" y="-51" width="164" height="102" rx="14"/>
+          <path d="M-78 -44L-8 5Q0 11 8 5L78 -44"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
