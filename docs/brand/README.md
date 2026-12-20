@@ -21,24 +21,24 @@ needs no installed font.
 
 ## 2. Colors
 
-| Element | Light | Dark |
-| --- | --- | --- |
-| Window frame | `#0B162F` | `#0B162F` |
-| Window dots | `#00E51B` | `#00E51B` |
-| Left pane and envelope | `#00A10A` | `#00A10A` |
-| Upper-right pane | `#12213E` | `#12213E` |
+| Element                  | Light     | Dark      |
+| ------------------------ | --------- | --------- |
+| Window frame             | `#0B162F` | `#0B162F` |
+| Window dots              | `#00E51B` | `#00E51B` |
+| Left pane and envelope   | `#00A10A` | `#00A10A` |
+| Upper-right pane         | `#12213E` | `#12213E` |
 | Faces, dividers and fold | `#FFFFFF` | `#FFFFFF` |
-| Pane lettering | `#15233D` | `#F0F6FC` |
-| Pals lettering | `#008E13` | `#57DF76` |
+| Pane lettering           | `#15233D` | `#F0F6FC` |
+| Pals lettering           | `#008E13` | `#57DF76` |
 
 Only the SVG lettering changes with the color scheme. Use the SVG for
 pages that support dark mode. The PNG uses the light theme colors.
 
 ## 3. Source files and exports
 
-| Use | Editable SVG | Transparent PNG |
-| --- | --- | --- |
-| Icon | [Terminal](panepals-icon.svg) | [512 × 512](panepals-icon.png) |
+| Use            | Editable SVG                               | Transparent PNG                 |
+| -------------- | ------------------------------------------ | ------------------------------- |
+| Icon           | [Terminal](panepals-icon.svg)              | [512 × 512](panepals-icon.png)  |
 | Project header | [Terminal and wordmark](panepals-logo.svg) | [2005 × 512](panepals-logo.png) |
 
 Keep the `terminal` group identical in both SVGs. Regenerate the PNGs
