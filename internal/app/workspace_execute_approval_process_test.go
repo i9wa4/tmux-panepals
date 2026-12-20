@@ -117,7 +117,11 @@ func (f *publicApprovalFixture) tmux(args ...string) string {
 	f.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "tmux", append([]string{"-S", f.socket}, args...)...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-S", f.socket}, args...)...)
+	cmd.Env = append(os.Environ(), "HOME="+f.home, "ZDOTDIR="+f.home,
+		"XDG_CONFIG_HOME="+filepath.Join(f.home, ".config"), "XDG_STATE_HOME="+f.stateHome,
+		"BASH_ENV=", "ENV=")
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		f.t.Fatalf("owned tmux %v: %v: %s", args, err, out)
 	}

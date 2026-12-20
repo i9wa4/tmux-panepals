@@ -70,6 +70,74 @@ func TestStorePersistsIdentityAndPreservesHistoryOnTakeover(t *testing.T) {
 	}
 }
 
+func TestScopedHeartbeatRegistryBootstrapAndTakeover(t *testing.T) {
+	ctx := context.Background()
+	store := Store{StateRoot: filepath.Join(t.TempDir(), "state")}
+	first := storageRuntime()
+	target := first.snapshot.Caller
+	target.Owner.Pane = "%2"
+	target.PanePID = "22"
+	first.snapshot.Caller.Role = ""
+	first.snapshot.Caller.PanePID = "11"
+	first.snapshot.PlainCaller = true
+	first.snapshot.HeartbeatTarget = target
+	first.snapshot.Bindings = []Binding{target}
+	if err := store.WithVerified(ctx, first, noMutation); err != nil {
+		t.Fatal(err)
+	}
+	read := func() runtimeRecord {
+		t.Helper()
+		var record runtimeRecord
+		if err := store.withReadWorkspace(ctx, first.snapshot.Root, func(ws *os.Root) error {
+			runtime, err := privateDir(ws, "runtime", false)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = runtime.Close() }()
+			return readJSON(runtime, "binding.json", &record)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return record
+	}
+	check := func(owner Owner, binding Binding) {
+		t.Helper()
+		if got := read(); got.Owner != owner || len(got.Bindings) != 1 || got.Bindings[0] != binding {
+			t.Fatalf("unexpected scoped registry: %+v", got)
+		}
+	}
+	check(first.snapshot.Caller.Owner, target)
+	next := *first
+	next.snapshot.Caller.Owner.Pane = "%3"
+	next.snapshot.Caller.PanePID = "33"
+	if err := store.WithVerified(ctx, &next, noMutation); err != nil {
+		t.Fatal(err)
+	}
+	check(first.snapshot.Caller.Owner, target)
+
+	next.snapshot.Caller.Owner.Session = "$2"
+	newTarget := target
+	newTarget.Owner.Session = "$2"
+	newTarget.Owner.Pane = "%4"
+	newTarget.PanePID = "44"
+	next.snapshot.HeartbeatTarget = newTarget
+	next.snapshot.Bindings = []Binding{newTarget}
+	for _, state := range []Liveness{Alive, Unknown} {
+		next.state = state
+		called := false
+		err := store.WithVerified(ctx, &next, func(*os.Root, Snapshot) error { called = true; return nil })
+		if called || (state == Alive && !errors.Is(err, ErrOwned)) || (state == Unknown && !errors.Is(err, ErrUnknown)) {
+			t.Fatalf("conflicting heartbeat runtime reached mutation: state=%v called=%t err=%v", state, called, err)
+		}
+		check(first.snapshot.Caller.Owner, target)
+	}
+	next.state = Dead
+	if err := store.WithVerified(ctx, &next, noMutation); err != nil {
+		t.Fatal(err)
+	}
+	check(next.snapshot.Caller.Owner, newTarget)
+}
+
 func TestStoreRejectsLiveAndUnknownOwnerBeforeMutation(t *testing.T) {
 	for _, state := range []Liveness{Alive, Unknown} {
 		t.Run(map[Liveness]string{Alive: "live", Unknown: "unknown"}[state], func(t *testing.T) {

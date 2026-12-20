@@ -126,7 +126,7 @@ func noticeSource(s Snapshot, m Message) bool {
 	if m.External != nil && m.External.Direction == "in" {
 		return validateExternalMessage(m) == nil && s.Caller.Role == m.To
 	}
-	if m.From == "heartbeat" && m.Kind == "heartbeat" && m.External == nil &&
+	if m.Kind == "heartbeat" && m.External == nil &&
 		m.FromSession == "" && m.ToSession == "" && !m.NeedsReply &&
 		m.ReplyTo == "" && m.FillsInputRequestID == "" {
 		// Heartbeat is a logical sender. The proof was captured by the

@@ -20,6 +20,12 @@ func requestID(id string) bool {
 // withView never registers, takes over, creates a lock or recovers a journal.
 // Its shared lock excludes cooperating mail writers for one saved-file snapshot.
 func (s Store) withView(ctx context.Context, rt Runtime, fn func(*os.Root, Snapshot) error) error {
+	return s.withNoticeView(ctx, rt, Message{}, fn)
+}
+
+// A scoped heartbeat notice verifies the committed native endpoints in the
+// saved workspace. Ordinary views still require an exact saved role binding.
+func (s Store) withNoticeView(ctx context.Context, rt Runtime, msg Message, fn func(*os.Root, Snapshot) error) error {
 	if rt == nil || fn == nil || !filepath.IsAbs(s.StateRoot) {
 		return ErrUnknown
 	}
@@ -53,12 +59,26 @@ func (s Store) withView(ctx context.Context, rt Runtime, fn func(*os.Root, Snaps
 			ValidateBindings(saved.Bindings) != nil || !sameRuntime(saved.Owner, fresh.Caller.Owner) {
 			return ErrUnknown
 		}
+		required := fresh.Caller
 		bound := false
+		if msg.Kind == "heartbeat" && (msg.noticeTarget.Role != "" || fresh.HeartbeatTarget.Role != "") {
+			if fresh.HeartbeatTarget.Role != msg.To || first.HeartbeatTarget != fresh.HeartbeatTarget ||
+				msg.noticeTarget != fresh.HeartbeatTarget || !noticeSource(fresh, msg) {
+				return ErrUnknown
+			}
+			required = fresh.HeartbeatTarget
+			if fresh.samePaneHeartbeat() && !saved.provesCallerBinding(required) {
+				return ErrUnknown
+			}
+			// The committed off-route pin supplies recipient evidence after
+			// the fresh native check, even before ordinary role registration.
+			bound = !fresh.samePaneHeartbeat()
+		}
 		for _, b := range saved.Bindings {
 			if !sameRuntime(saved.Owner, b.Owner) {
 				return ErrUnknown
 			}
-			if b == fresh.Caller {
+			if b == required {
 				bound = true
 			}
 		}

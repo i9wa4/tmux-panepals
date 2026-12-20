@@ -75,7 +75,6 @@ clients or local models. No daemon or constant supervisor is started.
 graph LR
     agent --- coordinator
     messenger --- coordinator
-    heartbeat --- coordinator
     coordinator --- builder
     coordinator --- builder-alt
     coordinator --- review-lead
@@ -278,5 +277,5 @@ Dedicated Backlog reminder sender.
 ### 10.2. Contract
 
 Send reminders to the verified interface using
-`heartbeat --from heartbeat --to INTERFACE_ROLE`. For recurring reminders, run
-`daemon -- heartbeat --from heartbeat --to INTERFACE_ROLE`.
+`heartbeat --from remote --to INTERFACE_ROLE`. For recurring reminders, run
+`daemon -- heartbeat --from remote --to INTERFACE_ROLE`.

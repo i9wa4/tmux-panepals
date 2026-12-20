@@ -208,6 +208,9 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "<!-- postman recipient context v1 -->\n# Message\n\nFrom: `%s`\nTo: `%s`\nSession: `%s`\nMessage ID: `%s`\nTimestamp: `%s`\nReply required: %t\n", from, to, session, msg.ID, displayTime, msg.NeedsReply)
+	if msg.Kind == "heartbeat" {
+		text.WriteString("Message kind: Local heartbeat reminder\n")
+	}
 	if identity := topology.PolicyIdentity(); identity != "" {
 		fmt.Fprintf(&text, "Configuration policy: `%s`\n", identity)
 	}

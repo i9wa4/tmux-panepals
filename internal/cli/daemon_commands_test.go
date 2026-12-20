@@ -34,19 +34,19 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 		ok   bool
 	}{
 		{[]string{"--", "heartbeat"}, false},
-		{[]string{"--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, true},
-		{[]string{"--", "heartbeat", "--to", "coordinator", "--from", "heartbeat"}, true},
-		{[]string{"--", "heartbeat", "--from=heartbeat", "--to=coordinator"}, true},
-		{[]string{"--", "heartbeat", "--from", "heartbeat", "--to", "coordinator", "--to", "other"}, false},
-		{[]string{"--", "heartbeat", "--from", "heartbeat", "--to", "coordinator", "--unknown"}, false},
-		{[]string{"--", "heartbeat", "--from", "heartbeat", "--to"}, false},
-		{[]string{"--", "heartbeat", "--from", "heartbeat", "--to", ""}, false},
-		{[]string{"--every", "10s", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, true},
-		{[]string{"--every", "1s", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, true},
-		{[]string{"--every", "0s", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
-		{[]string{"--every", "1us", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
-		{[]string{"--config", "/tmp/panepals.md", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, true},
-		{[]string{"--config", "", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
+		{[]string{"--", "heartbeat", "--from", "remote", "--to", "coordinator"}, true},
+		{[]string{"--", "heartbeat", "--to", "coordinator", "--from", "remote"}, true},
+		{[]string{"--", "heartbeat", "--from=remote", "--to=coordinator"}, true},
+		{[]string{"--", "heartbeat", "--from", "remote", "--to", "coordinator", "--to", "other"}, false},
+		{[]string{"--", "heartbeat", "--from", "remote", "--to", "coordinator", "--unknown"}, false},
+		{[]string{"--", "heartbeat", "--from", "remote", "--to"}, false},
+		{[]string{"--", "heartbeat", "--from", "remote", "--to", ""}, false},
+		{[]string{"--every", "10s", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, true},
+		{[]string{"--every", "1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, true},
+		{[]string{"--every", "0s", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, false},
+		{[]string{"--every", "1us", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, false},
+		{[]string{"--config", "/tmp/panepals.md", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, true},
+		{[]string{"--config", "", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, false},
 		{[]string{"heartbeat"}, false},
 		{[]string{"--", "sync-gh-issue", "https://github.com/o/r/issues/1"}, true},
 		{[]string{"--every", "5s", "--", "sync-gh-issue", "https://github.com/o/r/issues/1"}, true},
@@ -58,8 +58,8 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 		{[]string{"--", "heartbeat", "extra"}, false},
 		{[]string{"--", "GitHub-Sync", "https://github.com/o/r/issues/1"}, false},
 		{[]string{"--", "sh", "-c", "true"}, false},
-		{[]string{"--every", "-1s", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
-		{[]string{"--config", "relative.md", "--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"}, false},
+		{[]string{"--every", "-1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, false},
+		{[]string{"--config", "relative.md", "--", "heartbeat", "--from", "remote", "--to", "coordinator"}, false},
 	} {
 		_, err := parseDaemonArgs(tc.args)
 		if (err == nil) != tc.ok {
@@ -70,24 +70,25 @@ func TestParseDaemonArgsAllowlist(t *testing.T) {
 
 func TestHeartbeatRouteArgsSharedForms(t *testing.T) {
 	for _, args := range [][]string{
-		{"--from", "heartbeat", "--to", "coordinator"},
-		{"--to", "coordinator", "--from", "heartbeat"},
-		{"--from=heartbeat", "--to=coordinator"},
+		{"--from", "remote", "--to", "coordinator"},
+		{"--to", "coordinator", "--from", "remote"},
+		{"--from=remote", "--to=coordinator"},
+		{"--from", "other", "--to", "coordinator"},
 	} {
 		for _, allowConfig := range []bool{false, true} {
 			got, err := parseHeartbeatRouteArgs(args, allowConfig)
-			if err != nil || got != "coordinator" {
+			if err != nil || got.to != "coordinator" {
 				t.Fatalf("args=%q allowConfig=%t: to=%q err=%v", args, allowConfig, got, err)
 			}
 		}
 	}
 	for _, args := range [][]string{
 		{"--to", "coordinator"},
-		{"--from", "other", "--to", "coordinator"},
-		{"--from", "heartbeat", "--to", ""},
-		{"--from", "heartbeat", "--to", "coordinator", "--to", "other"},
-		{"--from", "heartbeat", "--to", "coordinator", "--unknown"},
-		{"--from", "heartbeat", "--to", "coordinator", "extra"},
+		{"--from", "heartbeat", "--to", "coordinator"},
+		{"--from", "remote", "--to", ""},
+		{"--from", "remote", "--to", "coordinator", "--to", "other"},
+		{"--from", "remote", "--to", "coordinator", "--unknown"},
+		{"--from", "remote", "--to", "coordinator", "extra"},
 	} {
 		for _, allowConfig := range []bool{false, true} {
 			if _, err := parseHeartbeatRouteArgs(args, allowConfig); err == nil {
@@ -259,17 +260,17 @@ func TestParseDaemonArgsCarriesGithubSyncArgv(t *testing.T) {
 	if got != "--config /tmp/panepals.md schedule-next sync-gh-issue "+url {
 		t.Fatalf("schedule args: %q", got)
 	}
-	heartbeat, err := parseDaemonArgs([]string{"--", "heartbeat", "--from", "heartbeat", "--to", "coordinator"})
+	heartbeat, err := parseDaemonArgs([]string{"--", "heartbeat", "--from", "remote", "--to", "coordinator"})
 	if err != nil || heartbeat.Task != "heartbeat" || len(heartbeat.Args) != 4 ||
-		strings.Join(daemonChildArgs(heartbeat, "schedule-next"), " ") != "schedule-next heartbeat --from heartbeat --to coordinator" {
+		strings.Join(daemonChildArgs(heartbeat, "schedule-next"), " ") != "schedule-next heartbeat --from remote --to coordinator" {
 		t.Fatalf("heartbeat options=%+v err=%v", heartbeat, err)
 	}
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{"--to", "coordinator", "--from", "heartbeat"}, "schedule-next heartbeat --to coordinator --from heartbeat"},
-		{[]string{"--from=heartbeat", "--to=coordinator"}, "schedule-next heartbeat --from=heartbeat --to=coordinator"},
+		{[]string{"--to", "coordinator", "--from", "remote"}, "schedule-next heartbeat --to coordinator --from remote"},
+		{[]string{"--from=remote", "--to=coordinator"}, "schedule-next heartbeat --from=remote --to=coordinator"},
 	} {
 		options, err := parseDaemonArgs(append([]string{"--", "heartbeat"}, tc.args...))
 		if err != nil || options.Task != "heartbeat" {
@@ -325,7 +326,7 @@ func TestDaemonNextDueRejectsOtherTaskScheduleResponse(t *testing.T) {
 }
 
 func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
-	base := "---\ninterface_node: worker\ndaemon:\n  defaults:\n%s---\n## `edges`\n```mermaid\ngraph LR\nworker --- approver\nheartbeat --- worker\n```\n## `worker`\nWorker instructions\n## `approver`\nApprover instructions\n"
+	base := "---\ninterface_node: worker\ndaemon:\n  defaults:\n%s---\n## `edges`\n```mermaid\ngraph LR\nworker --- approver\n```\n## `worker`\nWorker instructions\n## `approver`\nApprover instructions\n"
 	both := "    sync-gh-issue:\n      every: 7s\n    heartbeat:\n      every: 30m\n      body: hello\n"
 	run := func(content string, args ...string) (scheduleResult, error) {
 		t.Helper()
@@ -355,13 +356,13 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 	if got, err := run(both, "sync-gh-issue", url); err != nil || got.Command != "sync-gh-issue" || got.Every != "7s" {
 		t.Fatalf("sync-gh-issue: %+v %v", got, err)
 	}
-	if got, err := run(both, "heartbeat", "--from", "heartbeat", "--to", "worker"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
+	if got, err := run(both, "heartbeat", "--from", "worker", "--to", "approver"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
 		t.Fatalf("heartbeat: %+v %v", got, err)
 	}
-	if got, err := run(both, "heartbeat", "--to", "worker", "--from", "heartbeat"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
+	if got, err := run(both, "heartbeat", "--to", "approver", "--from", "worker"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
 		t.Fatalf("heartbeat reversed: %+v %v", got, err)
 	}
-	if got, err := run(both, "heartbeat", "--from=heartbeat", "--to=worker"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
+	if got, err := run(both, "heartbeat", "--from=worker", "--to=approver"); err != nil || got.Command != "heartbeat" || got.Every != "30m" {
 		t.Fatalf("heartbeat equals: %+v %v", got, err)
 	}
 	if _, err := run(both, "heartbeat", "--to", "worker"); err == nil {
@@ -370,7 +371,7 @@ func TestScheduleNextReadsEachTaskDefault(t *testing.T) {
 	if _, err := run("    heartbeat:\n      every: 30m\n      body: hello\n", "sync-gh-issue", url); err == nil || !strings.Contains(err.Error(), "sync-gh-issue interval is absent") {
 		t.Fatalf("absent sync-gh-issue default: %v", err)
 	}
-	if _, err := run("    sync-gh-issue:\n      every: 7s\n", "heartbeat", "--from", "heartbeat", "--to", "worker"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
+	if _, err := run("    sync-gh-issue:\n      every: 7s\n", "heartbeat", "--from", "worker", "--to", "approver"); err == nil || !strings.Contains(err.Error(), "heartbeat interval is absent") {
 		t.Fatalf("absent heartbeat default: %v", err)
 	}
 	if _, err := run("    sync-gh-issue:\n      every: 500ms\n", "sync-gh-issue", url); err == nil {
@@ -443,19 +444,19 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("TMUX", socket+",0,0")
 	t.Setenv("TMUX_PANE", plain)
 	config := filepath.Join(base, "panepals.md")
-	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    sync-gh-issue:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\nheartbeat --- coordinator\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
+	content := "---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n      every: 30m\n      body: check\n    sync-gh-issue:\n      every: 5m\n---\n## `edges`\n```mermaid\ngraph LR\ncoordinator --- worker\ncoordinator --- helper\n```\n## `coordinator`\nCoordinator\n## `worker`\nWorker\n## `helper`\nHelper\n"
 	if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	selectPane := func(task string) (string, string, error) {
 		options := daemonOptions{Config: config, Task: task}
 		if task == "heartbeat" {
-			options.Args = []string{"--from", "heartbeat", "--to", "coordinator"}
+			options.Args = []string{"--from", "worker", "--to", "coordinator"}
 		}
-		return daemonStartupPane(context.Background(), options)
+		return daemonStartupPane(context.Background(), &options)
 	}
-	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "worker" {
-		t.Fatalf("zero titled heartbeat panes: %s %s %v", pane, role, err)
+	if pane, role, err := selectPane("heartbeat"); err == nil || pane != "" || role != "" || !strings.Contains(err.Error(), "heartbeat recipient has no matching verified local binding") {
+		t.Fatalf("heartbeat startup without a recipient: %s %s %v", pane, role, err)
 	}
 	add := func(role string) string {
 		pane := run("new-window", "-d", "-t", "work", "-c", repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
@@ -463,13 +464,16 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		return pane
 	}
 	interfacePane := add("coordinator")
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "" {
+		t.Fatalf("zero titled heartbeat panes: %s %s %v", pane, role, err)
+	}
 	t.Setenv("TMUX_PANE", interfacePane)
 	if pane, role, err := selectPane("sync-gh-issue"); err != nil || pane != interfacePane || role != "coordinator" {
 		t.Fatalf("sync-gh-issue caller: %s %s %v", pane, role, err)
 	}
 	t.Setenv("TMUX_PANE", plain)
 	senderPane := add("heartbeat")
-	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "worker" {
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "" {
 		t.Fatalf("one titled heartbeat pane: %s %s %v", pane, role, err)
 	}
 	bin := filepath.Join(base, "bin")
@@ -484,7 +488,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 	t.Setenv("POSTMAN_TEST_PANE", out)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	for _, tc := range []struct{ task, pane, role string }{
-		{"heartbeat", plain, "worker"},
+		{"heartbeat", plain, ""},
 		{"sync-gh-issue", interfacePane, "coordinator"},
 	} {
 		t.Setenv("TMUX_PANE", tc.pane)
@@ -495,10 +499,12 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		oldStderr := os.Stderr
 		os.Stderr = writer
 		args := []string{"--config", config, "--every", "1s", "--", tc.task}
+		startupLine := "startup caller pane " + tc.pane
 		if tc.task == "sync-gh-issue" {
 			args = append(args, "https://github.com/o/r/issues/1")
+			startupLine = "startup caller " + tc.role + " pane " + tc.pane
 		} else {
-			args = append(args, "--from", "heartbeat", "--to", "coordinator")
+			args = append(args, "--from", "worker", "--to", "coordinator")
 		}
 		runErr := RunDaemon(args)
 		os.Stderr = oldStderr
@@ -506,7 +512,7 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		warning, _ := io.ReadAll(reader)
 		_ = reader.Close()
 		var exit interface{ ExitCode() int }
-		if !errors.As(runErr, &exit) || exit.ExitCode() != 7 || !strings.Contains(string(warning), "startup caller "+tc.role+" pane "+tc.pane) {
+		if !errors.As(runErr, &exit) || exit.ExitCode() != 7 || !strings.Contains(string(warning), startupLine) {
 			t.Fatalf("%s startup err=%v stderr=%q", tc.task, runErr, warning)
 		}
 		childPane, err := os.ReadFile(out)
@@ -515,12 +521,12 @@ func TestDaemonStartupFindsUniqueTaskCallerBeforeScheduling(t *testing.T) {
 		}
 	}
 	t.Setenv("TMUX_PANE", senderPane)
-	if _, _, err := selectPane("heartbeat"); err == nil {
-		t.Fatal("heartbeat-titled pane accepted as physical caller")
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != senderPane || role != "" {
+		t.Fatalf("heartbeat-titled physical caller: %s %s %v", pane, role, err)
 	}
 	t.Setenv("TMUX_PANE", plain)
 	add("heartbeat")
-	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "worker" {
+	if pane, role, err := selectPane("heartbeat"); err != nil || pane != plain || role != "" {
 		t.Fatalf("multiple titled heartbeat panes: %s %s %v", pane, role, err)
 	}
 	add("coordinator")

@@ -49,7 +49,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	}
 	var from Snapshot
 	err := retryNoticeAdmission(ctx, func() error {
-		return s.withView(ctx, source, func(ws *os.Root, snapshot Snapshot) error {
+		return s.withNoticeView(ctx, source, msg, func(ws *os.Root, snapshot Snapshot) error {
 			if !noticeSource(snapshot, msg) {
 				return ErrUnknown
 			}
@@ -63,6 +63,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 			// durable message field to the exact committed record.
 			durable := msg
 			durable.noticeCaller = Binding{}
+			durable.noticeTarget = Binding{}
 			if err != nil || !sameMessage(committed, durable) {
 				return ErrUnknown
 			}
@@ -76,7 +77,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	}
 	var target Binding
 	err = retryNoticeAdmission(ctx, func() error {
-		return s.withView(ctx, destination, func(_ *os.Root, snapshot Snapshot) error {
+		return s.withNoticeView(ctx, destination, msg, func(_ *os.Root, snapshot Snapshot) error {
 			if msg.ToSession == "" {
 				if snapshot.Root != from.Root || !sameRuntime(snapshot.Caller.Owner, from.Caller.Owner) {
 					return ErrUnknown
@@ -132,7 +133,10 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	}); ok {
 		inputCtx, inputCancel := context.WithTimeout(ctx, NoticeInputBudget)
 		defer inputCancel()
-		inputErr = transport.sendNotice(inputCtx, target, noticePrompt(msg))
+		inputErr = s.verifySamePaneNotice(inputCtx, destination, msg)
+		if inputErr == nil {
+			inputErr = transport.sendNotice(inputCtx, target, noticePrompt(msg))
+		}
 	} else {
 		inputErr = errors.New("recipient runtime cannot observe terminal input")
 	}
@@ -158,9 +162,12 @@ func noticePrompt(msg Message) string {
 
 func (t Tmux) prepareNotice(ctx context.Context, target Binding) error {
 	peer := t
-	peer.Pane = target.Owner.Pane
+	if t.HeartbeatTarget.Role == "" {
+		peer.Pane = target.Owner.Pane
+	}
 	snapshot, err := peer.Snapshot(ctx)
-	if err != nil || snapshot.Caller != target {
+	if err != nil || (t.HeartbeatTarget.Role == "" && snapshot.Caller != target) ||
+		(t.HeartbeatTarget.Role != "" && snapshot.HeartbeatTarget != target) {
 		return ErrUnknown
 	}
 	out, err := tmuxOutput(ctx, t.Socket, "display-message", "-p", "-t", target.Owner.Pane, "#{pane_current_command}\t#{pane_in_mode}")
@@ -195,7 +202,7 @@ func (s Store) noticeTransition(ctx context.Context, rt Runtime, msg Message, ta
 	var prior *noticeRecord
 	err := retryNoticeAdmission(ctx, func() error {
 		return s.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
-			if !noticeSource(snapshot, msg) {
+			if !noticeSource(snapshot, msg) || (msg.noticeTarget.Role != "" && snapshot.HeartbeatTarget != msg.noticeTarget) {
 				return ErrUnknown
 			}
 			runtimeDir, err := privateDir(ws, "runtime", false)
@@ -246,7 +253,7 @@ func (s Store) acceptNotice(ctx context.Context, rt, destination Runtime, msg Me
 		// Recheck the pinned recipient on every receipt-only retry. A native
 		// timeout must not let a replacement pane inherit this attempt.
 		if err := retryNoticeAdmission(ctx, func() error {
-			return s.withView(ctx, destination, func(_ *os.Root, snapshot Snapshot) error {
+			return s.withNoticeView(ctx, destination, msg, func(_ *os.Root, snapshot Snapshot) error {
 				for _, binding := range snapshot.Bindings {
 					if binding == target {
 						return nil

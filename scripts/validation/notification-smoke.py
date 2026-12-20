@@ -93,7 +93,7 @@ def run_case(case, terminal):
         if case == "heartbeat":
             config = ("---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n"
                       "      every: 1s\n      body: check backlog\n---\n" +
-                      config.replace("graph LR\n", "graph LR\nheartbeat --- coordinator\n"))
+                      config)
         if case in EXTERNAL_CASES:
             config = ("---\ninterface_node: coordinator\nexternal_workspace: ~/work-tree\n"
                       "external_session: work\nexternal_mailbox_root: " + str(root / "external") + "\n---\n" + config)
@@ -239,9 +239,8 @@ def run_case(case, terminal):
         if case == "busy":
             wait_for("recipient busy in a real Codex tool", lambda: (evidence / "busy").exists())
         if case == "heartbeat":
-            route = ["heartbeat", "--from", "heartbeat", "--to", "coordinator"]
-            direct = subprocess.run([postman, "heartbeat", "--config", str(configs[initiator]),
-                                     "--from", "heartbeat", "--to", "coordinator"],
+            route = ["heartbeat", "--from", initiator, "--to", "coordinator"]
+            direct = subprocess.run([postman, route[0], "--config", str(configs[initiator]), *route[1:]],
                                     input="direct heartbeat\n", env=sender_env(initiator),
                                     text=True, capture_output=True, timeout=20)
             if direct.returncode:
@@ -272,7 +271,7 @@ def run_case(case, terminal):
             for proof in proofs:
                 verify_proof(proof, ready)
                 msg = proof["message"]
-                if msg["kind"] != "heartbeat" or msg["from"] != "heartbeat" or msg["to"] != "coordinator" or msg["needs_reply"]:
+                if msg["kind"] != "heartbeat" or msg["from"] != initiator or msg["to"] != "coordinator" or msg["needs_reply"]:
                     raise RuntimeError("wrong heartbeat archive: " + json.dumps(msg))
                 records = list((root / "state").glob("**/runtime/notices/" + msg["id"] + ".json"))
                 if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":

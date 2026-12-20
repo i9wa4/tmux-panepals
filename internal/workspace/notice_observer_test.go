@@ -64,6 +64,63 @@ func (p *editorProbe) enterNotice(context.Context, Binding) error {
 	return nil
 }
 
+type registrationChangingNotice struct {
+	*storedRuntime
+	*editorProbe
+	changeRegistration func() error
+}
+
+func (r registrationChangingNotice) prepareNotice(context.Context, Binding) error { return nil }
+
+func (r registrationChangingNotice) noticeFrame(ctx context.Context, b Binding) (paneFrame, error) {
+	if r.samples == 0 {
+		if err := r.changeRegistration(); err != nil {
+			return paneFrame{}, err
+		}
+	}
+	return r.editorProbe.noticeFrame(ctx, b)
+}
+
+func TestSamePaneHeartbeatRechecksProofBeforeNoticeInput(t *testing.T) {
+	ctx := context.Background()
+	m := mailFixture(t)
+	ordinary := mailRuntime("worker")
+	owner := ordinary.snapshot.Caller
+	owner.PanePID = "11"
+	ordinary.snapshot.Caller = owner
+	for i, binding := range ordinary.snapshot.Bindings {
+		if binding.Role == owner.Role {
+			ordinary.snapshot.Bindings[i] = owner
+		}
+	}
+	if err := m.Store.WithVerified(ctx, ordinary, noMutation); err != nil {
+		t.Fatal(err)
+	}
+	scoped := *ordinary
+	scoped.snapshot.PlainCaller = true
+	scoped.snapshot.Caller.Role = ""
+	scoped.snapshot.HeartbeatTarget = owner
+	intervening := mailRuntime("peer")
+	intervening.snapshot.Bindings = ordinary.snapshot.Bindings
+	probe := &editorProbe{target: owner}
+	rt := registrationChangingNotice{
+		storedRuntime:      &scoped,
+		editorProbe:        probe,
+		changeRegistration: func() error { return m.Store.WithVerified(ctx, intervening, noMutation) },
+	}
+	msg, err := m.SendHeartbeat(ctx, rt, "peer", "worker", "check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := m.Store.NotifyCommittedAfterCommit(ctx, rt, rt, msg)
+	if got.Status != "unknown" || probe.samples != 1 || probe.pastes != 0 || probe.enters != 0 {
+		t.Fatalf("lost owner proof was used for input: %+v, frames=%d pastes=%d enters=%d", got, probe.samples, probe.pastes, probe.enters)
+	}
+	if _, err := os.Stat(mailPath(m, "worker", "inbox", msg.ID)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type slowReceiptRuntime struct {
 	*storedRuntime
 	probe   *editorProbe
