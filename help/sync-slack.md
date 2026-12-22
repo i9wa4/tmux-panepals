@@ -19,7 +19,7 @@ panepals daemon -- sync-slack
 `panepals sync-slack` starts the same listener. Stop with Ctrl-C. No --every
 interval is needed. The startup log shows the pane, role and mailbox path.
 
-## Messages
+## 1. Messages
 
 All participants including other bots can request work and see responses.
 No mention is required. Only new text messages and thread replies in this
@@ -48,7 +48,7 @@ Messages up to 12,000 characters use a Slack markdown block with a text
 fallback. Longer messages and rejected blocks use plain text. Slack's 40,000
 character message limit applies. Raw JSON is never interpreted as Block Kit.
 
-## Recovery
+## 2. Recovery
 
 Under XDG_STATE_HOME (default ~/.local/state), GitHub uses
 `panepals-github-sync/<key>/` and Slack uses
