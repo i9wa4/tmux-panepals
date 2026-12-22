@@ -1,4 +1,8 @@
-# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from SOURCE --to RECIPIENT | sync-gh-issue ISSUE_URL
+# daemon [--config <absolute-panepals.md>] [--every <duration>] -- heartbeat --from SOURCE --to RECIPIENT | sync-gh-issue ISSUE_URL | sync-slack
+
+For Slack, `panepals daemon -- sync-slack` runs the continuous listener directly.
+See `panepals help sync-slack`. The scheduling rules below apply to heartbeat
+and GitHub only.
 
 Opt-in foreground scheduler for one command, either
 `heartbeat --from <source> --to <recipient>` or `sync-gh-issue ISSUE_URL`. Start

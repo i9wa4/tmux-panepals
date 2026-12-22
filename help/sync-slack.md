@@ -1,36 +1,68 @@
 # sync-slack [--config <absolute-panepals.md>]
 
-Run one foreground Socket Mode connection for a dedicated private channel.
-Use a dedicated Slack app. Slack distributes events across its open sockets,
-so sharing the app with another listener can lose messages.
+Run a foreground Socket Mode listener in an ordinary tmux pane in the
+same session and workspace as one live interface (normally coordinator).
+The embedded configuration needs no panepals.md, --from, --to or pane ID.
 
-1. Configure one interface using `panepals help external-filesystem-channel`.
-   Use a separate mailbox root for this team and channel.
-2. Enable Socket Mode with an app token (`connections:write`). Install the
-   bot with `groups:history` and `chat:write`, subscribe to `message.groups`
-   and invite it to the private channel. Every member who can post there
-   can request work and read reports. Only invite trusted participants.
-3. In a separate shell, load SLACK_APP_TOKEN (xapp-) and SLACK_BOT_TOKEN
-   (xoxb-) from your secret manager. Keep them out of the agent's environment.
-   Set SLACK_CHANNEL_ID to the channel ID, not the channel name. Supply the
-   native target socket and interface pane from the same tmux server:
+1. Use a dedicated Slack app and trusted private channel. Enable Socket Mode
+   with an app token (connections:write), install the bot with groups:history
+   and chat:write, subscribe to message.groups and invite it. Slack distributes
+   events among open sockets. Another listener for the same app can take events.
+2. In the listener shell only, load SLACK_APP_TOKEN (xapp-) and SLACK_BOT_TOKEN
+   (xoxb-) from your secret manager. Set SLACK_CHANNEL_ID to the channel ID.
 
 ```sh
 export SLACK_CHANNEL_ID=C0123456789
-TMUX_PANE=%7 panepals sync-slack --config /absolute/panepals.md
+panepals daemon -- sync-slack
 ```
 
-Replace %7 with the interface pane ID. Leave that pane running the agent.
-Stop the listener with Ctrl-C. A channel post or thread reply must start
-with a real mention, for example `@playground-mawatari check the test result`.
-Plain text and bot messages are eligible. Edits, self posts, unaddressed
-messages and requests exceeding the 32 KiB intake limit are ignored.
-Send text only. The bridge does not fetch attachments or thread history.
+`panepals sync-slack` starts the same listener. Stop with Ctrl-C. No --every
+interval is needed. The startup log shows the pane, role and mailbox path.
 
-The agent uses normal pop and channel-report-heredoc. Each addressed message
-is a separate request. Reports go to the original thread. Slack replies
-cannot approve pending decisions. The bridge checks for outbox changes every
-five seconds and records sent report IDs under the mailbox root. A crash
-between Slack accepting a post and recording its receipt can duplicate it.
-Reconnects recover local mail and reports, without backfilling missed Slack
-events. Re-send a missed request after checking the thread and local mail.
+## Messages
+
+All participants including other bots can request work and see responses.
+No mention is required. Only new text messages and thread replies in this
+channel with a post timestamp at or after startup are eligible. The parent
+thread may be older. Keep the host clock synchronized. The listener ignores
+its own posts, edits, empty text, unsupported subtypes and text over 32 KiB.
+It does not fetch Slack history or attachments. Text cannot authorize execution.
+
+Use `panepals pop` and read the archive. Reply with
+`panepals send-heredoc --to <claimed-message-id>` to post in the original
+thread. Start a top-level post with `panepals send-heredoc --to remote`.
+If a GitHub Issue and Slack are both active, new sends to remote fail closed.
+Use exact replies or separate sessions. Slack sends accept standard Markdown:
+
+```sh
+panepals send-heredoc --to remote <<'BODY'
+## Test run
+
+| Suite | Result |
+| --- | --- |
+| Routing | Passed |
+BODY
+```
+
+Messages up to 12,000 characters use a Slack markdown block with a text
+fallback. Longer messages and rejected blocks use plain text. Slack's 40,000
+character message limit applies. Raw JSON is never interpreted as Block Kit.
+
+## Recovery
+
+Under XDG_STATE_HOME (default ~/.local/state), GitHub uses
+`panepals-github-sync/<key>/` and Slack uses
+`panepals-slack-sync/<key>/<team>-<channel>/`. Both derive the key from the
+workspace, session name and interface role. The Slack listener holds one
+process lock per interface. The directory contains inbox, read and outbox.
+Only the listener needs Slack credentials. Stopping it disables new Slack
+sends to remote. Replies stay with the original destination.
+
+After startup, the listener retries disconnects and intake failures every
+five seconds, rechecking the same workspace, session identity and interface.
+A replacement pane for that role can resume delivery. Startup configuration,
+authentication and duplicate-listener errors require operator action.
+The listener checks outbox changes every five seconds. It recovers retained
+local mail and reports, but Slack events missed while offline are not replayed
+from history. A crash after Slack accepts a post but before the local receipt
+is saved can duplicate a reply.

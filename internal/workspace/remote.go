@@ -117,7 +117,7 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 			}
 			x.State, x.ExchangeID, x.Filename, x.SourceMessageID = remoteReplyState, source.External.ExchangeID, source.External.Filename, source.ID
 			x.ParentIssue = source.External.ParentIssue
-			if source.External.GitHub {
+			if source.External.GitHub || source.External.Slack != "" {
 				replies = replyReferences(sources)
 			}
 		}

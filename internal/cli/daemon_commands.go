@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/i9wa4/tmux-panepals/internal/config"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
@@ -48,7 +49,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat --from SOURCE --to RECIPIENT or -- sync-gh-issue ISSUE_URL")
+		return options, errors.New("daemon requires -- heartbeat --from SOURCE --to RECIPIENT or -- sync-gh-issue ISSUE_URL or -- sync-slack")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -79,9 +80,13 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		if _, err := heartbeatRouteArgs(task[1:]); err != nil {
 			return options, err
 		}
+	case len(task) == 1 && task[0] == "sync-slack":
+		if everyProvided {
+			return options, errors.New("sync-slack is continuous; omit --every")
+		}
 	case len(task) == 2 && task[0] == "sync-gh-issue" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL after --")
+		return options, errors.New("daemon allows only heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL or sync-slack after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -287,6 +292,10 @@ func daemonStartupPane(ctx context.Context, options *daemonOptions) (string, str
 		options.heartbeatCaller = opened.runtime.HeartbeatCaller
 		return opened.runtime.Pane, "", nil
 	}
+	return syncInterfacePane(ctx, source, options.Task+" daemon")
+}
+
+func syncInterfacePane(ctx context.Context, source config.Source, task string) (string, string, error) {
 	topology, err := source.Load(ctx)
 	if err != nil {
 		return "", "", err
@@ -305,7 +314,7 @@ func daemonStartupPane(ctx context.Context, options *daemonOptions) (string, str
 	}
 	pane, role, err := rt.FindUniqueRolePane(ctx, []string{topology.InterfaceNode})
 	if err != nil {
-		return "", "", fmt.Errorf("%s daemon startup: %w", options.Task, err)
+		return "", "", fmt.Errorf("%s startup: %w", task, err)
 	}
 	return pane, role, nil
 }
@@ -316,6 +325,12 @@ func RunDaemon(args []string) error {
 	options, err := parseDaemonArgs(args)
 	if err != nil {
 		return err
+	}
+	if options.Task == "sync-slack" {
+		if options.Config != "" {
+			return RunWorkspaceSlackSync([]string{"--config", options.Config})
+		}
+		return RunWorkspaceSlackSync(nil)
 	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()

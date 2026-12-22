@@ -125,7 +125,7 @@ func (c workspaceCommand) remoteAllowedSenders() []string {
 	return senders
 }
 
-func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
+func (c workspaceCommand) remoteBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
 	rt, err := c.namedCaller(ctx)
 	if err != nil {
 		return rt, workspace.ExternalBinding{}, err
@@ -148,7 +148,7 @@ func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspac
 	case c.source.Builtin:
 		b = embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), interfaceNode)
 	default:
-		return rt, b, errors.New("remote recipient has no configured external channel")
+		b = workspace.ExternalBinding{Workspace: c.caller.Root, Session: rt.Name(), Node: interfaceNode}
 	}
 	if b.Workspace != c.caller.Root || b.Session != rt.Name() {
 		return rt, b, errors.New("external channel is not configured for this workspace/session")
