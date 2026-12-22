@@ -13,6 +13,7 @@ type Handlers struct {
 	LaunchAgents     func([]string) error
 	ChannelSync      func([]string) error
 	GithubSync       func([]string) error
+	SlackSync        func([]string) error
 	ChannelReport    func([]string) error
 	Pop              func([]string) error
 	GetSessionStatus func([]string) error
@@ -49,6 +50,8 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.LaunchAgents
 	case "channel-sync":
 		handler = h.ChannelSync
+	case "sync-slack":
+		handler = h.SlackSync
 	case "sync-gh-issue":
 		handler = h.GithubSync
 	case "channel-report-heredoc":

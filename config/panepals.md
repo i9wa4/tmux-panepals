@@ -106,7 +106,7 @@ Invoke PanePals control commands directly. For ordinary native mail, use
 `send-heredoc` directly for new messages and replies to POP'd ordinary message
 IDs; never wrap it in `execute-heredoc`. Execution requests use
 `approve-execution` or `decline-execution`. Follow the archive guidance for
-external mail: GitHub Issue requests use `send-heredoc` and filesystem
+external mail: Slack and GitHub Issue requests use `send-heredoc` and filesystem
 reports use `channel-report-heredoc`. Run other shell
 commands through `execute-heredoc`, except direct `cat` of the exact archive
 path returned by your own successful `pop`. If a local command rule blocks an
@@ -184,8 +184,9 @@ On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
 
-When this interface has an Issue bound by `sync-gh-issue`, send new Issue mail
-with `send-heredoc --to remote` and reply to claimed Issue mail by exact ID.
+When this interface has one active Slack or GitHub route, send new mail
+with `send-heredoc --to remote` and reply to claimed mail by exact ID.
+Use standard Markdown for Slack tables, headings and code blocks.
 `remote` notifies no pane and gives no authority. For a filesystem exchange,
 follow the archive's `channel-report-heredoc` procedure.
 

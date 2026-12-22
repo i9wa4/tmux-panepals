@@ -189,21 +189,23 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	}
 	c = &opened
 	c.attachDiagnostic(ctx, trace)
-	remoteReply := false
+	var remoteReply *workspace.ExternalMessage
 	if isReply {
 		sources, err := c.mail.ReplySources(ctx, c.boundRuntime(), ids)
 		if err != nil {
 			return err
 		}
 		first := sources[0]
-		remoteReply = first.External != nil && first.External.Direction == "in"
+		if first.External != nil && first.External.Direction == "in" {
+			remoteReply = first.External
+		}
 		*to = first.From
 		if first.FromSession != "" {
 			*to = first.FromSession + ":" + first.From
 		}
 	}
-	if remoteReply || (!isReply && *to == workspace.RemoteRecipient) {
-		return c.sendRemote(ctx, trace, &out, isReply, ids, body)
+	if remoteReply != nil || (!isReply && *to == workspace.RemoteRecipient) {
+		return c.sendRemote(ctx, trace, &out, remoteReply, ids, body)
 	}
 	recipient := *to
 	crossSession := strings.Contains(*to, ":")
@@ -312,36 +314,72 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 // sendRemote handles the virtual `remote` recipient. It is visible only to the
 // verified interface node, publishes to the external outbox, and never
 // notifies a pane.
-func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Recorder, out *mailOutput, isReply bool, ids []string, body string) (retErr error) {
+func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Recorder, out *mailOutput, source *workspace.ExternalMessage, ids []string, body string) (retErr error) {
+	isReply := source != nil
 	if isReply && len(ids) != 1 {
 		return errors.New("a reply to remote accepts exactly one claimed message ID")
 	}
-	// Other nodes get the same answer as for any unconfigured recipient.
-	if !c.source.Builtin && c.topology.ExternalRoot == "" {
-		return errors.New("recipient is not a configured outgoing edge")
-	}
-	rt, b, err := c.githubSyncRemoteBinding(ctx)
+	rt, b, err := c.remoteBinding(ctx)
 	if err != nil {
 		return err
 	}
+	if b.Root == "" && isReply && source.Slack == "" {
+		return errors.New("recipient is not a configured outgoing edge")
+	}
 	var issueURL string
 	var reservedIssue func() (string, error)
-	if !isReply {
+	if isReply {
+		if source.Slack != "" {
+			b, err = slackBinding(c.mail.Store.StateRoot, b, source.Slack)
+			if err != nil {
+				return err
+			}
+		}
+	} else {
 		home, err := githubSyncHome()
 		if err != nil {
 			return err
 		}
-		reservedIssue = func() (string, error) {
-			url, err := githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), b.Workspace, b.Session, rt.SessionIdentity(), b.Key(), time.Now())
-			if errors.Is(err, os.ErrNotExist) {
-				return "", errors.New("no active Issue reservation; run sync-gh-issue ISSUE_URL first")
+		original := b
+		resolve := func() (string, string, error) {
+			url, err := githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), original.Workspace, original.Session, rt.SessionIdentity(), original.Key(), time.Now())
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", "", err
 			}
-			return url, err
+			dest, err := activeSlack(slackDirectory(c.mail.Store.StateRoot, original), rt.SessionIdentity())
+			if err != nil {
+				return "", "", err
+			}
+			if dest == "" && original.Root == "" {
+				return "", "", errors.New("recipient is not a configured outgoing edge")
+			}
+			if dest != "" && url != "" {
+				return "", "", errors.New("both GitHub and Slack are active; reply by message ID or use separate sessions")
+			}
+			if dest == "" && url == "" {
+				return "", "", errors.New("no active Issue reservation; run sync-gh-issue ISSUE_URL first or start sync-slack")
+			}
+			return url, dest, nil
 		}
-		// Refuse an unbound send before creating a private channel root. The
-		// mail commit repeats this lookup under the verified workspace lock.
-		if _, err := reservedIssue(); err != nil {
+		url, dest, err := resolve()
+		if err != nil {
 			return err
+		}
+		if dest != "" {
+			b, err = slackBinding(c.mail.Store.StateRoot, b, dest)
+			if err != nil {
+				return err
+			}
+		}
+		reservedIssue = func() (string, error) {
+			current, route, err := resolve()
+			if err != nil {
+				return "", err
+			}
+			if current != url || route != dest {
+				return "", errors.New("remote changed before send")
+			}
+			return current, nil
 		}
 	}
 	span := trace.Start("mail_operation")

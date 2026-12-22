@@ -143,6 +143,10 @@ func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceC
 }
 
 func openWorkspaceCommandWithPlainCaller(ctx context.Context, source config.Source, heartbeat heartbeatRoute, expected workspace.CallerIdentity) (workspaceCommand, error) {
+	return openWorkspaceCommandAtPane(ctx, source, heartbeat, expected, os.Getenv("TMUX_PANE"))
+}
+
+func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, heartbeat heartbeatRoute, expected workspace.CallerIdentity, pane string) (workspaceCommand, error) {
 	var c workspaceCommand
 	configSpan := diagnostic.From(ctx).Start("configuration")
 	topology, err := source.Load(ctx)
@@ -158,7 +162,7 @@ func openWorkspaceCommandWithPlainCaller(ctx context.Context, source config.Sour
 	if contextErr != nil {
 		return c, errors.New("TMUX must contain an absolute native tmux socket")
 	}
-	rt := workspace.Tmux{Socket: server.Socket, ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology), Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes}
+	rt := workspace.Tmux{Socket: server.Socket, ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology), Pane: pane, Home: home, Roles: topology.Nodes}
 	if heartbeat.to != "" {
 		if err := validateHeartbeatTarget(topology, source.Builtin, heartbeat); err != nil {
 			return c, err
