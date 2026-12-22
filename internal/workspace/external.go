@@ -23,6 +23,7 @@ type ExternalBinding struct {
 	Workspace string   `json:"workspace"`
 	Session   string   `json:"session"`
 	Node      string   `json:"node"`
+	Slack     string   `json:"slack,omitempty"`
 	GitHub    bool     `json:"github,omitempty"`
 	Senders   []string `json:"-"`
 }
@@ -34,6 +35,7 @@ type ExternalMessage struct {
 	Direction       string `json:"direction"`
 	FreshIssue      string `json:"fresh_issue,omitempty"`
 	ParentIssue     string `json:"parent_issue,omitempty"`
+	Slack           string `json:"slack,omitempty"`
 	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
@@ -74,6 +76,9 @@ func validateExternalMessage(m Message) error {
 	}
 	if x.FreshIssue != "" && (x.Direction != "out" || x.State != remoteMessageState) {
 		return errors.New("only fresh messages may carry an Issue destination")
+	}
+	if x.Slack != "" && (x.GitHub || x.Direction != "in" || x.DecisionID != "") {
+		return errors.New("invalid Slack request")
 	}
 	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
 		return errors.New("GitHub mail must be an ordinary incoming request")
@@ -248,7 +253,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", GitHub: b.GitHub, ParentIssue: parentIssue}
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Slack: b.Slack, GitHub: b.GitHub, ParentIssue: parentIssue}
 	to := b.Node
 	if replySource != "" {
 		if !b.GitHub || parentIssue == "" {
@@ -281,6 +286,9 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		}
 	}
 	if strings.HasPrefix(name, "answer--") {
+		if b.Slack != "" {
+			return Message{}, errors.New("cannot accept decisions via Slack mail")
+		}
 		if b.GitHub {
 			return Message{}, errors.New("GitHub mail cannot carry a decision")
 		}

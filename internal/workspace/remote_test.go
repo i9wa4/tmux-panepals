@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -178,5 +179,38 @@ func TestExternalReportsIgnoreConfiguredSenderWithoutSentArchive(t *testing.T) {
 	}
 	if got := remoteReports(t, m, rt, b); len(got) != 1 {
 		t.Fatalf("absent sender blocked interface report: %+v", got)
+	}
+}
+
+func TestSlackClaimReplyAndFreshSend(t *testing.T) {
+	ctx := t.Context()
+	m, rt, b := externalFixture(t)
+	b.Root += "-slack"
+	b.Slack = "T1-C1234"
+	name := "slack-C1234-1700000000_000001-1700000000_000002.md"
+	if _, err := m.DeliverExternalInput(ctx, rt, b, name, []byte("plain text")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SyncExternal(ctx, rt, b); err != nil {
+		t.Fatal(err)
+	}
+	msg := claimExternal(t, m, rt).Message
+	if msg.External.Slack != b.Slack || msg.Body != "plain text" || !strings.Contains(ReplyGuidance(msg), "send-heredoc --to "+msg.ID) {
+		t.Fatal(msg, ReplyGuidance(msg))
+	}
+	if _, err := m.ReplyRemote(ctx, rt, b, msg.ID, "reply"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SendRemoteReserved(ctx, rt, b, func() (string, error) { return "", nil }, "fresh"); err != nil {
+		t.Fatal(err)
+	}
+	reports, err := m.ExternalReports(ctx, rt, b)
+	if err != nil || len(reports) != 2 {
+		t.Fatal(reports, err)
+	}
+	for _, r := range reports {
+		if r.Fresh != (r.Body == "fresh") || (!r.Fresh && r.SourceFile != name) {
+			t.Fatal(r)
+		}
 	}
 }

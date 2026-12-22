@@ -125,7 +125,7 @@ func (c workspaceCommand) remoteAllowedSenders() []string {
 	return senders
 }
 
-func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
+func (c workspaceCommand) remoteBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
 	rt, err := c.namedCaller(ctx)
 	if err != nil {
 		return rt, workspace.ExternalBinding{}, err
@@ -148,7 +148,7 @@ func (c workspaceCommand) githubSyncRemoteBinding(ctx context.Context) (workspac
 	case c.source.Builtin:
 		b = embeddedGithubSyncBinding(c.mail.Store.StateRoot, c.caller.Root, rt.Name(), interfaceNode)
 	default:
-		return rt, b, errors.New("remote recipient has no configured external channel")
+		b = workspace.ExternalBinding{Workspace: c.caller.Root, Session: rt.Name(), Node: interfaceNode}
 	}
 	if b.Workspace != c.caller.Root || b.Session != rt.Name() {
 		return rt, b, errors.New("external channel is not configured for this workspace/session")
@@ -165,15 +165,15 @@ func embeddedGithubSyncBinding(stateRoot, root, session, node string) workspace.
 	return b
 }
 
-// githubSyncChannel adapts the verified external channel to the pass.
-type githubSyncChannel struct {
+// externalSyncChannel adapts the verified external channel to the pass.
+type externalSyncChannel struct {
 	c     workspaceCommand
 	rt    workspace.NamedRuntime
 	b     workspace.ExternalBinding
 	issue string
 }
 
-func (g githubSyncChannel) Deliver(ctx context.Context, name string, text []byte) (bool, error) {
+func (g externalSyncChannel) Deliver(ctx context.Context, name string, text []byte) (bool, error) {
 	var wrote bool
 	err := retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var err error
@@ -183,7 +183,7 @@ func (g githubSyncChannel) Deliver(ctx context.Context, name string, text []byte
 	return wrote, err
 }
 
-func (g githubSyncChannel) DeliverReply(ctx context.Context, name string, text []byte, sourceID string) (bool, error) {
+func (g externalSyncChannel) DeliverReply(ctx context.Context, name string, text []byte, sourceID string) (bool, error) {
 	var wrote bool
 	err := retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var err error
@@ -194,7 +194,7 @@ func (g githubSyncChannel) DeliverReply(ctx context.Context, name string, text [
 }
 
 // Intake is the same scan as channel-sync, repeated while more items remain.
-func (g githubSyncChannel) Intake(ctx context.Context) error {
+func (g externalSyncChannel) Intake(ctx context.Context) error {
 	if err := g.c.prepareRecipientContext(ctx, g.c.topology.InterfaceNode, false); err != nil {
 		return err
 	}
@@ -212,10 +212,10 @@ func (g githubSyncChannel) Intake(ctx context.Context) error {
 			return nil
 		}
 	}
-	return errors.New("channel intake still has more items; run sync-gh-issue again")
+	return errors.New("channel intake still has more items; run the sync command again")
 }
 
-func (g githubSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, error) {
+func (g externalSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, error) {
 	var reports []workspace.ExternalReport
 	// ExternalReports returns ErrBusy only when WithVerified fails to acquire
 	// the workspace lock, before recovery or report reads can mutate state.
@@ -300,7 +300,7 @@ func RunWorkspaceGithubSync(args []string) error {
 	}
 	result, err := githubsync.Run(ctx, githubsync.Options{
 		Issue: issue, StatePath: statePath, BindingPath: bindingPath, Reservation: reservation,
-		Client: githubsync.GhClient{}, Channel: githubSyncChannel{c: c, rt: rt, b: b, issue: strings.ToLower(issue.URL())}, Stderr: os.Stderr,
+		Client: githubsync.GhClient{}, Channel: externalSyncChannel{c: c, rt: rt, b: b, issue: strings.ToLower(issue.URL())}, Stderr: os.Stderr,
 	})
 	if err != nil {
 		return err
