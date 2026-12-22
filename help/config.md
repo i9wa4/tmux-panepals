@@ -97,7 +97,7 @@ select consumer-owned thin Skill metadata with the existing `skill_path` syntax.
 The binary never silently adds builtin workflow policy/catalogs to a custom
 file.
 
-## Embedded examples
+## 2. Embedded examples
 
 Use `panepals help config default` for the standard team and
 `panepals help config heartbeat` for a sample reminder. Both print the

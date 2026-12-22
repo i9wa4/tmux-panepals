@@ -7,21 +7,21 @@ Stable thin Skills select the relevant installed help topic.
 
 ## 1. Commands and common rules
 
-| Command                    | Purpose                                                             |
-| -------------------------- | ------------------------------------------------------------------- |
-| `launch-agents`            | Explicitly create one preset team in a new window or session        |
-| `get-status --refresh`     | Collect one finite shared server snapshot                           |
-| `get-status`               | Read the saved explicit-server JSON snapshot                        |
-| `get-status --oneline`     | Render the same saved server snapshot as one human line             |
-| `pop`                      | Claim one own unread mail and return its final archive path         |
-| `send-heredoc`             | Send a new request or answer a claimed original request             |
-| `external DESTINATION`     | Exchange one batch with an external adapter                         |
-| `execute-heredoc`          | Review and execute source in the caller's shell environment         |
-| `approve`                  | Send approval for one claimed execution request                     |
-| `decline`                  | Send rejection for one claimed execution request                    |
-| `help [topic [reference]]` | Explain commands without initializing workspace state               |
-| `version`                  | Print name, version and commit as JSON                              |
-| `skill [name [reference]]` | Read an embedded Skill or reference                                 |
+| Command                    | Purpose                                                      |
+| -------------------------- | ------------------------------------------------------------ |
+| `launch-agents`            | Explicitly create one preset team in a new window or session |
+| `get-status --refresh`     | Collect one finite shared server snapshot                    |
+| `get-status`               | Read the saved explicit-server JSON snapshot                 |
+| `get-status --oneline`     | Render the same saved server snapshot as one human line      |
+| `pop`                      | Claim one own unread mail and return its final archive path  |
+| `send-heredoc`             | Send a new request or answer a claimed original request      |
+| `external DESTINATION`     | Exchange one batch with an external adapter                  |
+| `execute-heredoc`          | Review and execute source in the caller's shell environment  |
+| `approve`                  | Send approval for one claimed execution request              |
+| `decline`                  | Send rejection for one claimed execution request             |
+| `help [topic [reference]]` | Explain commands without initializing workspace state        |
+| `version`                  | Print name, version and commit as JSON                       |
+| `skill [name [reference]]` | Read an embedded Skill or reference                          |
 
 `help` and command help read Markdown directly without configuration, tmux,
 credentials, extraction or runtime mutation. `help <name>` and
