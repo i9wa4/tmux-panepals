@@ -109,6 +109,7 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               ./scripts/validation
+              ./config/panepals.md
               ./internal/workspace/notification.go
               ./testdata
               ./help
