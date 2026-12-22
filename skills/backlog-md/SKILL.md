@@ -2,45 +2,32 @@
 name: backlog-md
 license: MIT
 description: |
-  USE FOR: Triage requests, mentions and corrections already received,
-  identify commitments, draft replies about them, or answer what needs
-  attention today. Track, delegate, recover and review assigned work in
-  Backlog.md, including submissions, returns and acceptance.
-  DO NOT USE FOR: Fetching or sending mail, checking mailbox status, or
-  drafting unrelated text.
+  USE FOR: Triage received mentions and unassigned requests, check commitments,
+  update a deadline, revise a reply or identify what needs a decision today.
+  Record, delegate, recover and review assigned Backlog.md tasks, corrections,
+  submissions, returns and acceptance.
+  DO NOT USE FOR: Mail delivery, mailbox status or unrelated writing.
 ---
 
 # Shared backlog (Backlog.md)
 
-Read [intake](references/intake.md) to assess a request before assignment,
-draft a reply or review what needs attention. PanePals handles mail delivery.
+Read [intake](references/intake.md) for unassigned requests, replies and
+daily decisions. PanePals handles mail. Task decisions grant no execution
+authority and cannot discharge mail.
 
-Within one trust boundary, `$HOME/backlog` holds the local Git board for all
-projects: one `main` branch, one working tree, one board of Backlog.md task
-files. No per-task clones, branches or worktrees, and no network, credentials,
-GitHub Issues, PRs or daemon on the internal loop. Link project Issues and PRs
-from tasks.
+Share one local Git board at `$HOME/backlog` per trust boundary. Use one
+working tree on `main`. Keep the internal loop offline. Link project issues
+and PRs as evidence.
 
-Read [bootstrap](references/bootstrap.md) before the first use or when the
-backlog is missing. Read [review](references/review-loop.md) to submit, return
-or accept. Read [safeguards](references/safeguards.md) before any mutation, and
-[recovery](references/recovery.md) after a restart or a missed notification.
+Read [bootstrap](references/bootstrap.md) on first use or missing setup,
+[safeguards](references/safeguards.md) before writes and
+[recovery](references/recovery.md) after interruptions or missed notices.
+Run `backlog` from the board folder. Creates and edits commit themselves.
+Stop and report missing commits or other unmet guarantees.
 
-For assigned work:
-
-- Keep one task per independently assigned outcome, with `-l team:<team>`. Add
-  `--project <repo>` for repository work. Use stable scope/role assignees,
-  parent and dependency IDs, criteria, decisions and next action. The acceptor
-  is named on the task and differs from the assignee.
-- Record each human request and correction in the task, with its source and
-  route, time and words, instead of rewriting the original agreement. A
-  changed criterion invalidates an earlier submission.
-- Call `backlog` plainly: change into the board folder, then run it. Each
-  create or edit commits itself; do not commit task edits by hand. If an edit
-  was not committed, stop and report. Use `git -C "$HOME/backlog"`.
-- Board status is a view, not proof. A checked box, a status edit or a
-  notification cannot accept work; only a recorded decision bound to a
-  submission can.
-- A task decision does not authorize execution or discharge unrelated mail.
-  Notify through PanePals; the backlog is not a mailbox.
-- Report any guarantee this Skill cannot enforce instead of relaxing it.
+For each assigned outcome, record one task with team, project if applicable,
+assignee, independent acceptor, dependencies, criteria and next action.
+Preserve requests and corrections with source, route, time and wording.
+Changed criteria invalidate prior submissions. Follow the
+[review loop](references/review-loop.md) for submission, return and
+acceptance. Only a decision bound to a submission proves acceptance.
