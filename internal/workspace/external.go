@@ -287,7 +287,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 	}
 	if strings.HasPrefix(name, "answer--") {
 		if b.Slack != "" {
-			return Message{}, errors.New("Slack mail cannot carry a decision")
+			return Message{}, errors.New("cannot accept decisions via Slack mail")
 		}
 		if b.GitHub {
 			return Message{}, errors.New("GitHub mail cannot carry a decision")

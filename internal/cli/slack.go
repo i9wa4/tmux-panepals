@@ -51,11 +51,11 @@ func (s slackBridge) call(ctx context.Context, method, token string, data map[st
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return result, fmt.Errorf("Slack %s request failed", method)
+		return result, fmt.Errorf("calling Slack %s request failed", method)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&result) != nil || !result.OK {
-		return result, fmt.Errorf("Slack %s failed (HTTP %d): %s", method, resp.StatusCode, result.Error)
+		return result, fmt.Errorf("calling Slack %s failed (HTTP %d): %s", method, resp.StatusCode, result.Error)
 	}
 	return result, nil
 }
@@ -136,7 +136,7 @@ func (s slackBridge) sendReports(ctx context.Context, root string, reports []wor
 			text = "[" + r.State + "] " + text
 		}
 		if len([]rune(text)) > 40000 {
-			return errors.New("Slack report exceeds 40000 characters")
+			return errors.New("outgoing Slack report exceeds 40000 characters")
 		}
 		post := map[string]any{"channel": s.channel, "text": text, "mrkdwn": false, "unfurl_links": false, "unfurl_media": false}
 		// Keep text for notifications, screen readers and clients without blocks.
@@ -178,7 +178,7 @@ func (s slackBridge) connect(ctx context.Context, g externalSyncChannel) error {
 		_ = resp.Body.Close()
 	}
 	if err != nil {
-		return errors.New("Slack socket connection failed")
+		return errors.New("cannot connect to Slack socket")
 	}
 	defer func() { _ = ws.Close() }()
 	ws.SetReadLimit(2 << 20)
@@ -228,7 +228,7 @@ func (s slackBridge) connect(ctx context.Context, g externalSyncChannel) error {
 			}
 		case e, ok := <-events:
 			if !ok {
-				return errors.New("Slack socket disconnected")
+				return errors.New("lost Slack socket connection")
 			}
 			if e.ID == "" {
 				continue
@@ -246,7 +246,7 @@ func (s slackBridge) connect(ctx context.Context, g externalSyncChannel) error {
 				return err
 			}
 			if ws.WriteJSON(map[string]string{"envelope_id": e.ID}) != nil {
-				return errors.New("Slack acknowledgment failed")
+				return errors.New("could not acknowledge Slack event")
 			}
 			if name != "" {
 				if err := g.Intake(ctx); err != nil {
@@ -282,7 +282,7 @@ func RunWorkspaceSlackSync(args []string) error {
 		return err
 	}
 	if auth.User == "" || auth.Team == "" {
-		return errors.New("Slack workspace bot required")
+		return errors.New("expected a Slack workspace bot")
 	}
 	s.self, s.team, s.botID, s.started = auth.User, auth.Team, auth.BotID, started
 	base := g.b

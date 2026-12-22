@@ -75,7 +75,7 @@ func activeSlack(dir, identity string) (string, error) {
 	}
 	prefix := identity + "\n"
 	if len(data) <= len(prefix) || string(data[:len(prefix)]) != prefix || !slackDestination.Match(data[len(prefix):]) {
-		return "", errors.New("Slack listener does not match this session")
+		return "", errors.New("active Slack listener does not match this session")
 	}
 	return string(data[len(prefix):]), nil
 }
