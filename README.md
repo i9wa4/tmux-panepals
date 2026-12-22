@@ -3,9 +3,6 @@
 A toolkit for autonomous AI agents to collaborate as pen pals in tmux.
 [Why an envelope?](docs/brand/)
 
-An optional foreground `daemon`
-wrapper can invoke fresh heartbeat CLI processes on a selected interval.
-
 ```mermaid
 flowchart TB
     human[You: objective and criteria] --> entry[Human-facing agent]
@@ -171,7 +168,7 @@ testdata/                test-only fixtures
   `instruction` text that command results carry, and its rules.
 - [Command review](help/execution.md),
   [server status](help/server-status.md), and
-  [external file integration](help/external-filesystem-channel.md).
+  [external file integration](help/external.md).
 - [Canonical Skills](skills/) and [tracked distribution](dist/skills/):
   eight complete embedded workflows and matching thin discovery entries, with
   one install list per tier in [dist/skill-lists/](dist/skill-lists/).

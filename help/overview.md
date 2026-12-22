@@ -1,20 +1,20 @@
 # panepals — daemonless mail for tmux agents
 
 ```sh
-get-status         Read the saved whole-server JSON snapshot
-get-status --refresh Collect a new snapshot
-launch-agents      Launch a configured team
-get-status --oneline Read a compact human overview of the selected tmux server
-pop                Claim one own unread message; return its archive path
-send-heredoc       Send a new request or reply to claimed message IDs
-heartbeat          Send one reminder from a verified ordinary role pane
-external           Exchange one batch with the external mailbox
-execute-heredoc    Run source in an initialized shell after needed approval
-approve  Approve one own POP'd execution request, with a reason
-decline  Decline one own POP'd execution request, with a reason
-help [topic [ref]] Read embedded Markdown commands and workflows
-skill [<name> [ref]] Browse embedded Skills or read an entry/reference
-version            Print build version JSON
+get-status            Read the saved whole-server JSON snapshot
+get-status --oneline  Read a compact human overview of the selected tmux server
+get-status --refresh  Collect a new snapshot
+launch-agents         Launch a configured team
+pop                   Claim one own unread message; return its archive path
+send-heredoc          Send a new request or reply to claimed message IDs
+heartbeat             Send one reminder from a verified ordinary role pane
+external              Exchange one batch with the external mailbox
+execute-heredoc       Run source in an initialized shell after needed approval
+approve               Approve one own POP'd execution request, with a reason
+decline               Decline one own POP'd execution request, with a reason
+help [topic [ref]]    Read embedded Markdown commands and workflows
+skill [<name> [ref]]  Browse embedded Skills or read an entry/reference
+version               Print build version JSON
 ```
 
 Each workspace command accepts one absolute --config override. Default:

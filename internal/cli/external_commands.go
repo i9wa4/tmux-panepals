@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/i9wa4/tmux-panepals/internal/config"
-
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
