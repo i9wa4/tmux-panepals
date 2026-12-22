@@ -19,7 +19,6 @@ type Handlers struct {
 	ApproveExecution func([]string) error
 	DeclineExecution func([]string) error
 	SendHeredoc      func([]string) error
-	Heartbeat        func([]string) error
 
 	External func([]string) error
 	Version  func([]string) error
@@ -71,8 +70,7 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.DeclineExecution
 	case "send-heredoc":
 		handler = h.SendHeredoc
-	case "heartbeat":
-		handler = h.Heartbeat
+
 	case "external":
 		handler = h.External
 	case "version":

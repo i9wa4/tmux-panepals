@@ -25,7 +25,6 @@ type WorkspaceTopology struct {
 	Reviewer      string
 	InterfaceNode string
 
-	HeartbeatBody     string
 	ExternalNode      string
 	ExternalRoot      string
 	ExternalWorkspace string
@@ -79,10 +78,6 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 		return result, err
 	}
 	fm, err := workspaceFrontmatter(content)
-	if err != nil {
-		return result, err
-	}
-	result.HeartbeatBody, err = parseHeartbeatDefaults(content)
 	if err != nil {
 		return result, err
 	}

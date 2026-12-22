@@ -7,7 +7,6 @@ get-status --refresh  Collect a new snapshot
 launch-agents         Launch a configured team
 pop                   Claim one own unread message; return its archive path
 send-heredoc          Send a new request or reply to claimed message IDs
-heartbeat             Send one reminder from a verified ordinary role pane
 external              Exchange one batch with the external mailbox
 execute-heredoc       Run source in an initialized shell after needed approval
 approve               Approve one own POP'd execution request, with a reason

@@ -35,8 +35,7 @@ graph LR
 ```
 ````
 
-Only this Markdown topology configures the commands. Set `heartbeat.body`
-for reminders sent with empty stdin. State uses the
+Only this Markdown topology configures the commands. State uses the
 absolute XDG_STATE_HOME or HOME/.local/state.
 
 The virtual external contact defaults to `owner`. To rename it, change both
@@ -97,3 +96,10 @@ embedded Skill such as `panepals skill subagent-review`, or explicitly
 select consumer-owned thin Skill metadata with the existing `skill_path` syntax.
 The binary never silently adds builtin workflow policy/catalogs to a custom
 file.
+
+## Embedded examples
+
+Use `panepals help config default` for the standard team and
+`panepals help config heartbeat` for a sample reminder. Both print the
+embedded Markdown without reading local configuration or contacting tmux.
+An external adapter can deliver the reminder as ordinary incoming mail.

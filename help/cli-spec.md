@@ -15,7 +15,6 @@ Stable thin Skills select the relevant installed help topic.
 | `get-status --oneline`     | Render the same saved server snapshot as one human line             |
 | `pop`                      | Claim one own unread mail and return its final archive path         |
 | `send-heredoc`             | Send a new request or answer a claimed original request             |
-| `heartbeat`                | Send a reminder from a verified caller pane to a verified recipient |
 | `external DESTINATION`     | Exchange one batch with an external adapter                         |
 | `execute-heredoc`          | Review and execute source in the caller's shell environment         |
 | `approve`                  | Send approval for one claimed execution request                     |
@@ -39,8 +38,7 @@ options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
 
-`heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the selected
-`heartbeat.body`. See `panepals help external` for the adapter protocol.
+See `panepals help external` for the adapter protocol.
 
 `launch-agents <preset>` launches from the current directory on the `TMUX`
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid

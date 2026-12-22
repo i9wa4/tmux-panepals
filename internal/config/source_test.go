@@ -18,13 +18,13 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(topology.Nodes) != 9 || topology.Reviewer != "approver" || topology.InterfaceNode != "coordinator" {
+	if len(topology.Nodes) != 8 || topology.Reviewer != "approver" || topology.InterfaceNode != "coordinator" {
 		t.Fatal(topology)
 	}
 	if !slices.Contains(topology.Edges["review-peer"], "approver") || slices.Contains(topology.Edges["agent"], "approver") {
 		t.Fatal("unexpected builtin approval routes", topology.Edges)
 	}
-	if slices.Contains(topology.Edges["heartbeat"], topology.InterfaceNode) {
+	if slices.Contains(topology.Nodes, "heartbeat") {
 		t.Fatal("builtin heartbeat role must not be a routing endpoint", topology.Edges)
 	}
 	policy, err := topology.RecipientPolicy(ctx, path)

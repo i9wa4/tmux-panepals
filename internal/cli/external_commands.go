@@ -20,7 +20,7 @@ func externalInterface(ctx context.Context, source config.Source) (externalSyncC
 	if err != nil {
 		return externalSyncChannel{}, err
 	}
-	c, err := openWorkspaceCommandAtPane(ctx, source, heartbeatRoute{}, workspace.CallerIdentity{}, pane)
+	c, err := openWorkspaceCommandAtPane(ctx, source, pane)
 	if err != nil {
 		return externalSyncChannel{}, err
 	}

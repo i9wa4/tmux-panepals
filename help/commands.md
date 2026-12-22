@@ -11,8 +11,7 @@ get-status [--oneline | --refresh] reads the cached JSON, shows a compact line
 or collects a new snapshot. pop claims one message. Use send-heredoc --to
 <node|session:node|claimed-id> with heredoc stdin.
 
-heartbeat --from owner --to coordinator sends one reminder. The external command
-exchanges one batch. See `panepals help external`.
+The external command exchanges one batch. See `panepals help external`.
 
 execute-heredoc --reason <why> takes heredoc stdin. Use approve or decline
 with --to `<claimed-execution-id>` and --reason <why> for execution decisions.

@@ -139,14 +139,10 @@ func (f workspaceFlagSet) source(args []string) (config.Source, error) {
 }
 
 func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceCommand, error) {
-	return openWorkspaceCommandWithPlainCaller(ctx, source, heartbeatRoute{}, workspace.CallerIdentity{})
+	return openWorkspaceCommandAtPane(ctx, source, os.Getenv("TMUX_PANE"))
 }
 
-func openWorkspaceCommandWithPlainCaller(ctx context.Context, source config.Source, heartbeat heartbeatRoute, expected workspace.CallerIdentity) (workspaceCommand, error) {
-	return openWorkspaceCommandAtPane(ctx, source, heartbeat, expected, os.Getenv("TMUX_PANE"))
-}
-
-func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, heartbeat heartbeatRoute, expected workspace.CallerIdentity, pane string) (workspaceCommand, error) {
+func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, pane string) (workspaceCommand, error) {
 	var c workspaceCommand
 	configSpan := diagnostic.From(ctx).Start("configuration")
 	topology, err := source.Load(ctx)
@@ -163,42 +159,19 @@ func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, heart
 		return c, errors.New("TMUX must contain an absolute native tmux socket")
 	}
 	rt := workspace.Tmux{Socket: server.Socket, ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology), Pane: pane, Home: home, Roles: topology.Nodes}
-	if heartbeat.to != "" {
-		if err := validateHeartbeatTarget(topology, heartbeat); err != nil {
-			return c, err
-		}
-		rt.AllowPlainCaller = true
-		rt.HeartbeatTarget.Role = heartbeat.to
-		rt.HeartbeatCaller = expected
-	}
 	root, err := workspace.DefaultStateRoot(home, os.Getenv("XDG_STATE_HOME"))
 	if err != nil {
 		return c, err
 	}
 	store := workspace.Store{StateRoot: root}
 	identitySpan := diagnostic.From(ctx).Start("identity")
-	var snapshot workspace.Snapshot
-	if heartbeat.to == "" {
-		snapshot, err = rt.Snapshot(ctx)
-	} else {
-		identityCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		err = retryWorkspaceAdmission(identityCtx, func() (bool, error) {
-			var snapshotErr error
-			snapshot, snapshotErr = store.HeartbeatSnapshot(identityCtx, rt)
-			return true, snapshotErr
-		})
-	}
+	snapshot, err := rt.Snapshot(ctx)
 	identitySpan.Error(err)
 	if err != nil {
 		return c, err
 	}
 	if server.PID != 0 && !strings.HasPrefix(snapshot.Caller.Owner.Incarnation, fmt.Sprintf("%d:", server.PID)) {
 		return c, errors.New("explicit server PID disagrees with native caller")
-	}
-	rt.HeartbeatTarget = snapshot.HeartbeatTarget
-	if snapshot.PlainCaller {
-		rt.HeartbeatCaller = workspace.CallerIdentity{Root: snapshot.Root, Binding: snapshot.Caller}
 	}
 	configured := false
 	for _, node := range topology.Nodes {

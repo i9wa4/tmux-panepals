@@ -47,20 +47,3 @@ func TestNotificationDrivenTerminalAgents(t *testing.T) {
 		})
 	}
 }
-
-func TestHeartbeatTerminalNotification(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
-	f := newRebuiltCLIFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "scripts/validation/notification-smoke.py", "--postman", f.bin,
-		"--agent", "fixture", "--case", "heartbeat", "--terminal", "plain", "--timeout", "20",
-		"--output", filepath.Join(f.dir, "heartbeat-notification-report.json"))
-	cmd.Dir = repositorySource(t)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("heartbeat terminal notification: %v\n%s", err, out)
-	}
-}
