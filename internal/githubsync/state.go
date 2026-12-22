@@ -48,7 +48,8 @@ func newState() State {
 	return State{Version: 1, Delivered: map[string]bool{}, Unposted: map[string]bool{}, Posted: map[string]int64{}, PostedIdentity: map[string]string{}, Pending: map[string]string{}, PendingIdentity: map[string]string{}, PendingAt: map[string]string{}, PendingAuthorID: map[string]int64{}, Held: map[string]string{}, HeldSnapshots: map[string]heldSnapshot{}}
 }
 
-var errStateBusy = errors.New("another sync-gh-issue owns this Issue's state")
+// ErrStateBusy identifies contention on an Issue state or reservation lock.
+var ErrStateBusy = errors.New("another sync-gh-issue owns this Issue's state")
 
 // lockState takes the per-Issue lock; the returned func releases it.
 func lockState(path string) (func(), error) {
@@ -62,7 +63,7 @@ func lockState(path string) (func(), error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, errStateBusy
+			return nil, ErrStateBusy
 		}
 		return nil, err
 	}

@@ -60,7 +60,7 @@ func TestRetryWorkspaceAdmissionRealFlockReleaseAndDeadline(t *testing.T) {
 	defer unlock()
 	ctx, cancel = context.WithTimeout(context.Background(), 65*time.Millisecond)
 	defer cancel()
-	if err := retryWorkspaceAdmission(ctx, attempt); !errors.Is(err, context.DeadlineExceeded) || committed != 1 {
+	if err := retryWorkspaceAdmission(ctx, attempt); !errors.Is(err, context.DeadlineExceeded) || !githubLockContention(err) || committed != 1 {
 		t.Fatalf("sustained lock: committed=%d error=%v", committed, err)
 	}
 	hard := errors.New("hard error")
@@ -166,5 +166,47 @@ func TestGithubSyncStateKeepsSingleMixedCaseLegacyFile(t *testing.T) {
 	}
 	if _, err := githubSyncState(issue); err == nil || !strings.Contains(err.Error(), "conflicting mixed-case") {
 		t.Fatalf("conflicting legacy states accepted: %v", err)
+	}
+}
+
+func TestGithubDaemonRetriesOnlyContention(t *testing.T) {
+	for _, err := range []error{githubsync.ErrStateBusy, workspace.ErrBusy, errors.Join(errAdmissionTimeout, nil)} {
+		if !githubLockContention(err) {
+			t.Fatalf("did not recognize %v", err)
+		}
+	}
+	for _, err := range []error{nil, context.Canceled, context.DeadlineExceeded, errors.New(githubsync.ErrStateBusy.Error()), errors.Join(workspace.ErrBusy, errors.New("renewal failed"))} {
+		if githubLockContention(err) {
+			t.Fatalf("masked %v", err)
+		}
+	}
+}
+
+func TestGithubDaemonDefersBusyPassButStopsOnHardFailure(t *testing.T) {
+	t.Setenv(githubDaemonEnv, "")
+	if err := githubPassResult(githubsync.ErrStateBusy); err != githubsync.ErrStateBusy {
+		t.Fatalf("one-shot: %v", err)
+	}
+	t.Setenv(githubDaemonEnv, "1")
+	hard := errors.New("repository visibility changed")
+	attempts := 0
+	err := daemonLoop(t.Context(), func(context.Context) (time.Time, error) { return time.Now(), nil }, func(context.Context) error {
+		attempts++
+		switch attempts {
+		case 1:
+			return githubPassResult(githubsync.ErrStateBusy)
+		case 2:
+			return githubPassResult(errAdmissionTimeout)
+		case 3:
+			return githubPassResult(nil)
+		case 4:
+			return githubPassResult(hard)
+		default:
+			t.Fatal("continued after hard failure")
+			return hard
+		}
+	})
+	if err != hard || attempts != 4 {
+		t.Fatalf("attempts=%d err=%v", attempts, err)
 	}
 }
