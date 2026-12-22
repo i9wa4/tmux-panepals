@@ -33,10 +33,10 @@ func slackBinding(stateRoot string, b workspace.ExternalBinding, destination str
 // Only the listener needs Slack credentials. A process lock makes its route
 // expire on exit, including SIGKILL. Never infer a live route from old files.
 func lockSlack(dir, identity, destination string) (*os.File, error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, "listener"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0600)
+	f, err := os.OpenFile(filepath.Join(dir, "listener"), os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}

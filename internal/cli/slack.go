@@ -73,8 +73,10 @@ type slackEnvelope struct {
 	}
 }
 
-var slackTime = regexp.MustCompile(`^[0-9]{10,12}[.][0-9]{6}$`)
-var slackChannel = regexp.MustCompile(`^[CG][A-Z0-9]{3,24}$`)
+var (
+	slackTime    = regexp.MustCompile(`^[0-9]{10,12}[.][0-9]{6}$`)
+	slackChannel = regexp.MustCompile(`^[CG][A-Z0-9]{3,24}$`)
+)
 
 func (s slackBridge) request(env slackEnvelope) (string, []byte) {
 	e := env.Payload.Event
@@ -152,7 +154,7 @@ func (s slackBridge) sendReports(ctx context.Context, root string, reports []wor
 		if err != nil {
 			return err
 		}
-		file, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		file, err := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return err
 		}
