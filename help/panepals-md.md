@@ -15,17 +15,17 @@ configuration. Symlinked config files, including Nix-managed ones, are
 supported. Each invocation reads one bounded regular file; no TOML or overlay
 chain applies. Heartbeat reads `heartbeat.body` from the selected file.
 
-| Place                            | Valid form / default                                      | Concrete effect and boundary                                                                |
-| -------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| YAML `skill_path`                | Optional path, list or selected path entries              | Adds ordinary Skill discovery metadata to recipient archives, not execution.                |
-| YAML `interface_node`            | Optional existing role name                               | Designates the local interface; no implicit default. Mermaid designation is also supported. |
-| YAML `presets`                   | Optional named ordered columns/panes                      | Explicit `launch-agents` only; never evaluated by policy rendering or ordinary mail.        |
-| YAML `heartbeat.body` | Optional UTF-8 body | Used when heartbeat stdin is empty.                             |
-| H2 `edges`                       | One Mermaid graph, supported subset below                 | Validates allowed role routes and optional reviewer/interface designation.                  |
-| H2 `common_template`             | Optional Markdown                                         | Cooperative instructions included for every intended recipient.                             |
-| H2 role name                     | Optional role Markdown; roles can also be graph nodes     | Includes only the selected recipient's full role contract.                                  |
-| H3 `role` inside a role          | Optional Markdown summary                                 | Supplies its short description in contact lists; absence supplies no invented summary.      |
-| H2 `message_footer`              | Optional Markdown with supported substitutions            | Additional ordinary-mail reply guidance; fixed typed execution guidance takes precedence.   |
+| Place                   | Valid form / default                                  | Concrete effect and boundary                                                                |
+| ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| YAML `skill_path`       | Optional path, list or selected path entries          | Adds ordinary Skill discovery metadata to recipient archives, not execution.                |
+| YAML `interface_node`   | Optional existing role name                           | Designates the local interface; no implicit default. Mermaid designation is also supported. |
+| YAML `presets`          | Optional named ordered columns/panes                  | Explicit `launch-agents` only; never evaluated by policy rendering or ordinary mail.        |
+| YAML `heartbeat.body`   | Optional UTF-8 body                                   | Used when heartbeat stdin is empty.                                                         |
+| H2 `edges`              | One Mermaid graph, supported subset below             | Validates allowed role routes and optional reviewer/interface designation.                  |
+| H2 `common_template`    | Optional Markdown                                     | Cooperative instructions included for every intended recipient.                             |
+| H2 role name            | Optional role Markdown; roles can also be graph nodes | Includes only the selected recipient's full role contract.                                  |
+| H3 `role` inside a role | Optional Markdown summary                             | Supplies its short description in contact lists; absence supplies no invented summary.      |
+| H2 `message_footer`     | Optional Markdown with supported substitutions        | Additional ordinary-mail reply guidance; fixed typed execution guidance takes precedence.   |
 
 All three reserved H2 names (`edges`, `common_template`, `message_footer`)
 remain sections, not role nodes. Numbered forms such as `## 2. common_template`

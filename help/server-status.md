@@ -150,7 +150,7 @@ resident collector, timer, per-client queue or implicit reader refresh exists.
 
 | Path                                                                                | Responsibility / timing                                                                                                                   |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Public `get-status --refresh`                                                             | Same finite `Mail.RefreshServerStatus` runner, explicit server; no agent required                                                         |
+| Public `get-status --refresh`                                                       | Same finite `Mail.RefreshServerStatus` runner, explicit server; no agent required                                                         |
 | `finishMail`: send, POP, decision                                                   | Eligible operation then shared runner after primary locks/notification; empty POP included                                                |
 | `execute-heredoc` completion                                                        | Same runner before operation-local self/output, after execution/mail locks; no effect replay                                              |
 | External sync/report completion                                                     | Same runner after primary operations release locks                                                                                        |
