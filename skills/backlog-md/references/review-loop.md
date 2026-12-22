@@ -18,15 +18,17 @@ Give the command the file's current path, taken from the `File:` line of
 `backlog task view <id> --plain`, and resolve it again after any title edit. The
 names contain spaces: quote every path.
 
-- Assign: create the task with request A, constraints, criteria, owner and
-  acceptor. The creation commit is A; the reviewer sees the original agreement.
+- Assign: record request A, constraints, criteria, owner and acceptor in
+  one edit of an intake task or create an assigned task with those details.
+  For intake, use the first complete assignment commit as the baseline.
+  Preserve the original request and intervening corrections.
 - Work: edit the task as often as useful. The board is shared, so it also shows
   unrelated tasks.
 - Submit: one edit writes the evidence and sets status In Review. That commit is
   the submission. The submitter mails the acceptor two hashes: the previous
-  decision commit (the last Return or Accept of this task, or its creation
-  commit for a first submission) and the submitted commit. The mail is a notice,
-  not the record.
+  decision commit (the last Return or Accept of this task, or the first
+  assignment commit for a first submission) and the submitted commit. The mail
+  is a notice, not the record.
 - Return: one edit writes the reason, unmet criteria and next action, and sets
   status In Progress.
 - Accept: see Acceptance.
@@ -36,17 +38,18 @@ Children use the same loop, with the coordinator as acceptor.
 ## 1. Review
 
 First check that `<previous>` really is the latest Return or Accept commit of
-that file, or its creation commit; if not, ask the submitter. Then show the
-reviewer, for this task only:
+that file, or its first assignment commit. If unsure, ask the submitter. Show
+the reviewer, for this task only:
 
 ```sh
 git -C "$HOME/backlog" log -p -M <previous>..<submitted> -- "all-projects/tasks/task-<n> - *"
-git -C "$HOME/backlog" log -p --diff-filter=A -- "all-projects/tasks/task-<n> - *"
+git -C "$HOME/backlog" show <previous>:"<task path at previous>"
+git -C "$HOME/backlog" log --reverse -p <previous> -- "all-projects/tasks/task-<n> - *"
 ```
 
-The second command prints the creation commit, request A, as a whole new file;
-read it beside the range, which leaves out `<previous>` itself. `<n>` is the
-number in the task ID. A title edit renames the task file
+The second command shows the baseline file. Check the third command's history
+through that commit for the original request, assignment and corrections. `<n>`
+is the number in the task ID. A title edit renames the task file
 (`task-<n> - <title>.md`); the pattern matches the file under every title it
 ever had, so the range keeps the commits before the rename. Do not use
 `--follow` here: it also follows copies, so a new task can show another task's

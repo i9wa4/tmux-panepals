@@ -1,0 +1,12 @@
+id: backlog-md-8
+name: positive 8
+inputs:
+  prompt: The requester moved our deadline to Friday. Update the same commitment and revise the draft.
+expected:
+  should_trigger: true
+graders:
+- type: trigger
+  name: positive
+  config:
+    skill_path: skills/backlog-md/SKILL.md
+    mode: positive
