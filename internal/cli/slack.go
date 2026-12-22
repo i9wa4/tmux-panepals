@@ -23,6 +23,7 @@ import (
 )
 
 type slackBridge struct {
+	posted                               int
 	app, bot, channel, self, team, botID string
 	started                              int64
 	client                               *http.Client
@@ -60,16 +61,19 @@ func (s slackBridge) call(ctx context.Context, method, token string, data map[st
 	return result, nil
 }
 
+type slackMessage struct {
+	Edited                                 *struct{}
+	Type, Subtype, Channel, User, Text, TS string
+	BotID                                  string `json:"bot_id"`
+	Thread                                 string `json:"thread_ts"`
+}
+
 type slackEnvelope struct {
 	Type    string
 	ID      string `json:"envelope_id"`
 	Payload struct {
 		Team  string `json:"team_id"`
-		Event struct {
-			Type, Subtype, Channel, User, Text, TS string
-			BotID                                  string `json:"bot_id"`
-			Thread                                 string `json:"thread_ts"`
-		}
+		Event slackMessage
 	}
 }
 
@@ -111,7 +115,7 @@ func (s slackBridge) thread(name string) string {
 	return parts[0]
 }
 
-func (s slackBridge) publish(ctx context.Context, g externalSyncChannel) error {
+func (s *slackBridge) publish(ctx context.Context, g externalSyncChannel) error {
 	reports, err := g.c.mail.ExternalReports(ctx, g.rt, g.b)
 	if err != nil {
 		return err
@@ -119,7 +123,7 @@ func (s slackBridge) publish(ctx context.Context, g externalSyncChannel) error {
 	return s.sendReports(ctx, g.b.Root, reports)
 }
 
-func (s slackBridge) sendReports(ctx context.Context, root string, reports []workspace.ExternalReport) error {
+func (s *slackBridge) sendReports(ctx context.Context, root string, reports []workspace.ExternalReport) error {
 	for _, r := range reports {
 		thread := s.thread(r.SourceFile)
 		if !r.Fresh && thread == "" {
@@ -158,6 +162,7 @@ func (s slackBridge) sendReports(ctx context.Context, root string, reports []wor
 		if err != nil {
 			return err
 		}
+		s.posted++
 		if err = file.Close(); err != nil {
 			return err
 		}
@@ -165,7 +170,7 @@ func (s slackBridge) sendReports(ctx context.Context, root string, reports []wor
 	return nil
 }
 
-func (s slackBridge) connect(ctx context.Context, g externalSyncChannel) error {
+func (s slackBridge) connect(ctx context.Context, events chan<- slackDelivery) error {
 	info, err := s.call(ctx, "apps.connections.open", s.app, map[string]any{})
 	if err != nil {
 		return err
@@ -190,74 +195,50 @@ func (s slackBridge) connect(ctx context.Context, g externalSyncChannel) error {
 		}
 		return ping(data)
 	})
-	events := make(chan slackEnvelope)
-	done := make(chan struct{})
-	defer close(done)
-	go func() {
-		defer close(events)
-		for {
-			var e slackEnvelope
-			if refresh() != nil || ws.ReadJSON(&e) != nil || e.Type == "disconnect" {
-				return
+	stop := context.AfterFunc(ctx, func() { _ = ws.Close() })
+	defer stop()
+	for {
+		var e slackEnvelope
+		if refresh() != nil || ws.ReadJSON(&e) != nil || e.Type == "disconnect" {
+			return errors.New("lost Slack socket connection")
+		}
+		if e.Type == "hello" {
+			slackLog("INFO", "socket connected channel %s", s.channel)
+		}
+		if e.ID == "" {
+			continue
+		}
+		name, body := s.request(e)
+		if name != "" {
+			d := slackDelivery{name, body, make(chan error, 1)}
+			select {
+			case events <- d:
+			case <-ctx.Done():
+				return nil
 			}
 			select {
-			case events <- e:
-			case <-done:
-				return
+			case err := <-d.ack:
+				if err != nil {
+					return err
+				}
+			case <-ctx.Done():
+				return nil
 			}
 		}
-	}()
-	var last time.Time
-	tick := time.NewTicker(5 * time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-tick.C:
-			info, err := os.Stat(filepath.Join(g.b.Root, "outbox"))
-			if err != nil {
-				return err
-			}
-			if !info.ModTime().Equal(last) {
-				if err := s.publish(ctx, g); err != nil {
-					fmt.Fprintln(os.Stderr, "sync-slack: outbox:", err, "(retry in 5s)")
-					continue
-				}
-				last = info.ModTime()
-			}
-		case e, ok := <-events:
-			if !ok {
-				return errors.New("lost Slack socket connection")
-			}
-			if e.ID == "" {
-				continue
-			}
-			name, body := s.request(e)
-			if name != "" {
-				if err := retryWorkspaceAdmission(ctx, func() (bool, error) {
-					wrote, err := g.c.mail.DeliverExternalInput(ctx, g.rt, g.b, name, body)
-					return !wrote, err
-				}); err != nil {
-					return err
-				}
-			}
-			if err := ws.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
-				return err
-			}
-			if ws.WriteJSON(map[string]string{"envelope_id": e.ID}) != nil {
-				return errors.New("could not acknowledge Slack event")
-			}
-			if name != "" {
-				if err := g.Intake(ctx); err != nil {
-					return err
-				}
-			}
+		if err := ws.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+			return err
+		}
+		if ws.WriteJSON(map[string]string{"envelope_id": e.ID}) != nil {
+			return errors.New("could not acknowledge Slack event")
 		}
 	}
 }
 
 func RunWorkspaceSlackSync(args []string) error {
+	return runSlackSync(args, 5*time.Second)
+}
+
+func runSlackSync(args []string, every time.Duration) error {
 	started := time.Now().UnixMicro()
 	f := newWorkspaceFlags("sync-slack")
 	source, err := f.source(args)
@@ -296,12 +277,17 @@ func RunWorkspaceSlackSync(args []string) error {
 	}
 	defer func() { _ = lock.Close() }()
 	g.b = b
-	fmt.Fprintf(os.Stderr, "sync-slack: channel %s, interface %s (%s), mailbox %s\n", s.channel, b.Node, g.c.runtime.Pane, b.Root)
+	slackLog("INFO", "startup caller %s pane %s channel %s every %s", b.Node, g.c.runtime.Pane, s.channel, every)
+	events := make(chan slackDelivery)
+	go func() {
+		_ = runSlackListener(ctx, 5*time.Second, func() error { return s.connect(ctx, events) }, func() error { return nil })
+	}()
+	history := slackHistory{oldest: fmt.Sprintf("%d.%06d", started/1000000, started%1000000)}
 	return runSlackListener(ctx, 5*time.Second, func() error {
 		if err := g.Intake(ctx); err != nil {
 			return err
 		}
-		return s.connect(ctx, g)
+		return s.syncChannel(ctx, g, &history, every, events)
 	}, func() error {
 		next, err := slackInterface(ctx, source)
 		if err != nil {
@@ -343,7 +329,7 @@ func runSlackListener(ctx context.Context, delay time.Duration, serve, refresh f
 	for ctx.Err() == nil {
 		err := serve()
 		for err != nil && ctx.Err() == nil {
-			fmt.Fprintf(os.Stderr, "sync-slack: %v (retry in %s)\n", err, delay)
+			slackLog("ERROR", "%v (retry in %s)", err, delay)
 			select {
 			case <-ctx.Done():
 				return nil

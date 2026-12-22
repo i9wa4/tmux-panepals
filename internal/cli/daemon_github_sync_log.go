@@ -75,7 +75,7 @@ func (l *daemonGithubSyncLog) line(message string) error {
 	if level == "ERROR" && strings.HasPrefix(message, "skipped until ") {
 		level = "WARN"
 	}
-	if _, err := fmt.Fprintf(l.out, "%s %s sync-gh-issue %s\n", time.Now().Local().Format("2006-01-02T15:04:05-07:00"), level, message); err != nil {
+	if err := writeSyncLog(l.out, level, "sync-gh-issue", message); err != nil {
 		return err
 	}
 	l.lines++
@@ -94,3 +94,8 @@ func (e daemonLoggedError) ExitCode() int {
 
 func (daemonLoggedError) Reported() bool  { return true }
 func (e daemonLoggedError) Unwrap() error { return e.error }
+
+func writeSyncLog(out io.Writer, level, command, message string) error {
+	_, err := fmt.Fprintf(out, "%s %s %s %s\n", time.Now().Local().Format("2006-01-02T15:04:05-07:00"), level, command, message)
+	return err
+}

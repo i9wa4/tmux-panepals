@@ -81,8 +81,8 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 			return options, err
 		}
 	case len(task) == 1 && task[0] == "sync-slack":
-		if everyProvided {
-			return options, errors.New("sync-slack is continuous; omit --every")
+		if !everyProvided {
+			options.Every = 5 * time.Second
 		}
 	case len(task) == 2 && task[0] == "sync-gh-issue" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
@@ -329,9 +329,9 @@ func RunDaemon(args []string) error {
 	}
 	if options.Task == "sync-slack" {
 		if options.Config != "" {
-			return RunWorkspaceSlackSync([]string{"--config", options.Config})
+			return runSlackSync([]string{"--config", options.Config}, options.Every)
 		}
-		return RunWorkspaceSlackSync(nil)
+		return runSlackSync(nil, options.Every)
 	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()

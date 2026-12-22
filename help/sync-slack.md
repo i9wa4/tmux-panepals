@@ -16,8 +16,11 @@ export SLACK_CHANNEL_ID=C0123456789
 panepals daemon -- sync-slack
 ```
 
-`panepals sync-slack` starts the same listener. Stop with Ctrl-C. No --every
-interval is needed. The startup log shows the pane, role and mailbox path.
+`panepals sync-slack` starts the same listener. Stop with Ctrl-C.
+Use `panepals daemon --every 10s -- sync-slack` to change the five-second
+history and outbox interval. Each pass logs delivered and posted counts and
+history status. A separate notification line reports the tmux submission
+attempt. It does not confirm that the agent processed the message.
 
 ## 1. Messages
 
@@ -26,7 +29,7 @@ No mention is required. Only new text messages and thread replies in this
 channel with a post timestamp at or after startup are eligible. The parent
 thread may be older. Keep the host clock synchronized. The listener ignores
 its own posts, edits, empty text, unsupported subtypes and text over 32 KiB.
-It does not fetch Slack history or attachments. Text cannot authorize execution.
+Attachments are ignored. Text cannot authorize execution.
 
 Use `panepals pop` and read the archive. Reply with
 `panepals send-heredoc --to <claimed-message-id>` to post in the original
@@ -62,7 +65,10 @@ After startup, the listener retries disconnects and intake failures every
 five seconds, rechecking the same workspace, session identity and interface.
 A replacement pane for that role can resume delivery. Startup configuration,
 authentication and duplicate-listener errors require operator action.
-The listener checks outbox changes every five seconds. It recovers retained
-local mail and reports, but Slack events missed while offline are not replayed
-from history. A crash after Slack accepts a post but before the local receipt
+
+Socket Mode delivers live events. The listener also polls
+`conversations.history` for channel posts since startup, even if the socket
+disconnects. Both paths use the same mailbox filenames. History does not
+recover thread-only replies. Restarting starts a new time window and keeps
+local mail. A crash after Slack accepts a post but before the local receipt
 is saved can duplicate a reply.

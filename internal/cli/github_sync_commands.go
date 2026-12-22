@@ -208,6 +208,13 @@ func (g externalSyncChannel) Intake(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if g.b.Slack != "" {
+			for _, item := range result.Accepted {
+				if n := item.Notification; n != nil {
+					slackLog("INFO", "notification=%s pane=%s reason=%s", n.Status, n.Pane, n.Reason)
+				}
+			}
+		}
 		if !result.More {
 			return nil
 		}
