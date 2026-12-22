@@ -100,7 +100,7 @@ func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"get-status", "--config", f.config}, {"get-status-oneline", "--config", f.config}, {"help"}, {"version"}, {}} {
+	for _, args := range [][]string{{"get-status", "--config", f.config}, {"get-status", "--oneline", "--config", f.config}, {"help"}, {"version"}, {}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		cmd := f.child(ctx, f.worker, args...)
 		_ = cmd.Run()

@@ -1,10 +1,11 @@
 # Saved server status
 
-`refresh-status` owns finite observation of one explicitly selected tmux server.
-`get-status` returns the saved JSON bytes unchanged; `get-status-oneline`
-renders that same document using the current clock for glyph aging. Neither
-reader calls tmux, loads configuration, enumerates mail, creates directories,
-takes locks, registers agents, refreshes, or writes invocation diagnostics.
+`get-status --refresh` owns finite observation of one explicitly selected tmux
+server. `get-status` returns the saved JSON bytes unchanged;
+`get-status --oneline` renders that same document using the current clock for
+glyph aging. Neither reader calls tmux, loads configuration, enumerates mail,
+creates directories, takes locks, registers agents, refreshes, or writes
+invocation diagnostics.
 
 ## 1. Server and schema boundary
 
@@ -149,7 +150,7 @@ resident collector, timer, per-client queue or implicit reader refresh exists.
 
 | Path                                                                                | Responsibility / timing                                                                                                                   |
 | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Public `refresh-status`                                                             | Same finite `Mail.RefreshServerStatus` runner, explicit server; no agent required                                                         |
+| Public `get-status --refresh`                                                             | Same finite `Mail.RefreshServerStatus` runner, explicit server; no agent required                                                         |
 | `finishMail`: send, POP, decision                                                   | Eligible operation then shared runner after primary locks/notification; empty POP included                                                |
 | `execute-heredoc` completion                                                        | Same runner before operation-local self/output, after execution/mail locks; no effect replay                                              |
 | External sync/report completion                                                     | Same runner after primary operations release locks                                                                                        |

@@ -22,7 +22,7 @@ containment are separate facts.
 Read [worktrees](references/worktrees.md) when selecting or refreshing a branch
 or review checkout. Read [publication](references/publication.md) before a
 commit, push, PR or issue comment. Read [sharing](references/sharing.md) when
-publishing a file through a Gist or Issue.
+publishing a file through an Issue.
 
 Check status, branch, revision, upstream, target path and applicable repository
 checks before changing or publishing. Never force reset or overwrite unrelated

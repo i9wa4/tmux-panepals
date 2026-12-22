@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -32,8 +31,7 @@ func heartbeatRouteArgs(args []string) (heartbeatRoute, error) {
 	return parseHeartbeatRouteArgs(args, false)
 }
 
-// parseHeartbeatRouteArgs is shared by direct heartbeat, daemon and
-// schedule-next. Only the direct command accepts its common --config option.
+// parseHeartbeatRouteArgs is shared by direct heartbeat, daemon. Only the direct command accepts its common --config option.
 func parseHeartbeatRouteArgs(args []string, allowConfig bool) (heartbeatRoute, error) {
 	fs := flag.NewFlagSet("heartbeat", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -56,11 +54,11 @@ func parseHeartbeatRouteArgs(args []string, allowConfig bool) (heartbeatRoute, e
 }
 
 func validateHeartbeatTarget(topology config.WorkspaceTopology, builtin bool, route heartbeatRoute) error {
-	if route.from == "remote" {
-		if route.to == topology.InterfaceNode && (builtin || topology.ExternalRoot != "") {
+	if route.from == topology.ExternalNode {
+		if route.to == topology.InterfaceNode {
 			return nil
 		}
-		return errors.New("heartbeat remote sender requires the reserved remote to interface route")
+		return errors.New("heartbeat reserved owner to interface route")
 	}
 	if route.to == heartbeatRole || !slices.Contains(topology.Edges[route.from], route.to) {
 		return errors.New("heartbeat requires a configured directed edge from --from to --to")
@@ -147,58 +145,4 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 		out.RecoveryMessageID = msg.ID
 	}
 	return err
-}
-
-type scheduleResult struct {
-	Command   string `json:"command"`
-	Every     string `json:"every"`
-	NextDueAt string `json:"next_due_at"`
-}
-
-// RunScheduleNext is the small, versioned query an older daemon asks of the
-// current CLI. It does not require a tmux session or send mail.
-func RunScheduleNext(args []string) error {
-	f := newWorkspaceFlags("schedule-next")
-	source, err := f.source(args)
-	if err != nil {
-		return err
-	}
-	task := f.fs.Arg(0)
-	// The daemon passes the child's whole argv; only the task selects a default.
-	heartbeat := task == heartbeatRole
-	var route heartbeatRoute
-	if heartbeat {
-		route, err = heartbeatRouteArgs(f.fs.Args()[1:])
-		if err != nil {
-			return err
-		}
-	}
-	githubSync := f.fs.NArg() == 2 && task == "sync-gh-issue" && f.fs.Arg(1) != ""
-	if !heartbeat && !githubSync {
-		return errors.New("schedule-next requires heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL")
-	}
-	topology, err := source.Load(context.Background())
-	if err != nil {
-		return err
-	}
-	if heartbeat {
-		if err := validateHeartbeatTarget(topology, source.Builtin, route); err != nil {
-			return err
-		}
-	}
-	configured := topology.HeartbeatEvery
-	if task == "sync-gh-issue" {
-		configured = topology.GithubSyncEvery
-	}
-	if configured == "" {
-		return fmt.Errorf("%s interval is absent from selected panepals.md", task)
-	}
-	every, err := time.ParseDuration(configured)
-	if err != nil || every < minimumDaemonInterval {
-		return fmt.Errorf("invalid %s interval %q", task, configured)
-	}
-	return json.NewEncoder(os.Stdout).Encode(scheduleResult{
-		Command: task, Every: configured,
-		NextDueAt: time.Now().UTC().Add(every).Format(time.RFC3339Nano),
-	})
 }

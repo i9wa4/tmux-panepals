@@ -1,7 +1,7 @@
-// Package config embeds the standard configuration and resource manifest.
+// Package config embeds the standard configuration.
 package config
 
 import "embed"
 
-//go:embed *.json panepals.md
+//go:embed panepals.md
 var Content embed.FS

@@ -334,7 +334,6 @@ declarative consumer. Pin the binary and distribution to one immutable revision.
 Each Skill's tier (core or optional) is set in `skills/tiers.json`; the
 generator writes one install list per tier under `dist/skill-lists/`, and
 `--check` rejects stale lists. A new Skill needs a tier before it builds.
-Optional helper scripts are materialized only with `panepals resources`.
 Builds and validation do not modify live client directories or user config.
 
 Do not use `gh skill publish --tag` in the tag-push release workflow. Release
@@ -396,11 +395,10 @@ implicitly.
 Use the [diagnostic schema and procedure](../../help/invocation-diagnostics.md)
 to compare equivalent builds, configuration and workloads. The optional real-CLI
 benchmark owns its tmux socket, home, configuration and state; it needs no model
-service. Recorder/lock/failure tests run in Go, reader tests run in the
-`invocation-analysis` flake check, and process tests cover ordinary/empty POP,
-redaction, concurrent files, read-only commands, crash during approval, and log
-failure preserving a claim and the child exit code. Diagnostic failure never
-relaxes required execution audits.
+service. Recorder/lock/failure tests run in Go, and process tests cover
+ordinary/empty POP, redaction, concurrent files, read-only commands, crash
+during approval, and log failure preserving a claim and the child exit code.
+Diagnostic failure never relaxes required execution audits.
 
 ## 5. Releases
 

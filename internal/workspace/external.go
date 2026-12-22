@@ -19,13 +19,13 @@ import (
 // ExternalBinding is provisioned locally, never by message text.
 // Its persistent identity deliberately excludes replaceable tmux pane IDs.
 type ExternalBinding struct {
-	Root      string   `json:"root"`
-	Workspace string   `json:"workspace"`
-	Session   string   `json:"session"`
-	Node      string   `json:"node"`
-	Slack     string   `json:"slack,omitempty"`
-	GitHub    bool     `json:"github,omitempty"`
-	Senders   []string `json:"-"`
+	Root        string   `json:"root"`
+	Workspace   string   `json:"workspace"`
+	Session     string   `json:"session"`
+	Node        string   `json:"node"`
+	Destination string   `json:"destination,omitempty"`
+	GitHub      bool     `json:"github,omitempty"`
+	Senders     []string `json:"-"`
 }
 
 type ExternalMessage struct {
@@ -35,7 +35,7 @@ type ExternalMessage struct {
 	Direction       string `json:"direction"`
 	FreshIssue      string `json:"fresh_issue,omitempty"`
 	ParentIssue     string `json:"parent_issue,omitempty"`
-	Slack           string `json:"slack,omitempty"`
+	Destination     string `json:"destination,omitempty"`
 	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
@@ -52,6 +52,9 @@ type ExternalRuntime interface {
 func externalHash(s string) string { sum := sha256.Sum256([]byte(s)); return fmt.Sprintf("%x", sum) }
 
 func (b ExternalBinding) key() string {
+	if b.Destination != "" {
+		return externalHash(b.Root + "\x00" + b.Workspace + "\x00" + b.Session + "\x00" + b.Node + "\x00" + b.Destination)
+	}
 	return externalHash(b.Root + "\x00" + b.Workspace + "\x00" + b.Session + "\x00" + b.Node)
 }
 
@@ -77,8 +80,8 @@ func validateExternalMessage(m Message) error {
 	if x.FreshIssue != "" && (x.Direction != "out" || x.State != remoteMessageState) {
 		return errors.New("only fresh messages may carry an Issue destination")
 	}
-	if x.Slack != "" && (x.GitHub || x.Direction != "in" || x.DecisionID != "") {
-		return errors.New("invalid Slack request")
+	if x.Destination != "" && (x.GitHub || x.Direction != "in" || x.DecisionID != "") {
+		return errors.New("invalid external request")
 	}
 	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
 		return errors.New("GitHub mail must be an ordinary incoming request")
@@ -235,7 +238,7 @@ func (m Mail) ExternalReportCommitted(ctx context.Context, rt ExternalRuntime, b
 func latestExternal(reports []Message, exchange string) *Message {
 	var latest *Message
 	for i := range reports {
-		// Conversation to `remote` never supersedes or closes a report.
+		// Conversation to `owner` never supersedes or closes a report.
 		if reports[i].External.ExchangeID == exchange && !remoteConversation(reports[i].External.State) {
 			latest = &reports[i]
 		}
@@ -253,7 +256,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Slack: b.Slack, GitHub: b.GitHub, ParentIssue: parentIssue}
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Destination: b.Destination, GitHub: b.GitHub, ParentIssue: parentIssue}
 	to := b.Node
 	if replySource != "" {
 		if !b.GitHub || parentIssue == "" {
@@ -286,8 +289,8 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		}
 	}
 	if strings.HasPrefix(name, "answer--") {
-		if b.Slack != "" {
-			return Message{}, errors.New("cannot accept decisions via Slack mail")
+		if b.Destination != "" {
+			return Message{}, errors.New("cannot accept decisions via external mail")
 		}
 		if b.GitHub {
 			return Message{}, errors.New("GitHub mail cannot carry a decision")
@@ -311,7 +314,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		}
 		x.ExchangeID, x.DecisionID, x.Scope, x.Choice = decision.External.ExchangeID, decision.ID, parts[2], parts[3]
 	}
-	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 3, External: x}, nil
+	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 4, External: x}, nil
 }
 
 // channelInputNames validates the complete channel box before intake effects.
@@ -947,6 +950,9 @@ func externalTerminalReferences(ctx context.Context, ws *os.Root, b ExternalBind
 }
 
 func (m Mail) separateExternalRoot(b ExternalBinding) error {
+	if b.Destination != "" && b.Root == filepath.Join(m.Store.StateRoot, "external") {
+		return nil
+	}
 	for _, pair := range [][2]string{{m.Store.StateRoot, b.Root}, {b.Root, m.Store.StateRoot}} {
 		rel, err := filepath.Rel(pair[0], pair[1])
 		if err != nil {

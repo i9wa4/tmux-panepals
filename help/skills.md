@@ -16,8 +16,7 @@ panepals skill panepals-records records
 ```
 
 The binary embeds these packages. Reading them needs no tmux, configuration,
-installed Skill tree, network, or extraction. Optional helper scripts use the
-explicit `resources` bundle; see `help resources`.
+installed Skill tree, network, or extraction.
 
 `dist/skills/<name>/SKILL.md` contains the source frontmatter and the fixed
 one-line instruction to read the binary's matching entry. These Git-tracked

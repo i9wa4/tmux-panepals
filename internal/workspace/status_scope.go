@@ -69,7 +69,7 @@ func legacyBuiltinStatusFingerprint(topology config.WorkspaceTopology) string {
 }
 
 // This is registration provenance, written only inside verified normal operation
-// admission. refresh-status neither invents registrations nor trusts its own
+// admission. get-status --refresh neither invents registrations nor trusts its own
 // caller's --config to define server membership.
 func saveStatusConfig(ws *os.Root, snapshot Snapshot) error {
 	if snapshot.ConfigPath == "" {

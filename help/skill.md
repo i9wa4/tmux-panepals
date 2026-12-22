@@ -18,5 +18,4 @@ that embedded package and the three accepted forms.
 
 The tracked `dist/skills/<name>/SKILL.md` entries provide installable discovery
 metadata and a one-line instruction to read the binary's complete Skill. The
-binary and distribution must come from the same revision. Use `resources` only
-for an explicitly needed bundled helper file.
+binary and distribution must come from the same revision.

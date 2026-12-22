@@ -30,7 +30,7 @@ tmux("set-option", "-g", "status", "2")
 tmux("set-option", "-g", "status-interval", "1")
 tmux("set-option", "-g", "status-format[0]", "palette 🟢🟡🟠🔴⚫ 🟩🟨🟧🟥⬛ 💚💛🧡❤️🖤")
 command = ("env -u TMUX_PANE TMUX='#{socket_path},#{pid},0' " + shlex.quote(args.postman) +
-           " get-status-oneline --config " + shlex.quote(args.config) + " 2>/dev/null")
+           " get-status --oneline --config " + shlex.quote(args.config) + " 2>/dev/null")
 tmux("set-option", "-g", "status-format[1]", "#[align=right]#(" + command + ")")
 
 master, slave = pty.openpty()

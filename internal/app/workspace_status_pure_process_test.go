@@ -26,7 +26,7 @@ func TestStatusGettersUseIdenticalSnapshotWithoutTmuxOrPersistentDiagnostics(t *
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		cmd := f.child(ctx, "", command, "--config", config)
+		cmd := f.child(ctx, "", append(strings.Fields(command), "--config", config)...)
 		cmd.Dir = t.TempDir()
 		cmd.Env = append(cmd.Env, "PATH="+proxy, "XDG_CONFIG_HOME=relative-and-unused")
 		var out, diagnostic bytes.Buffer
@@ -42,7 +42,7 @@ func TestStatusGettersUseIdenticalSnapshotWithoutTmuxOrPersistentDiagnostics(t *
 	if err != nil || !bytes.Equal(raw, again) {
 		t.Fatal(string(again), string(diagnostic), err)
 	}
-	line, diagnostic, err := read("get-status-oneline", "/missing/publisher-b.md")
+	line, diagnostic, err := read("get-status --oneline", "/missing/publisher-b.md")
 	if err != nil || !strings.HasPrefix(string(line), "[0]") {
 		t.Fatal(string(line), string(diagnostic), err)
 	}

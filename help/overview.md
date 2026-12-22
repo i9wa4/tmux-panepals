@@ -2,18 +2,18 @@
 
 ```sh
 get-status         Read the saved whole-server JSON snapshot
-get-status-oneline Read a compact human overview of the selected tmux server
+get-status --refresh Collect a new snapshot
+launch-agents      Launch a configured team
+get-status --oneline Read a compact human overview of the selected tmux server
 pop                Claim one own unread message; return its archive path
 send-heredoc       Send a new request or reply to claimed message IDs
 heartbeat          Send one reminder from a verified ordinary role pane
-schedule-next      Query the current CLI heartbeat schedule as JSON
 daemon             Opt-in foreground wrapper for repeated fresh CLI calls
 execute-heredoc    Run source in an initialized shell after needed approval
-approve-execution  Approve one own POP'd execution request, with a reason
-decline-execution  Decline one own POP'd execution request, with a reason
+approve  Approve one own POP'd execution request, with a reason
+decline  Decline one own POP'd execution request, with a reason
 help [topic [ref]] Read embedded Markdown commands and workflows
 skill [<name> [ref]] Browse embedded Skills or read an entry/reference
-resources          Explicitly materialize the offline helper bundle
 version            Print build version JSON
 ```
 

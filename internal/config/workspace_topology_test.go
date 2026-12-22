@@ -135,14 +135,26 @@ func TestWorkspaceTreeIsRejected(t *testing.T) {
 	}
 }
 
-func TestWorkspaceTopologyReservesRemoteForTheExternalBinding(t *testing.T) {
-	external := "interface_node: worker\nexternal_mailbox_root: /var/tmp/panepals-ext\nexternal_workspace: ~/repo\nexternal_session: team\n"
-	nodes := "## `edges`\n```mermaid\ngraph LR\nworker --- remote\n```\n## `worker`\nWorker\n## `remote`\nRemote\n"
-	if _, err := LoadWorkspaceTopology(context.Background(), topologyFixture(t, "---\n"+external+"---\n"+nodes)); err == nil || !strings.Contains(err.Error(), "reserved") {
-		t.Fatalf("remote node accepted beside an external binding: %v", err)
-	}
-	// Without a binding the name is not special.
-	if _, err := LoadWorkspaceTopology(context.Background(), topologyFixture(t, "---\ninterface_node: worker\n---\n"+nodes)); err != nil {
-		t.Fatalf("remote node rejected without a binding: %v", err)
+func TestExternalNode(t *testing.T) {
+	for _, tc := range []struct{ extra, want string }{
+		{"", "owner"},
+		{"owner --- coordinator\nclass owner external_node", "owner"},
+		{"boss --- coordinator\nclass boss external_node", "boss"},
+		{"boss --- peer\nclass boss external_node", ""},
+		{"boss --- coordinator\nboss --- peer\nclass boss external_node", ""},
+		{"class boss external_node", ""},
+		{"owner --- peer", ""},
+	} {
+		raw := "## `edges`\n```mermaid\ngraph LR\ncoordinator --- peer\nclass coordinator interface_node\n" + tc.extra + "\n```\n## `coordinator`\nCoordinator\n## `peer`\nPeer\n"
+		got, err := parseWorkspaceTopology(t.Context(), raw)
+		if tc.want == "" {
+			if err == nil {
+				t.Fatalf("accepted %s", tc.extra)
+			}
+			continue
+		}
+		if err != nil || got.ExternalNode != tc.want || len(got.Nodes) != 2 || len(got.Edges["coordinator"]) != 1 {
+			t.Fatalf("%s got %v %v", tc.extra, got, err)
+		}
 	}
 }

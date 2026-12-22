@@ -18,8 +18,7 @@ import (
 )
 
 const (
-	minimumDaemonInterval        = time.Second
-	maximumScheduleResponseBytes = 4096
+	minimumDaemonInterval = time.Second
 )
 
 type daemonOptions struct {
@@ -27,8 +26,7 @@ type daemonOptions struct {
 	Pane   string
 	Every  time.Duration
 	Task   string
-	// Args follows the task and is passed through unchanged to the child and
-	// to the schedule query. Heartbeat startup also verifies its destination.
+	// Args follows the task and is passed through unchanged to the child. Heartbeat startup also verifies its destination.
 	Args            []string
 	heartbeatCaller workspace.CallerIdentity
 }
@@ -49,7 +47,7 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		}
 	}
 	if separator < 0 {
-		return options, errors.New("daemon requires -- heartbeat --from SOURCE --to RECIPIENT or -- sync-gh-issue ISSUE_URL or -- sync-slack")
+		return options, errors.New("daemon requires -- heartbeat --from SOURCE --to RECIPIENT or -- external DESTINATION")
 	}
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -80,13 +78,12 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 		if _, err := heartbeatRouteArgs(task[1:]); err != nil {
 			return options, err
 		}
-	case len(task) == 1 && task[0] == "sync-slack":
+	case len(task) == 2 && task[0] == "external" && validDestination.MatchString(task[1]):
 		if everyProvided {
-			return options, errors.New("sync-slack is continuous; omit --every")
+			return options, errors.New("external does not take --every")
 		}
-	case len(task) == 2 && task[0] == "sync-gh-issue" && task[1] != "" && !strings.HasPrefix(task[1], "-"):
 	default:
-		return options, errors.New("daemon allows only heartbeat --from SOURCE --to RECIPIENT or sync-gh-issue ISSUE_URL or sync-slack after --")
+		return options, errors.New("daemon allows only heartbeat --from SOURCE --to RECIPIENT or external DESTINATION after --")
 	}
 	if everyProvided && options.Every < minimumDaemonInterval {
 		return options, errors.New("--every must be at least 1s")
@@ -98,86 +95,35 @@ func parseDaemonArgs(args []string) (daemonOptions, error) {
 	return options, nil
 }
 
-func daemonChildArgs(options daemonOptions, command string) []string {
-	args := []string{}
-	if options.Config != "" {
-		args = append(args, "--config", options.Config)
-	}
-	args = append(args, command, options.Task)
-	return append(args, options.Args...)
-}
-
 func daemonNextDue(ctx context.Context, options daemonOptions) (time.Time, error) {
 	if options.Every > 0 {
 		return time.Now().Add(options.Every), nil
 	}
-	path, err := exec.LookPath("panepals")
+	f := newWorkspaceFlags("daemon")
+	var args []string
+	if options.Config != "" {
+		args = []string{"--config", options.Config}
+	}
+	source, err := f.source(args)
 	if err != nil {
 		return time.Time{}, err
 	}
-	cmd := exec.CommandContext(ctx, path, daemonChildArgs(options, "schedule-next")...)
-	stdout, err := cmd.StdoutPipe()
+	topology, err := source.Load(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
-	var stderr *daemonGithubSyncLog
-	if options.Task == "sync-gh-issue" {
-		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
-		cmd.Stderr = stderr
-		defer func() { _ = stderr.Flush() }()
-	} else {
-		cmd.Stderr = os.Stderr
-	}
-	if err := cmd.Start(); err != nil {
+	route, err := heartbeatRouteArgs(options.Args)
+	if err != nil {
 		return time.Time{}, err
 	}
-	output, readErr := io.ReadAll(io.LimitReader(stdout, maximumScheduleResponseBytes+1))
-	if len(output) > maximumScheduleResponseBytes {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return time.Time{}, errors.New("schedule-next response exceeds 4096 bytes")
-	}
-	if readErr != nil {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return time.Time{}, readErr
-	}
-	if err := cmd.Wait(); err != nil {
-		if stderr != nil {
-			_ = stderr.Flush()
-			var exit *exec.ExitError
-			if stderr.Lines() > 0 && errors.As(err, &exit) {
-				return time.Time{}, daemonChildExitError{commandExitError{code: exit.ExitCode()}}
-			}
-		}
+	if err = validateHeartbeatTarget(topology, source.Builtin, route); err != nil {
 		return time.Time{}, err
 	}
-	var result scheduleResult
-	if err := json.Unmarshal(output, &result); err != nil || result.Command != options.Task {
-		return time.Time{}, errors.New("invalid schedule-next response")
-	}
-	every, err := time.ParseDuration(result.Every)
+	every, err := time.ParseDuration(topology.HeartbeatEvery)
 	if err != nil || every < minimumDaemonInterval {
-		return time.Time{}, errors.New("schedule-next interval must be at least 1s")
+		return time.Time{}, errors.New("missing or invalid heartbeat interval")
 	}
-	due, err := time.Parse(time.RFC3339Nano, result.NextDueAt)
-	if err != nil {
-		return time.Time{}, errors.New("invalid schedule-next due time")
-	}
-	return boundedDaemonDue(time.Now(), due, every), nil
-}
-
-// A current CLI may return a near-future due time. Keep its later schedule,
-// but never let an old resident daemon start two work children too closely.
-func boundedDaemonDue(now, due time.Time, every time.Duration) time.Time {
-	if !due.After(now) {
-		// A slow query can consume the whole interval. Rebase instead of spin.
-		return now.Add(every)
-	}
-	if minimum := now.Add(minimumDaemonInterval); due.Before(minimum) {
-		return minimum
-	}
-	return due
+	return time.Now().Add(every), nil
 }
 
 func daemonRunChild(ctx context.Context, options daemonOptions) error {
@@ -213,32 +159,13 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 		cmd.Env = append(cmd.Env, heartbeatCallerEnv+"="+string(heartbeatIdentity))
 	}
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
-	var stdout, stderr *daemonGithubSyncLog
-	if options.Task == "sync-gh-issue" {
-		cmd.Env = append(cmd.Environ(), githubDaemonEnv+"=1")
-		stdout = newDaemonGithubSyncLog(os.Stdout, "INFO")
-		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
-		cmd.Stdout, cmd.Stderr = stdout, stderr
-	} else {
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	}
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		if stdout != nil {
-			_ = stdout.Flush()
-			_ = stderr.Flush()
-		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			if stderr != nil && stderr.Lines() == 0 {
-				_, _ = fmt.Fprintf(stderr, "child exited with status %d\n", exit.ExitCode())
-			}
 			return daemonChildExitError{commandExitError{code: exit.ExitCode()}}
 		}
 		return err
-	}
-	if stdout != nil {
-		_ = stdout.Flush()
-		_ = stderr.Flush()
 	}
 	return nil
 }
@@ -327,50 +254,16 @@ func RunDaemon(args []string) error {
 	if err != nil {
 		return err
 	}
-	if options.Task == "sync-slack" {
-		if options.Config != "" {
-			return RunWorkspaceSlackSync([]string{"--config", options.Config})
-		}
-		return RunWorkspaceSlackSync(nil)
-	}
 	ctx, stop := defaultInterruptContext()
 	defer stop()
-	pane, role, err := daemonStartupPane(ctx, &options)
+	if options.Task == "external" {
+		return runExternal(ctx, options)
+	}
+	pane, _, err := daemonStartupPane(ctx, &options)
 	if err != nil {
-		if options.Task == "sync-gh-issue" {
-			detail := strings.TrimPrefix(err.Error(), "sync-gh-issue daemon startup: ")
-			_, _ = fmt.Fprintln(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "startup: "+detail)
-			return daemonLoggedError{err}
-		}
 		return err
 	}
 	options.Pane = pane
-	if options.Task == "sync-gh-issue" {
-		_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "INFO"), "startup caller %s pane %s\n", role, pane)
-	} else {
-		_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller pane %s\n", pane)
-	}
-	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) {
-		due, err := daemonNextDue(ctx, options)
-		if err != nil && options.Task == "sync-gh-issue" {
-			var reported interface{ Reported() bool }
-			if errors.As(err, &reported) && reported.Reported() {
-				return due, err
-			}
-			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "schedule: %v\n", err)
-			return due, daemonLoggedError{err}
-		}
-		return due, err
-	}, func(ctx context.Context) error {
-		err := daemonRunChild(ctx, options)
-		if err != nil && options.Task == "sync-gh-issue" {
-			var reported interface{ Reported() bool }
-			if errors.As(err, &reported) && reported.Reported() {
-				return err
-			}
-			_, _ = fmt.Fprintf(newDaemonGithubSyncLog(os.Stderr, "ERROR"), "child: %v\n", err)
-			return daemonLoggedError{err}
-		}
-		return err
-	})
+	_, _ = fmt.Fprintf(os.Stderr, "panepals daemon: startup caller pane %s\n", pane)
+	return daemonLoop(ctx, func(ctx context.Context) (time.Time, error) { return daemonNextDue(ctx, options) }, func(ctx context.Context) error { return daemonRunChild(ctx, options) })
 }

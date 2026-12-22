@@ -60,7 +60,7 @@ func RunWorkspaceGetStatus(args []string) error {
 }
 
 func RunWorkspaceGetStatusOneline(args []string) error {
-	store, server, _, err := statusContext("get-status-oneline", args)
+	store, server, _, err := statusContext("get-status --oneline", args)
 	var snapshot workspace.ServerStatus
 	if err == nil {
 		_, snapshot, err = store.ReadServerStatus(server)
@@ -102,7 +102,7 @@ func RunWorkspaceGetStatusOneline(args []string) error {
 }
 
 func RunWorkspaceRefreshStatus(args []string) error {
-	store, server, home, err := statusContext("refresh-status", args)
+	store, server, home, err := statusContext("get-status --refresh", args)
 	result := workspace.RefreshResult{Status: "error"}
 	if err == nil {
 		result, err = (workspace.Mail{Store: store}).RefreshServerStatus(context.Background(), server, home, workspace.RefreshOptions{})

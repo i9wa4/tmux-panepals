@@ -3,5 +3,5 @@ package help
 
 import "embed"
 
-//go:embed *.md */scripts/*
+//go:embed *.md
 var Content embed.FS

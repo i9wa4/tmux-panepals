@@ -60,16 +60,8 @@ def receive():
         target = msg["from_session"] + ":" + msg["from"] if msg.get("from_session") else msg["from"]
         proof["send_kind"] = "request"
     if target:
-        if case in ["external", "external-blocked", "external-decision"]:
-            state = "blocked" if case == "external-blocked" else "done"
-            options = []
-            if case == "external-decision" and not msg["external"].get("decision_id"):
-                state = "pending"
-                options = ["--scope", hashlib.sha256(b"exact deterministic harmless action and context").hexdigest()]
-                body += "May I record completion of this exact harmless fixture action?\n"
-            proof["send"] = cli(["channel-report-heredoc", "--config", config, "--to", target, "--state", state, *options], body)
-        elif case in ["approval", "rejected", "approval-burst"]:
-            action = "decline-execution" if case == "rejected" else "approve-execution"
+        if case in ["approval", "rejected", "approval-burst"]:
+            action = "decline" if case == "rejected" else "approve"
             proof["send"] = cli([action, "--config", config, "--to", target, "--reason", "deterministic smoke decision"])
             state = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "panepals"
             decisions = [read_archive(path) for path in workspace_files(state, "agents/" + native_role + "/sent/*.md")]

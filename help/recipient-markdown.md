@@ -41,7 +41,7 @@ If the stored `created_at` is empty, the visible `Timestamp` reads
 
 Old context IDs and removed flags are represented by current native workspace,
 session and exact reply references. A typed execution request presents the
-fixed approve-execution/decline-execution actions; it does not invite a
+fixed approve/decline actions; it does not invite a
 hand-written ordinary approval reply. Exact replies create no new obligation.
 
 ## 2. Message layout

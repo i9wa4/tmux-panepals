@@ -36,26 +36,23 @@ graph LR
 ````
 
 Only this Markdown topology configures the commands. The optional foreground
-`daemon -- heartbeat --from remote --to coordinator` uses
+`daemon -- heartbeat --from owner --to coordinator` uses
 `daemon.defaults.heartbeat.every` and `.body` from the selected file through
 fresh CLI child invocations. TOML overlays, legacy daemon policy settings,
 legacy daemon startup/RPC and notifier registration are removed. State uses the
 absolute XDG_STATE_HOME or HOME/.local/state.
 
-Optional external filesystem binding (frontmatter scalar strings):
+The virtual external contact defaults to `owner`. To rename it, change both
+occurrences in the edges block. Only the interface can contact this node.
 
-```sh
-external_mailbox_root: /absolute/canonical/private/mailbox
-external_workspace: ~/canonical/session-root
-external_session: exact-native-session-name
+```mermaid
+graph LR
+    owner --- coordinator
+    class owner external_node
+    class coordinator interface_node
 ```
 
-It also requires `interface_node` and an exact native workspace/session/role
-match. The external channel belongs only to that configured binding; a
-directory relationship does not transfer it to another team. Distinct bindings
-use separate private roots. See help channel-sync and
-`panepals help external-filesystem-channel` for producer activation and
-recovery.
+See `panepals help external-filesystem-channel` for the fixed mailbox.
 
 Optional YAML presets define ordered columns of agent role/command panes and
 title-only interactive shell panes. A shell title is not a communication role.
@@ -96,9 +93,7 @@ example:
 ```
 
 This example refuses an existing destination. No command overwrites a user's
-configuration automatically. `resources` materializes only its
-content-identified cache bundle. Its default, licenses, optional record helper
-and review prompts are portable and require no dotfiles checkout.
+configuration automatically.
 
 A complete custom file may explicitly direct a role/common section to read an
 embedded Skill such as `panepals skill subagent-review`, or explicitly

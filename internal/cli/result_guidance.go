@@ -25,13 +25,10 @@ func resultGuidance(self workspace.NodeStatus, operation string, success, claime
 		}
 	}
 	if self.InboundCount != nil && *self.InboundCount > 0 {
-		parts = append(parts, "Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve-execution or decline-execution for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count.")
+		parts = append(parts, "Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count.")
 	}
 	if externalPending {
 		parts = append(parts, "External decisions are pending in channel.pending. Follow the exact channel decision procedure and filenames; a pending report is not an ordinary reply or approval.")
-	}
-	if operation == "channel-sync" && success && externalMore {
-		parts = append(parts, "Channel has more work (channel.more). After handling accepted mail, run `panepals channel-sync` once for the next bounded scan, then reassess its result. Do not poll an empty POP.")
 	}
 	if !suppressNextPop && self.OutboundCount != nil && *self.OutboundCount > 0 &&
 		self.UnreadCount != nil && *self.UnreadCount == 0 &&

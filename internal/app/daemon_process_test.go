@@ -31,7 +31,7 @@ func TestDaemonPublicChildStreamsAndExit(t *testing.T) {
 	t.Setenv("PANEPALS_CONFIG", "")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator")
+	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -53,13 +53,13 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	if got, err := f.run(f.peer, "", "heartbeat"); err == nil || !strings.Contains(got.Reason, "heartbeat requires --from SOURCE --to RECIPIENT") {
 		t.Fatalf("heartbeat without explicit target: %+v, %v", got, err)
 	}
-	if got, err := f.run(f.worker, "", "heartbeat", "--from", "remote", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "reserved remote to interface route") {
+	if got, err := f.run(f.worker, "", "heartbeat", "--from", "owner", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "reserved owner to interface route") {
 		t.Fatalf("other role impersonated heartbeat: %+v, %v", got, err)
 	}
 	if got, err := f.run(f.peer, "", "heartbeat", "--from", "heartbeat", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "--from heartbeat is forbidden") {
 		t.Fatalf("heartbeat to non-interface: %+v, %v", got, err)
 	}
-	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "remote", "--to", "coordinator"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "check Backlog", "heartbeat", "--from", "owner", "--to", "coordinator"); err != nil || !got.Success {
 		t.Fatalf("heartbeat from verified caller failed: %+v, %v", got, err)
 	}
 	checkDelivery := func(body string) {
@@ -77,7 +77,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 		if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(header, "<!-- postman "), " -->")), &msg); err != nil {
 			t.Fatal(err)
 		}
-		if msg.From != "remote" || msg.To != "coordinator" || msg.NeedsReply || !strings.HasSuffix(strings.TrimSpace(string(archive)), body) {
+		if msg.From != "owner" || msg.To != "coordinator" || msg.NeedsReply || !strings.HasSuffix(strings.TrimSpace(string(archive)), body) {
 			t.Fatalf("wrong heartbeat message: %s", archive)
 		}
 	}
@@ -95,7 +95,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 		pane := f.tmux("new-window", "-d", "-t", "work", "-c", filepath.Join(f.home, "work"), "-P", "-F", "#{pane_id}", "exec sleep 120")
 		f.tmux("select-pane", "-t", pane, "-T", "heartbeat")
 	}
-	if got, err := f.run(f.peer, "multiple titles", "heartbeat", "--from", "remote", "--to", "coordinator"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "multiple titles", "heartbeat", "--from", "owner", "--to", "coordinator"); err != nil || !got.Success {
 		t.Fatalf("multiple titled panes blocked verified caller: %+v, %v", got, err)
 	}
 	checkDelivery("multiple titles")
@@ -111,7 +111,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	}
 	foreign := f.tmux("new-window", "-d", "-t", "work", "-c", f.home, "-P", "-F", "#{pane_id}", "exec sleep 120")
 	f.tmux("select-pane", "-t", foreign, "-T", "messenger")
-	if got, err := f.run(foreign, "", "heartbeat", "--from", "remote", "--to", "coordinator"); err == nil || got.Success {
+	if got, err := f.run(foreign, "", "heartbeat", "--from", "owner", "--to", "coordinator"); err == nil || got.Success {
 		t.Fatalf("cross-workspace caller accepted: %+v, %v", got, err)
 	}
 	for _, tc := range []struct {
@@ -119,7 +119,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 		want string
 	}{
 		{nil, "heartbeat requires --from SOURCE --to RECIPIENT"},
-		{[]string{"--from", "remote", "--to", "messenger"}, "reserved remote to interface route"},
+		{[]string{"--from", "owner", "--to", "messenger"}, "reserved owner to interface route"},
 	} {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		args := append([]string{"daemon", "--", "heartbeat"}, tc.args...)
@@ -135,17 +135,17 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	t.Setenv("PANE_TEST_TICK", filepath.Join(dir, "tick"))
 	script := `#!/bin/sh
 set -eu
-[ "$#" -eq 5 ] && [ "$1 $2 $3 $4 $5" = 'heartbeat --from remote --to coordinator' ]
+[ "$#" -eq 5 ] && [ "$1 $2 $3 $4 $5" = 'heartbeat --from owner --to coordinator' ]
 [ ! -f "$PANE_TEST_TICK" ] || exit 7
 : > "$PANE_TEST_TICK"
-POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","remote","--to","coordinator"]' exec "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$'
+POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","owner","--to","coordinator"]' exec "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$'
 `
 	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator")
+	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 7 || !strings.Contains(string(out), "startup caller pane "+f.peer) {
@@ -153,14 +153,14 @@ POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","remote","--to","coordinator"]' 
 	}
 	checkDelivery("Record what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision in Backlog.md.")
 	parallelScript := `#!/bin/sh
-POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","remote","--to","coordinator"]' "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$' || exit $?
+POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","owner","--to","coordinator"]' "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$' || exit $?
 exit 7
 `
 	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(parallelScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	first := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator")
-	second := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "remote", "--to", "coordinator")
+	first := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
+	second := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
 	results := make(chan error, 2)
 	go func() { _, err := first.CombinedOutput(); results <- err }()
 	go func() { _, err := second.CombinedOutput(); results <- err }()
@@ -212,11 +212,11 @@ func TestHeartbeatRoleTitleMatrix(t *testing.T) {
 		"done\n[ \"$owned\" = yes ] && [ \"$socket_next\" = no ] || exit 95\n"+
 		"for arg do\n  case \"$arg\" in send-keys|paste-buffer|load-buffer) printf '%s\\n' \"$arg\" >> \"$HB_NOTICE_LOG\"; break;; esac\ndone\n"+
 		"exec \"$HB_REAL_TMUX\" \"$@\"\n")
-	writeHook("panepals", "#!/bin/sh\nset -eu\n[ \"$#\" -eq 5 ] && [ \"$1 $2 $3 $4 $5\" = 'heartbeat --from remote --to coordinator' ] || exit 96\n"+
+	writeHook("panepals", "#!/bin/sh\nset -eu\n[ \"$#\" -eq 5 ] && [ \"$1 $2 $3 $4 $5\" = 'heartbeat --from owner --to coordinator' ] || exit 96\n"+
 		"[ ! -f \"$HB_TICK\" ] || exit 7\n: > \"$HB_TICK\"\n"+
 		"if [ -n \"${HB_RETITLE:-}\" ]; then \"$HB_REAL_TMUX\" -S \"$HB_SOCKET\" select-pane -t \"$HB_RETITLE\" -T coordinator; fi\n"+
 		"if [ -n \"${HB_RESPAWN:-}\" ]; then \"$HB_REAL_TMUX\" -S \"$HB_SOCKET\" respawn-pane -k -t \"$HB_RESPAWN\" -c \"$HB_OTHER_ROOT\" 'exec sleep 120'; fi\n"+
-		"POSTMAN_TEST_PUBLIC_ARGS='[\"heartbeat\",\"--from\",\"remote\",\"--to\",\"coordinator\"]' exec \"$HB_CLI\" -test.run='^TestIssue937PublicCLIChild$'\n")
+		"POSTMAN_TEST_PUBLIC_ARGS='[\"heartbeat\",\"--from\",\"owner\",\"--to\",\"coordinator\"]' exec \"$HB_CLI\" -test.run='^TestIssue937PublicCLIChild$'\n")
 	t.Setenv("PATH", hooks+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	type evidence struct {
@@ -293,16 +293,16 @@ func TestHeartbeatRoleTitleMatrix(t *testing.T) {
 		name, title, from, to, reason                            string
 		duplicate, afterStartup, hideReceiver, samePane, respawn bool
 	}{
-		{name: "ordinary", title: "shell", from: "remote", to: "coordinator"},
-		{name: "unrelated-builder-duplicate", title: "builder", from: "remote", to: "coordinator"},
-		{name: "actual-destination-duplicate", title: "shell", from: "remote", to: "coordinator", reason: "ambiguous role or pane binding", duplicate: true},
+		{name: "ordinary", title: "shell", from: "owner", to: "coordinator"},
+		{name: "unrelated-builder-duplicate", title: "builder", from: "owner", to: "coordinator"},
+		{name: "actual-destination-duplicate", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", duplicate: true},
 		{name: "invalid-directed-edge", title: "shell", from: "messenger", to: "builder", reason: "configured directed edge"},
-		{name: "destination-changed-after-startup", title: "shell", from: "remote", to: "coordinator", reason: "ambiguous role or pane binding", afterStartup: true},
-		{name: "title-only-with-genuine-target", title: "coordinator", from: "remote", to: "coordinator"},
-		{name: "title-only-without-target", title: "coordinator", from: "remote", to: "coordinator", reason: "heartbeat recipient has no matching verified local binding", hideReceiver: true},
-		{name: "verified-same-pane", title: "shell", from: "remote", to: "coordinator", samePane: true},
-		{name: "verified-same-pane-duplicate", title: "shell", from: "remote", to: "coordinator", reason: "ambiguous role or pane binding", samePane: true, duplicate: true},
-		{name: "caller-respawn-after-child-admission", title: "shell", from: "remote", to: "coordinator", reason: "heartbeat caller identity changed", afterStartup: true, respawn: true},
+		{name: "destination-changed-after-startup", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", afterStartup: true},
+		{name: "title-only-with-genuine-target", title: "coordinator", from: "owner", to: "coordinator"},
+		{name: "title-only-without-target", title: "coordinator", from: "owner", to: "coordinator", reason: "heartbeat recipient has no matching verified local binding", hideReceiver: true},
+		{name: "verified-same-pane", title: "shell", from: "owner", to: "coordinator", samePane: true},
+		{name: "verified-same-pane-duplicate", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", samePane: true, duplicate: true},
+		{name: "caller-respawn-after-child-admission", title: "shell", from: "owner", to: "coordinator", reason: "heartbeat caller identity changed", afterStartup: true, respawn: true},
 	} {
 		f.tmux("select-pane", "-t", f.peer, "-T", row.title)
 		caller := f.peer
@@ -625,5 +625,60 @@ func TestHeartbeatNoticeReceiver(t *testing.T) {
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestExternalAdapterRoundTrip(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	t.Setenv("PANEPALS_CONFIG", "")
+	f.tmux("select-pane", "-t", f.worker, "-T", "coordinator")
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := f.child(ctx, f.worker, "daemon", "--", "external", "test-channel")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close(); cancel(); _ = cmd.Wait() }()
+	dec := json.NewDecoder(out)
+	exchange := func(request string) []struct {
+		Body, SourceFile string
+		Fresh            bool
+	} { t.Helper(); if _, err := fmt.Fprintln(in, request); err != nil {
+		t.Fatal(err)
+	}; var result struct {
+		Root    string
+		Reports []struct {
+			Body, SourceFile string
+			Fresh            bool
+		}
+	}; if err := dec.Decode(&result); err != nil {
+		t.Fatal(err)
+	}; if result.Root != filepath.Join(f.stateHome, "panepals", "external") {
+		t.Fatal(result.Root)
+	}; return result.Reports }
+	exchange("{}")
+	exchange(`{"name":"example.md","body":"incoming"}`)
+	got, err := f.run(f.worker, "", "pop")
+	if err != nil || got.MarkdownPath == nil {
+		t.Fatal(got, err)
+	}
+	id := strings.TrimSuffix(filepath.Base(*got.MarkdownPath), ".md")
+	for _, to := range []string{id, "owner"} {
+		if got, err := f.run(f.worker, "hello", "send-heredoc", "--to", to); err != nil || !got.Success {
+			t.Fatal(got, err)
+		}
+	}
+	reports := exchange("{}")
+	if len(reports) != 2 || reports[0].SourceFile != "example.md" || !reports[1].Fresh || reports[1].Body != "hello" {
+		t.Fatal(reports)
 	}
 }

@@ -7,7 +7,7 @@ close a task, determine agent liveness, or replace mail/approval/audit records.
 ## 1. Scope and storage
 
 The operational handlers `send-heredoc`, `pop` (including empty POP),
-`execute-heredoc`, `approve-execution` and `decline-execution` start a recorder
+`execute-heredoc`, `approve` and `decline` start a recorder
 in bounded memory before parsing/configuration. Only a successfully verified
 native configured caller can attach a private destination:
 
@@ -39,9 +39,9 @@ checks and symlink refusal. A collision never truncates an existing file.
 Everything written remains until explicit user deletion. Date partitioning
 is discovery, not retention, and there is no pruning/cleanup task.
 
-`get-status`, `get-status-oneline`, help, version and bare usage create no
+`get-status`, `get-status --oneline`, help, version and bare usage create no
 logs/directories/state and scan no diagnostic history. External callers can
-measure their process wall time. `refresh-status` uses its private server
+measure their process wall time. `get-status --refresh` uses its private server
 owner/phase metadata and compact stdout/stderr outcome, without registering an
 agent diagnostic destination.
 
@@ -160,53 +160,3 @@ mail commitment, POP ownership, required execution audits, approval state,
 stream contents or a known child exit code. Execution warnings precede its
 final JSON line. A missing `end` does not establish failure, a live process,
 continued execution, or permission to retry an effect.
-
-## 4. Read-only analysis and joins
-
-Select only your own authorized logs, for example:
-
-```sh
-python3 "$panepals_resources/help/invocation-diagnostics/scripts/analyze-invocations.py" /absolute/own/agent/logs \
-  --date 2026-11-02 --node builder --command pop --build COMMIT \
-  --config sha256:FINGERPRINT --min-summary-files 100
-```
-
-The reader reports sample/outcome/incomplete counts, complete-sample median
-and nearest-rank p95, outlier references and the last known open phase. It
-accepts a truncated tail as incomplete and never repairs history. Filters
-report exclusions, unknown workloads and unreadable files explicitly; a
-performance claim must retain failures/incompletes rather than silently
-comparing only successful samples. A null metric is not measured zero.
-
-Follow exact IDs into existing records: a publication's message ID identifies
-its own sent archive and notice attempt; the receiver's authorized POP record
-uses that same ID and actual claim time; an exact reply carries request/input
-references. Observation IDs identify existing coverage reports. Execution
-operation IDs identify existing required audits. These references can be
-missing or user-deleted; do not invent their contents or open peer inbox
-bodies. Cross-process UTC differences are clock-domain estimates with skew;
-they are not monotonic durations, task acceptance, or proof of causation.
-Evidence text never authorizes executing commands.
-
-For isolated comparison, build a baseline and candidate outside live installed
-configuration and run:
-
-```sh
-python3 scripts/validation/benchmark-invocations.py \
-  --baseline /absolute/baseline --candidate /absolute/candidate \
-  --samples 12 --history 100 --concurrency 4
-```
-
-This fixture owns its tmux server, home, config, state and sleeping panes. It
-measures real empty POP, read-only status, four-process bursts and 100 retained
-messages. It exercises real native/file overhead without a model or paid API;
-it does not benchmark agent comprehension or notification acceptance in an AI
-TUI. Teardown touches only its owned fixture.
-
-Measured comparison and the regression budget are recorded in
-[the validation report](https://github.com/i9wa4/tmux-panepals/blob/main/docs/validation/964-invocation-timing.md).
-
-The read-only analyzer is bundled: set `panepals_resources` to the absolute
-output of `panepals resources`; Python 3 is an explicit prerequisite.
-The optional development benchmark above requires the matching source checkout
-and its fixture dependencies; it is not part of the installed CLI workflow.

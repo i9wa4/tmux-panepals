@@ -13,7 +13,7 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
-	"github.com/i9wa4/tmux-panepals/internal/githubsync"
+
 	"github.com/i9wa4/tmux-panepals/internal/messageid"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -31,7 +31,6 @@ type mailOutput struct {
 	MarkdownPath      **string                `json:"markdown_absolute_path,omitempty"`
 	Instruction       string                  `json:"instruction,omitempty"`
 	Notification      *workspace.NoticeResult `json:"notification,omitempty"`
-	GitHubIssueURL    string                  `json:"github_issue_url,omitempty"`
 	RecoveryMessageID string                  `json:"recovery_message_id,omitempty"`
 	Reason            string                  `json:"reason,omitempty"`
 }
@@ -204,7 +203,7 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 			*to = first.FromSession + ":" + first.From
 		}
 	}
-	if remoteReply != nil || (!isReply && *to == workspace.RemoteRecipient) {
+	if remoteReply != nil || (!isReply && *to == c.topology.ExternalNode) {
 		return c.sendRemote(ctx, trace, &out, remoteReply, ids, body)
 	}
 	recipient := *to
@@ -311,76 +310,31 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	return retErr
 }
 
-// sendRemote handles the virtual `remote` recipient. It is visible only to the
+// sendRemote handles the virtual external recipient. It is visible only to the
 // verified interface node, publishes to the external outbox, and never
 // notifies a pane.
 func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Recorder, out *mailOutput, source *workspace.ExternalMessage, ids []string, body string) (retErr error) {
 	isReply := source != nil
 	if isReply && len(ids) != 1 {
-		return errors.New("a reply to remote accepts exactly one claimed message ID")
+		return errors.New("a reply to the external contact accepts exactly one claimed message ID")
 	}
-	rt, b, err := c.remoteBinding(ctx)
+	if c.caller.Caller.Role != c.topology.InterfaceNode {
+		return errors.New("external contact is only available to the interface node")
+	}
+	rt, err := c.namedCaller(ctx)
 	if err != nil {
 		return err
 	}
-	if b.Root == "" && isReply && source.Slack == "" {
-		return errors.New("recipient is not a configured outgoing edge")
+	b := workspace.ExternalBinding{Root: externalDirectory(c.mail.Store.StateRoot), Workspace: c.caller.Root, Session: rt.Name(), Node: c.topology.InterfaceNode}
+	b.Destination, err = activeAdapter(b.Root, rt.SessionIdentity())
+	if err != nil {
+		return err
 	}
-	var issueURL string
-	var reservedIssue func() (string, error)
-	if isReply {
-		if source.Slack != "" {
-			b, err = slackBinding(c.mail.Store.StateRoot, b, source.Slack)
-			if err != nil {
-				return err
-			}
-		}
-	} else {
-		home, err := githubSyncHome()
-		if err != nil {
-			return err
-		}
-		original := b
-		resolve := func() (string, string, error) {
-			url, err := githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), original.Workspace, original.Session, rt.SessionIdentity(), original.Key(), time.Now())
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return "", "", err
-			}
-			dest, err := activeSlack(slackDirectory(c.mail.Store.StateRoot, original), rt.SessionIdentity())
-			if err != nil {
-				return "", "", err
-			}
-			if dest == "" && original.Root == "" {
-				return "", "", errors.New("recipient is not a configured outgoing edge")
-			}
-			if dest != "" && url != "" {
-				return "", "", errors.New("both GitHub and Slack are active; reply by message ID or use separate sessions")
-			}
-			if dest == "" && url == "" {
-				return "", "", errors.New("no active Issue reservation; run sync-gh-issue ISSUE_URL first or start sync-slack")
-			}
-			return url, dest, nil
-		}
-		url, dest, err := resolve()
-		if err != nil {
-			return err
-		}
-		if dest != "" {
-			b, err = slackBinding(c.mail.Store.StateRoot, b, dest)
-			if err != nil {
-				return err
-			}
-		}
-		reservedIssue = func() (string, error) {
-			current, route, err := resolve()
-			if err != nil {
-				return "", err
-			}
-			if current != url || route != dest {
-				return "", errors.New("remote changed before send")
-			}
-			return current, nil
-		}
+	if b.Destination == "" {
+		return errors.New("no active external adapter")
+	}
+	if isReply && source.Destination != b.Destination {
+		return errors.New("external destination has changed")
 	}
 	span := trace.Start("mail_operation")
 	defer func() { span.Error(retErr) }()
@@ -391,19 +345,13 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		if isReply {
 			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
 		} else {
-			msg, err = c.mail.SendRemoteReserved(ctx, rt, b, reservedIssue, body)
-			if msg.External != nil {
-				issueURL = msg.External.FreshIssue
-			}
+			msg, err = c.mail.SendRemote(ctx, rt, b, "", body)
 		}
 		return msg.ID == "", err
 	})
 	noteMessage(trace, msg, c.caller.Caller.Role)
 	if retErr == nil {
 		out.facts.Mail = "committed"
-		if issueURL != "" {
-			out.GitHubIssueURL = issueURL
-		}
 	} else {
 		out.facts.Mail = "unknown"
 	}

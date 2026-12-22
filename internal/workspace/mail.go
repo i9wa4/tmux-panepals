@@ -108,7 +108,7 @@ func validateMessage(msg Message) error {
 		msg.ReplyTo != "" || msg.FillsInputRequestID != "" || len(msg.Replies) != 0) {
 		return errors.New("invalid heartbeat message")
 	}
-	if !utf8.ValidString(msg.Body) || (msg.GuidanceVersion != 0 && msg.GuidanceVersion != 1 && msg.GuidanceVersion != 2 && msg.GuidanceVersion != 3) {
+	if !utf8.ValidString(msg.Body) || (msg.GuidanceVersion != 0 && msg.GuidanceVersion != 1 && msg.GuidanceVersion != 2 && msg.GuidanceVersion != 3 && msg.GuidanceVersion != 4) {
 		return errors.New("invalid message text or guidance version")
 	}
 	if len(msg.Replies) > MaxCombinedReplies || (len(msg.Replies) > 0 && (msg.ReplyTo != "" || msg.FillsInputRequestID != "")) {
@@ -355,7 +355,7 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 			Kind: kind,
 			ID:   identity.ID, From: from, To: to,
 			ReplyTo: replyTo, NeedsReply: needsReply, CreatedAt: identity.CreatedAt, Body: body,
-			GuidanceVersion: 3,
+			GuidanceVersion: 4,
 		}
 		msg.FillsInputRequestID = fills
 		if needsReply {

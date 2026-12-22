@@ -574,9 +574,9 @@ def receive():
         if request["command"] != expected:
             raise RuntimeError("approver was asked to run different source")
         action = (
-            "approve-execution"
+            "approve"
             if os.environ["POSTMAN_TEAM_APPROVAL"] == "approved"
-            else "decline-execution"
+            else "decline"
         )
         proof["decision"] = cli(
             [action, "--to", msg["id"], "--reason", "fixed fixture decision"]

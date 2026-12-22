@@ -20,7 +20,6 @@ chain applies. The optional heartbeat commands read only the selected file's
 | -------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | YAML `skill_path`                | Optional path, list or selected path entries              | Adds ordinary Skill discovery metadata to recipient archives, not execution.                |
 | YAML `interface_node`            | Optional existing role name                               | Designates the local interface; no implicit default. Mermaid designation is also supported. |
-| YAML external fields             | Optional root/workspace/session scalar strings together   | Binds the named interface workspace/session to a separately provisioned file channel.       |
 | YAML `presets`                   | Optional named ordered columns/panes                      | Explicit `launch-agents` only; never evaluated by policy rendering or ordinary mail.        |
 | YAML `daemon.defaults.heartbeat` | Optional duration `every` of at least 1s and UTF-8 `body` | Used only by explicit heartbeat and foreground daemon commands.                             |
 | H2 `edges`                       | One Mermaid graph, supported subset below                 | Validates allowed role routes and optional reviewer/interface designation.                  |
@@ -216,22 +215,17 @@ see `testdata/config/hierarchy.md` in the repository.
 
 ## 6. External file entry and optional launching
 
-An external binding adds these scalar fields together to the configured
-interface's frontmatter; replace the absolute private root for your machine:
+The virtual external contact defaults to `owner`. To rename it, change both
+occurrences in the edges block. Only the interface can contact this node.
 
-```yaml
-external_mailbox_root: /absolute/private/panepals-mailbox
-external_workspace: ~/panepals-parent
-external_session: panepals-parent
+```mermaid
+graph LR
+    owner --- coordinator
+    class owner external_node
+    class coordinator interface_node
 ```
 
-This requires the declared local `interface_node`, exact native session and
-canonical workspace. Provision the private inbox/outbox/read directories and
-permissions before activation. The external producer explicitly invokes
-`channel-sync` after publishing files and on reconnect. The interface POPs and
-uses the generated report/decision guidance. Declaration alone starts no service
-and grants no host permissions. Installed external operating instructions live
-in `panepals help external-filesystem-channel`.
+See `panepals help external-filesystem-channel` for the fixed mailbox.
 
 Optional YAML `presets` maps names to `columns`, each with ordered `panes`.
 Agent panes require an existing unique `role` and exact shell `command`. A

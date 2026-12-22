@@ -1,7 +1,7 @@
-# approve-execution — send approval for one claimed execution request
+# approve — send approval for one claimed execution request
 
 ```sh
-panepals approve-execution --to <POP'd-request-id> --reason 'why'
+panepals approve --to <POP'd-request-id> --reason 'why'
 ```
 
 Optional: `--config <absolute-path>`. No stdin, positional arguments, boolean

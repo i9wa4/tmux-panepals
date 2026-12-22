@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -25,7 +26,7 @@ type WorkspaceTopology struct {
 	InterfaceNode     string
 	HeartbeatEvery    string
 	HeartbeatBody     string
-	GithubSyncEvery   string
+	ExternalNode      string
 	ExternalRoot      string
 	ExternalWorkspace string
 	ExternalSession   string
@@ -82,9 +83,6 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 		return result, err
 	}
 	result.HeartbeatEvery, result.HeartbeatBody, err = parseHeartbeatDefaults(content)
-	if err == nil {
-		result.GithubSyncEvery, err = parseGithubSyncDefaults(content)
-	}
 	if err != nil {
 		return result, err
 	}
@@ -161,10 +159,26 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 			(result.ExternalWorkspace != "~" && !strings.HasPrefix(result.ExternalWorkspace, "~/")) {
 			return result, errors.New("external mailbox requires absolute root, canonical HOME-relative workspace, session and interface_node")
 		}
-		if nodes["remote"] {
-			return result, errors.New("topology node name remote is reserved for the external recipient")
+	}
+	external, explicit, err := parseMermaidDesignatedNode(block, "external_node")
+	if err != nil {
+		return result, err
+	}
+	if explicit {
+		peers := adjacency[external]
+		if !validWorkspaceNode(external) || external == iface || external == reviewer || seenSections[external] || len(peers) != 1 || peers[0] != iface {
+			return result, errors.New("external_node must connect only to the interface_node and have no local role")
+		}
+		delete(nodes, external)
+		delete(adjacency, external)
+		adjacency[iface] = slices.DeleteFunc(adjacency[iface], func(n string) bool { return n == external })
+	} else {
+		external = "owner"
+		if nodes[external] {
+			return result, errors.New("owner is reserved for the external recipient")
 		}
 	}
+	result.ExternalNode = external
 	// Use the same native role grammar as config validation. A class declaration
 	// alone cannot conjure an otherwise unknown node.
 	for node := range nodes {

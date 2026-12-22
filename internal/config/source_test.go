@@ -41,8 +41,8 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 	}
 	if !strings.Contains(policy.Common, "Use English unless your role specifies otherwise") ||
 		!strings.Contains(policy.Common, "For ordinary native mail, use\n`send-heredoc` directly") ||
-		!strings.Contains(policy.Common, "Execution requests use\n`approve-execution` or `decline-execution`") ||
-		!strings.Contains(policy.Common, "GitHub Issue requests use `send-heredoc` and filesystem\nreports use `channel-report-heredoc`") ||
+		!strings.Contains(policy.Common, "Execution requests use\n`approve` or `decline`") ||
+		!strings.Contains(policy.Common, "Use `send-heredoc` for exact-ID replies") ||
 		!strings.Contains(policy.Common, "Run other shell\ncommands through `execute-heredoc`") ||
 		!strings.Contains(policy.Common, "omitting arguments, heredoc body, secrets\nand private paths") ||
 		strings.Contains(policy.Common, "Run shell commands through `execute-heredoc`") ||

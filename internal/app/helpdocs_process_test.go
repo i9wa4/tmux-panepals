@@ -16,7 +16,7 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/helpdocs"
 )
 
-func TestInstalledHelpAndSelectiveOfflineResourcesNeedNoRuntime(t *testing.T) {
+func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	home := t.TempDir()
 	project := filepath.Join(home, "project")
 	if err := os.Mkdir(project, 0o755); err != nil {
@@ -63,7 +63,7 @@ func TestInstalledHelpAndSelectiveOfflineResourcesNeedNoRuntime(t *testing.T) {
 			t.Fatalf("offline help %s: %s %s (%v)", topic, out, diagnostic, err)
 		}
 	}
-	for _, command := range []string{"send-heredoc", "pop", "get-status", "execute-heredoc", "resources"} {
+	for _, command := range []string{"send-heredoc", "pop", "get-status", "execute-heredoc"} {
 		want, _, err := run("help", command)
 		if err != nil {
 			t.Fatal(err)
@@ -156,19 +156,6 @@ func TestInstalledHelpAndSelectiveOfflineResourcesNeedNoRuntime(t *testing.T) {
 	if !reflect.DeepEqual(before, statusTree(t, home)) {
 		t.Fatal("help/Skill reads or rejected operations created files")
 	}
-	out, diagnostic, err := run("resources")
-	if err != nil {
-		t.Fatal(string(out), string(diagnostic), err)
-	}
-	resource := strings.TrimSpace(string(out))
-	if !filepath.IsAbs(resource) || filepath.Base(resource) != helpdocs.BundleID() {
-		t.Fatal("resource path is not a content-identified absolute generation", resource)
-	}
-	for _, name := range []string{"skills/panepals-records/scripts/select_day.py", "skills/panepals-records/scripts/mkmd", "help/invocation-diagnostics/scripts/analyze-invocations.py", "docs/licenses/postman.txt"} {
-		if info, err := os.Stat(filepath.Join(resource, filepath.FromSlash(name))); err != nil || !info.Mode().IsRegular() {
-			t.Fatal("bundled resource missing", name, err)
-		}
-	}
 	for _, name := range []string{"AGENTS.md", "CLAUDE.md", "panepals.md"} {
 		if _, err := os.Stat(filepath.Join(home, name)); !os.IsNotExist(err) {
 			t.Fatal("installation wrote unrelated global instructions/config", name, err)
@@ -194,13 +181,12 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 		!strings.Contains(normalizedHelp, "The delimiters in these examples are illustrative") ||
 		!strings.Contains(normalizedHelp, "choose a fresh delimiter absent as a complete line from the actual source") ||
 		!strings.Contains(normalizedHelp, "can execute following lines in your shell outside PanePals' approval boundary") ||
-		!strings.Contains(normalizedHelp, "Use the same form for a denied `gh gist view <id> --raw`") ||
 		!strings.Contains(normalizedHelp, "configured approver's exact decision") ||
 		!strings.Contains(normalizedHelp, "A denial is not approval") ||
 		!strings.Contains(normalizedHelp, "Use `panepals send-heredoc` directly for messages and replies") ||
 		!strings.Contains(normalizedHelp, "report an environment blocker") ||
 		!strings.Contains(normalizedHelp, "does not authorize a different mail path") {
-		t.Fatal("execution help lacks the denied-command example, Gist guidance, or execution/mail boundary")
+		t.Fatal("execution help lacks the denied-command example or execution/mail boundary")
 	}
 
 	dir := t.TempDir()
