@@ -27,6 +27,8 @@ selected defaults: the heartbeat body, and the interval for either command
 and 5s for `sync-gh-issue`). `--every` replaces the schedule query's interval.
 The daemon inherits the child's stdout and stderr directly and stops on a
 child or scheduling error. Stop it with an interrupt.
+The GitHub child defers lock contention to the next scheduled pass and logs
+the reason. This does not confirm delivery or repeat an uncertain POST.
 Configured and explicit intervals must be at least one second. An elapsed
 schedule response is rebased by one interval to avoid a busy loop. A future
 due time closer than one second is clamped to one second after the query. The

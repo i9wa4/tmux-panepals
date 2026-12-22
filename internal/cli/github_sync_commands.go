@@ -234,10 +234,45 @@ func (g externalSyncChannel) Reports(ctx context.Context) ([]githubsync.Report, 
 	return out, nil
 }
 
+const githubDaemonEnv = "PANEPALS_INTERNAL_GITHUB_DAEMON"
+
+// A joined error can also contain a failed reservation renewal. Never hide
+// that failure, or infer lock contention from stderr or a generic timeout.
+func githubLockContention(err error) bool {
+	if err == nil {
+		return false
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		causes := joined.Unwrap()
+		for _, cause := range causes {
+			if !githubLockContention(cause) {
+				return false
+			}
+		}
+		return len(causes) > 0
+	}
+	if err == githubsync.ErrStateBusy || err == workspace.ErrBusy || err == errAdmissionTimeout {
+		return true
+	}
+	return githubLockContention(errors.Unwrap(err))
+}
+
 // RunWorkspaceGithubSync performs one bounded pass for one Issue and exits.
 // A rate limit or GitHub outage prints one line to stderr and exits 0; only
 // real errors return an error. A pass that changed nothing prints nothing.
 func RunWorkspaceGithubSync(args []string) error {
+	return githubPassResult(runGithubSyncPass(args))
+}
+
+func githubPassResult(err error) error {
+	if os.Getenv(githubDaemonEnv) == "1" && githubLockContention(err) {
+		_, logErr := fmt.Fprintf(os.Stderr, "lock contention: %v; retry on next scheduled pass\n", err)
+		return logErr
+	}
+	return err
+}
+
+func runGithubSyncPass(args []string) error {
 	f := newWorkspaceFlags("sync-gh-issue")
 	source, err := f.source(args)
 	if err != nil {
