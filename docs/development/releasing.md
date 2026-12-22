@@ -51,13 +51,19 @@ enough for `gh skill install` to resolve versions.
 
 ## 3. Tag Ruleset
 
-Release tags are expected to be immutable after publication. Configure a GitHub
-tag ruleset for `v*` with:
+The active [release-tags](https://github.com/i9wa4/tmux-panepals/rules/15878339)
+ruleset protects `refs/tags/v*`. It allows new tags and keeps published tags
+immutable.
 
+- `Restrict creations`: disabled
 - `Restrict updates`: enabled
 - `Restrict deletions`: enabled
-- `Restrict creations`: disabled unless tag creators are explicitly listed as
-  bypass actors
+- `Block force pushes`: enabled
+
+If GitHub rejects a new tag with `GH013` and `creations being restricted`,
+check the rulesets linked in the error. Once creation is allowed, verify the
+local tag still points to the reviewed commit and retry only the push in
+step 3.
 
 ## 4. Manual Release Trigger
 
