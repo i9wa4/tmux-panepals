@@ -210,6 +210,7 @@ func daemonRunChild(ctx context.Context, options daemonOptions) error {
 	cmd.Stdin = strings.NewReader("") // current CLI loads the selected default
 	var stdout, stderr *daemonGithubSyncLog
 	if options.Task == "sync-gh-issue" {
+		cmd.Env = append(cmd.Environ(), githubDaemonEnv+"=1")
 		stdout = newDaemonGithubSyncLog(os.Stdout, "INFO")
 		stderr = newDaemonGithubSyncLog(os.Stderr, "ERROR")
 		cmd.Stdout, cmd.Stderr = stdout, stderr

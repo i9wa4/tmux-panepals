@@ -77,7 +77,7 @@ func readReservationRegistry(path string) (reservationRegistry, error) {
 func lockRegistry(ctx context.Context, path string) (func(), error) {
 	for {
 		unlock, err := lockState(path)
-		if !errors.Is(err, errStateBusy) {
+		if !errors.Is(err, ErrStateBusy) {
 			return unlock, err
 		}
 		select {

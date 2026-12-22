@@ -283,10 +283,18 @@ func TestParseDaemonArgsCarriesGithubSyncArgv(t *testing.T) {
 }
 
 func TestDaemonPassesGithubSyncArgvToScheduleAndChild(t *testing.T) {
+	t.Setenv(githubDaemonEnv, "")
 	dir := t.TempDir()
 	runs := filepath.Join(t.TempDir(), "argv")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$POSTMAN_TEST_RUNS\"\n" +
-		"if [ \"$1\" = schedule-next ]; then printf '%s\\n' '{\"command\":\"sync-gh-issue\",\"every\":\"5s\",\"next_due_at\":\"2999-01-01T00:00:00Z\"}'; fi\n"
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$POSTMAN_TEST_RUNS"
+if [ "$1" = schedule-next ]; then
+  [ -z "$PANEPALS_INTERNAL_GITHUB_DAEMON" ] || exit 10
+  printf '%s\n' '{"command":"sync-gh-issue","every":"5s","next_due_at":"2999-01-01T00:00:00Z"}'
+else
+  [ "$PANEPALS_INTERNAL_GITHUB_DAEMON" = 1 ] || exit 9
+fi
+`
 	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

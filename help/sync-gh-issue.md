@@ -132,6 +132,10 @@ mailbox, even if the reservation has moved.
   minute for 5xx), prints one line to stderr and exits 0. Runs before that
   time print the same kind of line and exit 0. A rate-limited post counts as
   not sent; a 5xx post keeps the reply pending.
+- When launched by the daemon, an Issue state lock conflict or exhausted
+  workspace lock wait logs the contention and defers work to the next
+  scheduled pass. A direct invocation still returns the error. Mixed errors
+  (for example a failed reservation renewal) remain fatal.
 - Any other failure exits non-zero with the reason: a missing or logged-out
   `gh`, an unknown Issue, a refused request, a post whose request got no HTTP
   answer at all (the reply stays pending), an unreadable state file.

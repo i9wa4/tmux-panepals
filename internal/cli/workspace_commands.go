@@ -218,6 +218,8 @@ func (c workspaceCommand) permits(to string) bool {
 	return false
 }
 
+var errAdmissionTimeout = fmt.Errorf("workspace lock wait: %w", context.DeadlineExceeded)
+
 // Retry only lock admission proven to precede any mutation. A claimed/partially
 // committed operation is never replayed. This is bounded foreground contention
 // handling, not an idle POP loop or delivery retry.
@@ -234,6 +236,9 @@ func retryWorkspaceAdmission(ctx context.Context, attempt func() (bool, error)) 
 		case <-ctx.Done():
 			timer.Stop()
 			trace.Measure("admission_wait", waitStart)
+			if ctx.Err() == context.DeadlineExceeded {
+				return errAdmissionTimeout
+			}
 			return ctx.Err()
 		case <-timer.C:
 		}
