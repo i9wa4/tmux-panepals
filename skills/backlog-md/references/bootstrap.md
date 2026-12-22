@@ -7,8 +7,9 @@ call `backlog` plainly. Confirm with `backlog --version`, and with
 
 ## 1. Place
 
-The backlog is a separate folder, `$HOME/backlog`, always. There is no setting
-to move it.
+Use one isolated home and `$HOME/backlog` per trust boundary. Before reading
+or writing, check that the home, board and any `BACKLOG_CWD` agree with the
+intended domain. Stop on a mismatch. Labels cannot isolate private records.
 
 Backlog.md itself reads `BACKLOG_CWD`: when it is set, `backlog` uses that
 folder, even if the current folder is another one; otherwise it uses the
@@ -51,7 +52,7 @@ The board lives in `all-projects/` (created with the first task) and the
 settings in `backlog.config.yml` at the root. Keep the generated file and set
 the values below. The default of Backlog.md 1.57.4 has no `In Review` status and
 has `auto_commit: false`, so this step changes those two; the other values were
-already the defaults. Add the `projects:` list, one entry per repository:
+already the defaults. For repository work, list each repository:
 
 ```yaml
 statuses: ["To Do", "In Progress", "In Review", "Done"]
@@ -73,9 +74,10 @@ the corresponding file is absent.
 
 ## 3. Projects and labels
 
-Create every task with `--project <repo> -l team:<team>`. Backlog.md rejects a
+Omit project and team when unknown. Set `-l team:<team>` on assignment
+and use `--project <repo>` for repository work. Backlog.md rejects a
 project that is not in `projects:` ("Invalid project"). Add a new repository to
-`projects:` first (for example `projects: ["tmux-panepals", "dotfiles"]`) and
+`projects:` first (for example `projects: ["project-a", "project-b"]`) and
 commit `backlog.config.yml` with explicit paths. Task files are named
 `task-<n> - <title>.md` under `all-projects/tasks/`; the names contain spaces,
 so quote every path.

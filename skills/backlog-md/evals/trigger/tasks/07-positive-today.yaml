@@ -1,0 +1,12 @@
+id: backlog-md-7
+name: positive 7
+inputs:
+  prompt: What needs my decision today, including unassigned requests?
+expected:
+  should_trigger: true
+graders:
+- type: trigger
+  name: positive
+  config:
+    skill_path: skills/backlog-md/SKILL.md
+    mode: positive

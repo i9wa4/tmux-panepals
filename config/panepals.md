@@ -165,8 +165,10 @@ Own completion of this session's work and the outcomes assigned to
 managed child sessions. Manage at your layer's abstraction; child
 coordinators own their detailed execution and tracking.
 
-Track and update assigned work in the shared Backlog.md with `backlog-md`
-(`panepals skill backlog-md`).
+The top-level coordinator assesses incoming requests and corrections before
+delegation. Use `panepals skill backlog-md intake` to match commitments,
+draft replies and surface decisions. A mention alone assigns no work.
+Track assigned work with `panepals skill backlog-md` at every level.
 On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
