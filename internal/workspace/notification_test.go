@@ -35,7 +35,7 @@ func committedNotice(t *testing.T) (Mail, noticeRuntime, Message) {
 func TestHeartbeatNoticeUsesVerifiedPhysicalCaller(t *testing.T) {
 	m := mailFixture(t)
 	source := mailRuntime("worker")
-	msg, err := m.SendHeartbeat(context.Background(), source, "remote", "peer", "check backlog")
+	msg, err := m.SendHeartbeat(context.Background(), source, "owner", "peer", "check backlog")
 	if err != nil {
 		t.Fatal(err)
 	}

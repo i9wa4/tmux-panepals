@@ -214,9 +214,9 @@ func stdinHasData(ctx context.Context, r io.Reader, wait time.Duration) (bool, e
 }
 
 func runExecutionDecision(args []string, approve bool) (retErr error) {
-	name := "decline-execution"
+	name := "decline"
 	if approve {
-		name = "approve-execution"
+		name = "approve"
 	}
 	trace := invocationDiagnostic(name)
 	var c *workspaceCommand

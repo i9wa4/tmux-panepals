@@ -99,10 +99,6 @@ cancellation, lost creation responses, and partial starts without replay. They
 use no model credentials or live user sessions. See
 [contributor checks](https://github.com/i9wa4/tmux-panepals/blob/main/docs/development/contributing.md).
 
-For filesystem references, explicitly run `panepals resources` once
-and use the returned absolute directory as `panepals_resources`. See
-`panepals help resources` for offline prerequisites and integrity.
-
 ## 5. Builtin presets
 
 When no automatic user configuration exists, `launch-agents --list` lists three

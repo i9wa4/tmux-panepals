@@ -4,165 +4,157 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
 	"time"
 
-	"github.com/i9wa4/tmux-panepals/internal/displaytime"
+	"github.com/i9wa4/tmux-panepals/internal/config"
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-func (c workspaceCommand) externalBinding(ctx context.Context) (workspace.NamedRuntime, workspace.ExternalBinding, error) {
+func externalInterface(ctx context.Context, source config.Source) (externalSyncChannel, error) {
+	pane, _, err := syncInterfacePane(ctx, source, "external")
+	if err != nil {
+		return externalSyncChannel{}, err
+	}
+	c, err := openWorkspaceCommandAtPane(ctx, source, pane)
+	if err != nil {
+		return externalSyncChannel{}, err
+	}
 	rt, err := c.namedCaller(ctx)
-	b := workspace.ExternalBinding{Root: c.topology.ExternalRoot, Workspace: c.topology.ExternalWorkspace, Session: c.topology.ExternalSession, Node: c.topology.InterfaceNode}
 	if err != nil {
-		return rt, b, err
+		return externalSyncChannel{}, err
 	}
-	if b.Root == "" || b.Node != c.caller.Caller.Role || b.Workspace != c.caller.Root || b.Session != rt.Name() {
-		return rt, b, errors.New("external channel is not configured for this interface workspace/session")
+	if c.caller.Caller.Role != c.topology.InterfaceNode {
+		return externalSyncChannel{}, errors.New("external requires the verified interface pane")
 	}
-	return rt, b, nil
+
+	b := workspace.ExternalBinding{Workspace: c.caller.Root, Session: rt.Name(), Node: c.topology.InterfaceNode}
+	return externalSyncChannel{c: c, rt: rt, b: b}, nil
 }
 
-func RunWorkspaceChannelSync(args []string) (retErr error) {
-	result := workspace.ExternalSync{Accepted: []workspace.ExternalIntake{}, Published: []string{}, Pending: []workspace.ExternalPending{}}
-	var c *workspaceCommand
-	verified := false
-	defer func() {
-		now := time.Now()
-		out := map[string]any{"success": retErr == nil, "as_of": now.UTC().Format(time.RFC3339Nano), "display_as_of": displaytime.Format(now, time.Local), "channel": result}
-		if verified {
-			root, at, self := collectPostOperationSelf(c, nil)
-			out["workspace"], out["as_of"], out["self"] = root, at, self
-			if display, err := displaytime.FromRFC3339(at, time.Local); err == nil {
-				out["display_as_of"] = display
-			}
-			if instruction := resultGuidance(self, "channel-sync", retErr == nil, false, "", len(result.Pending) > 0, result.More); instruction != "" {
-				out["instruction"] = instruction
-			}
-		}
-		if retErr != nil {
-			out["reason"] = retErr.Error()
-		}
-		if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
-			retErr = err
-		} else if retErr != nil {
-			retErr = reportedError{retErr}
-		}
-	}()
-	f := newWorkspaceFlags("channel-sync")
-	path, err := f.source(args)
+// RunExternal exchanges one request with a verified interface.
+func RunExternal(args []string) error {
+	f := newWorkspaceFlags("external")
+	source, err := f.source(args)
 	if err != nil {
 		return err
 	}
-	if f.fs.NArg() != 0 {
-		return errors.New("channel-sync takes no positional arguments")
+	if f.fs.NArg() != 1 || !validDestination.MatchString(f.fs.Arg(0)) {
+		return errors.New("external requires a destination ID")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	var req struct{ Name, Body string }
+	if !defaultStdinIsTerminal(os.Stdin) {
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 256*1024+1))
+		if err != nil {
+			return err
+		}
+		if len(raw) > 256*1024 {
+			return errors.New("external request too large")
+		}
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &req); err != nil {
+				return err
+			}
+		}
+	}
+	if (req.Name == "") != (req.Body == "") {
+		return errors.New("supply both name and body")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	opened, err := openWorkspaceCommand(ctx, path)
+	g, err := externalInterface(ctx, source)
 	if err != nil {
 		return err
 	}
-	c = &opened
-	defer c.refreshStatusAfterOperation()
-	rt, b, err := c.externalBinding(ctx)
-	if err != nil {
+	if g.c.topology.ExternalRoot != "" {
+		return errors.New("remove legacy external mailbox settings before attaching an adapter")
+	}
+	g.b.Root = externalDirectory(g.c.mail.Store.StateRoot)
+	g.b.Destination = f.fs.Arg(0)
+	if err := os.MkdirAll(g.c.mail.Store.StateRoot, 0o700); err != nil {
 		return err
 	}
-	verified = true
-	if err := c.prepareRecipientContext(ctx, c.topology.InterfaceNode, false); err != nil {
+	if _, err := os.Lstat(filepath.Join(g.b.Root, "workspace.json")); !os.IsNotExist(err) {
+		return errors.New("external conflicts with existing workspace state")
+	}
+	if req.Name != "" {
+		if err := retryWorkspaceAdmission(ctx, func() (bool, error) {
+			wrote, err := g.c.mail.DeliverExternalInput(ctx, g.rt, g.b, req.Name, []byte(req.Body))
+			return !wrote, err
+		}); err != nil {
+			return err
+		}
+	}
+	if err := g.Intake(ctx); err != nil {
 		return err
 	}
-	retErr = retryWorkspaceAdmission(ctx, func() (bool, error) {
-		result, err = c.mail.SyncExternal(ctx, rt, b)
-		return len(result.Accepted) == 0 && len(result.Published) == 0, err
-	})
-	return retErr
+	var reports []workspace.ExternalReport
+	if req.Name == "" {
+		reports, err = g.c.mail.ExternalReports(ctx, g.rt, g.b)
+		if err != nil {
+			return err
+		}
+	}
+	return json.NewEncoder(os.Stdout).Encode(struct {
+		Root    string
+		Reports []workspace.ExternalReport
+	}{g.b.Root, reports})
+}
+func externalDirectory(state string) string { return filepath.Join(state, "external") }
+
+type externalSyncChannel struct {
+	c  workspaceCommand
+	rt workspace.NamedRuntime
+	b  workspace.ExternalBinding
 }
 
-func RunWorkspaceChannelReport(args []string) (retErr error) {
-	out := map[string]any{}
-	var c *workspaceCommand
-	verified := false
-	pendingReport := false
-	defer func() {
-		out["success"] = retErr == nil
-		now := time.Now()
-		out["as_of"] = now.UTC().Format(time.RFC3339Nano)
-		out["display_as_of"] = displaytime.Format(now, time.Local)
-		if verified {
-			root, at, self := collectPostOperationSelf(c, nil)
-			out["workspace"], out["as_of"], out["self"] = root, at, self
-			if display, err := displaytime.FromRFC3339(at, time.Local); err == nil {
-				out["display_as_of"] = display
-			}
-			existing := ""
-			if pendingReport {
-				existing = "This pending external report requests an exact external decision; retain its scope and follow the channel decision procedure. It does not grant execution approval."
-			}
-			if instruction := resultGuidance(self, "channel-report-heredoc", retErr == nil, false, existing, false, false); instruction != "" {
-				out["instruction"] = instruction
-			}
-		}
-		if retErr != nil {
-			out["reason"] = retErr.Error()
-		}
-		if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
-			retErr = err
-		} else if retErr != nil {
-			retErr = reportedError{retErr}
-		}
-	}()
-	f := newWorkspaceFlags("channel-report-heredoc")
-	to := f.fs.String("to", "", "one claimed external message ID")
-	state := f.fs.String("state", "", "done, blocked or pending")
-	scope := f.fs.String("scope", "", "SHA256 of the exact pending action and context")
-	path, err := f.source(args)
-	if err != nil {
+func (g externalSyncChannel) Intake(ctx context.Context) error {
+	if err := g.c.prepareRecipientContext(ctx, g.c.topology.InterfaceNode, false); err != nil {
 		return err
 	}
-	if *to == "" || f.fs.NArg() != 0 {
-		return errors.New("channel-report-heredoc requires --to, --state and heredoc stdin")
-	}
-	body, err := readHeredoc(os.Stdin)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	opened, err := openWorkspaceCommand(ctx, path)
-	if err != nil {
-		return err
-	}
-	c = &opened
-	defer c.refreshStatusAfterOperation()
-	rt, b, err := c.externalBinding(ctx)
-	if err != nil {
-		return err
-	}
-	verified = true
-	var msg workspace.Message
-	err = retryWorkspaceAdmission(ctx, func() (bool, error) {
-		msg, err = c.mail.ReportExternal(ctx, rt, b, *to, *state, *scope, body)
-		return msg.ID == "", err
-	})
-	if msg.ID != "" {
-		out["message_id"] = msg.ID
-		out["exchange_id"] = msg.External.ExchangeID
-	}
-	committed := err == nil
-	if !committed && msg.ID != "" {
-		readCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		committed, _ = c.mail.ExternalReportCommitted(readCtx, rt, b, msg)
-		cancel()
-	}
-	pendingReport = committed && *state == "pending"
-	if committed {
-		if err == nil {
-			out["publication"] = "local outbox availability; human receipt is unknown"
-		} else {
-			out["publication"] = "internal report committed; external outbox publication is unconfirmed; human receipt is unknown"
+	for scan := 0; scan < 8; scan++ {
+		var result workspace.ExternalSync
+		err := retryWorkspaceAdmission(ctx, func() (bool, error) {
+			var err error
+			result, err = g.c.mail.SyncExternal(ctx, g.rt, g.b)
+			return len(result.Accepted) == 0 && len(result.Published) == 0, err
+		})
+		if err != nil {
+			return err
+		}
+		if !result.More {
+			return nil
 		}
 	}
-	return err
+	return errors.New("channel intake still has more items; run the sync command again")
+}
+
+var validDestination = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$`)
+
+func syncInterfacePane(ctx context.Context, source config.Source, task string) (string, string, error) {
+	topology, err := source.Load(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
+	if err != nil {
+		return "", "", err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	rt := workspace.Tmux{
+		Socket: server.Socket, Pane: os.Getenv("TMUX_PANE"), Home: home, Roles: topology.Nodes,
+		ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology),
+	}
+	pane, role, err := rt.FindUniqueRolePane(ctx, []string{topology.InterfaceNode})
+	if err != nil {
+		return "", "", fmt.Errorf("%s startup: %w", task, err)
+	}
+	return pane, role, nil
 }

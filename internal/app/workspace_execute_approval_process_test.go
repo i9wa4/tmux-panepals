@@ -38,7 +38,6 @@ type protocolOutput struct {
 	Parent              json.RawMessage           `json:"parent"`
 	Children            []json.RawMessage         `json:"children"`
 	Notification        *workspace.NoticeResult   `json:"notification"`
-	GitHubIssueURL      string                    `json:"github_issue_url"`
 	RecoveryMessageID   string                    `json:"recovery_message_id"`
 	RecoveryOperationID string                    `json:"recovery_operation_id"`
 	Reason              string                    `json:"reason"`
@@ -162,7 +161,7 @@ func (f *publicApprovalFixture) run(pane, body string, args ...string) (protocol
 	if json.Unmarshal(out.Bytes(), &result) != nil {
 		f.t.Fatalf("CLI invalid JSON %v: %q %q (%v)", args, out.String(), diagnostic.String(), err)
 	}
-	if result.AsOf == "" && result.Reason == "" && (len(args) == 0 || args[0] != "refresh-status") {
+	if result.AsOf == "" && result.Reason == "" && (len(args) == 0 || args[0] != "get-status") {
 		f.t.Fatalf("missing as_of: %s", out.Bytes())
 	}
 	return result, err
@@ -277,9 +276,9 @@ func (f *publicApprovalFixture) claimRequest(req workspace.Message) {
 }
 
 func (f *publicApprovalFixture) decide(req workspace.Message, approve bool) (protocolOutput, error) {
-	action := "decline-execution"
+	action := "decline"
 	if approve {
-		action = "approve-execution"
+		action = "approve"
 	}
 	return f.run(f.peer, "", action, "--config", f.config, "--to", req.ID, "--reason", "reviewed exact source/cwd/shell")
 }
@@ -404,7 +403,7 @@ func TestWorkspaceExecuteHeredocNonadjacentDecisionReturn(t *testing.T) {
 				if !messageid.Valid(wrongID) {
 					t.Fatal("test constructed an invalid alternate request ID")
 				}
-				if _, err := f.run(f.peer, "", "approve-execution", "--config", f.config, "--to", wrongID, "--reason", "wrong request ID"); err == nil {
+				if _, err := f.run(f.peer, "", "approve", "--config", f.config, "--to", wrongID, "--reason", "wrong request ID"); err == nil {
 					t.Fatal("wrong request ID accepted")
 				}
 				if _, err := f.run(f.peer, "ordinary reply", "send-heredoc", "--config", f.config, "--to", req.ID); err == nil {
@@ -414,7 +413,7 @@ func TestWorkspaceExecuteHeredocNonadjacentDecisionReturn(t *testing.T) {
 				if _, err := os.Stat(marker); !os.IsNotExist(err) {
 					t.Fatal("invalid decision or ordinary reply executed source", err)
 				}
-				if _, err := f.run(f.worker, "", "approve-execution", "--config", f.config, "--to", req.ID, "--reason", "wrong approver"); err == nil {
+				if _, err := f.run(f.worker, "", "approve", "--config", f.config, "--to", req.ID, "--reason", "wrong approver"); err == nil {
 					t.Fatal("requester was accepted as approver")
 				}
 				decision, err := f.decide(req, approve)
@@ -483,7 +482,7 @@ func TestWorkspaceExecuteHeredocNonadjacentChangedReviewer(t *testing.T) {
 	if _, err := f.decide(req, true); err == nil {
 		t.Fatal("stale approver decided after configuration change")
 	}
-	if _, err := f.run(relay, "", "approve-execution", "--config", f.config, "--to", req.ID, "--reason", "new reviewer without claim"); err == nil {
+	if _, err := f.run(relay, "", "approve", "--config", f.config, "--to", req.ID, "--reason", "new reviewer without claim"); err == nil {
 		t.Fatal("new approver decided a request it never claimed")
 	}
 	assertNoPublicApprovalSent(t, f, "peer")

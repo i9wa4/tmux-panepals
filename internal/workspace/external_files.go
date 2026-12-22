@@ -122,7 +122,7 @@ func openExternalRoot(binding ExternalBinding) (*os.Root, *os.File, error) {
 	err = readJSON(root, "binding.json", &saved)
 	if errors.Is(err, os.ErrNotExist) {
 		err = writeJSON(root, "binding.json", binding)
-	} else if err == nil && (saved.Slack != binding.Slack || saved.Root != binding.Root || saved.Workspace != binding.Workspace || saved.Session != binding.Session || saved.Node != binding.Node || (saved.GitHub && !binding.GitHub)) {
+	} else if err == nil && (saved.Destination != binding.Destination || saved.Root != binding.Root || saved.Workspace != binding.Workspace || saved.Session != binding.Session || saved.Node != binding.Node || (saved.GitHub && !binding.GitHub)) {
 		err = errors.New("external root belongs to a different binding; provision a separate root")
 	}
 	if err != nil {
@@ -159,4 +159,21 @@ func externalFilename(name string) bool {
 		return false
 	}
 	return true
+}
+
+// ExternalDestination resolves only a previously provisioned local binding.
+func ExternalDestination(dir, workspace, session, node string) (string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	var b ExternalBinding
+	if err := readJSON(root, "binding.json", &b); err != nil {
+		return "", err
+	}
+	if b.Workspace != workspace || b.Session != session || b.Node != node || b.Root != dir || b.Destination == "" {
+		return "", errors.New("external destination does not match this interface")
+	}
+	return b.Destination, nil
 }

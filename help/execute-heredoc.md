@@ -24,9 +24,6 @@ rg --files help | head -n 2
 POSTMAN_COMMAND_EXAMPLE
 ```
 
-Use the same form for a denied `gh gist view <id> --raw`: put the intended
-command inside the heredoc and replace `<id>` with the actual Gist ID.
-
 The denied direct command did not run. The `--reason` text explains this new
 request; the command source remains subject to the configured approver's exact
 decision and to the caller's existing permissions. A denial is not approval, and
@@ -51,8 +48,8 @@ application runner or a security sandbox.
 
 A verified present command_approver_node receives the exact source, reason,
 cwd and shell. The CLI waits at most 300 seconds for its exact decision. The
-approver POPs and reads the request, then chooses approve-execution or
-decline-execution. The requesting CLI executes; the approver does not. Its
+approver POPs and reads the request, then chooses approve or
+decline. The requesting CLI executes; the approver does not. Its
 active waiter claims only its own decision without an extra TUI notification.
 Only an unconfigured or positively absent approver permits advisory execution.
 Rejection, interruption, timeout, unknown identity or reviewer loss never

@@ -19,7 +19,7 @@ func operatorLine(t *testing.T, f *publicApprovalFixture) (string, string, error
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	command := f.child(ctx, "", "get-status-oneline", "--config", f.config)
+	command := f.child(ctx, "", "get-status", "--oneline", "--config", f.config)
 	var out, diagnostic bytes.Buffer
 	command.Stdout, command.Stderr = &out, &diagnostic
 	err := command.Run()

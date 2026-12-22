@@ -51,13 +51,5 @@ Historical runtime/notice-locks and runtime/input-guards are ignored and left
 untouched. Current notifications use per-message attempts without a destination
 lock or persisted draft guard.
 
-An optional external_mailbox_root is separate from internal PanePals state:
-
-```sh
-inbox/ outbox/ read/ binding.json .lock
-```
-
-Incoming filenames and literal bodies remain in external read after durable mail
-acceptance. Reports are atomic outbox projections of retained sent mail. Native
-restart does not reinitialize this binding. See help channel-sync for its
-trigger.
+The fixed external mailbox lives under `$XDG_STATE_HOME/panepals/external/`.
+See `panepals help external` for activation and recovery.

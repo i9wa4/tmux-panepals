@@ -41,20 +41,20 @@ def bench(binary, samples, history, concurrency):
                    "XDG_CONFIG_HOME": str(home / ".config"), "TMUX": socket + ",0,0"}
             def invoke(command, pane=builder, body="", extra=()):
                 started = time.perf_counter_ns()
-                result = subprocess.run([str(binary), command, "--config", str(config), *extra], input=body,
+                result = subprocess.run([str(binary), *command.split(), "--config", str(config), *extra], input=body,
                                         text=True, capture_output=True, env={**env, "TMUX_PANE": pane}, cwd=work, timeout=15)
                 elapsed = (time.perf_counter_ns() - started) / 1e6
-                output = json.loads(result.stdout) if command != "get-status-oneline" else {}
+                output = json.loads(result.stdout) if command != "get-status --oneline" else {}
                 if result.returncode != 0:
                     raise RuntimeError(f"benchmark operation failed: {command}: {output.get('reason')}")
                 return elapsed
             invoke("pop")
-            supports_refresh = subprocess.run([str(binary), "help", "refresh-status"],
+            supports_refresh = subprocess.run([str(binary), "help", "get-status"],
                                                capture_output=True, env=env, timeout=5).returncode == 0
             groups = {}
             if supports_refresh:
-                groups["refresh_idle"] = distribution([invoke("refresh-status") for _ in range(samples)])
-                groups["oneline_cached"] = distribution([invoke("get-status-oneline") for _ in range(samples)])
+                groups["refresh_idle"] = distribution([invoke("get-status --refresh") for _ in range(samples)])
+                groups["oneline_cached"] = distribution([invoke("get-status --oneline") for _ in range(samples)])
                 # This is an owned benchmark fixture only, not product recovery
                 # or a public force-capture option. Age just the saved clocks to
                 # make each measured sweep due without 30-second sleeps.
@@ -70,7 +70,7 @@ def bench(binary, samples, history, concurrency):
                                     pane["capture"]["at"] = "2000-01-01T00:00:00Z"
                                     pane["capture"]["changed_at"] = None
                     paths[0].write_text(json.dumps(snapshot))
-                    return invoke("refresh-status")
+                    return invoke("get-status --refresh")
                 groups["refresh_due"] = distribution([due_refresh() for _ in range(samples)])
             for retained in [0, history]:
                 if retained:

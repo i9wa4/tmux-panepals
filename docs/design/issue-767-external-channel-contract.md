@@ -5,7 +5,7 @@
 > [file-first architecture](file-first-architecture.md) and
 > [notification](notification.md).
 > Current daemonless behavior is in the
-> [filesystem channel](../../help/external-filesystem-channel.md). The latest
+> [filesystem channel](../../help/external.md). The latest
 > ownership clarification removes the historical #901 prerequisite described
 > below.
 

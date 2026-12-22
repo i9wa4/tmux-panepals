@@ -80,6 +80,8 @@ func Name(root string) (string, error) {
 	}
 	name := strings.Join(parts, "-")
 	switch name {
+	case "external":
+		name = "%65xternal"
 	case "registry":
 		name = "%72egistry"
 	case "locks":

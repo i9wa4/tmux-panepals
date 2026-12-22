@@ -156,8 +156,7 @@ def run_case(case):
     env.pop("TMUX_PANE", None)
     config_args = [] if args.builtin else ["--config", str(config)]
     if args.builtin:
-        resources = subprocess.check_output([postman, "resources"], env=env, text=True, timeout=10).strip()
-        env["POSTMAN_BUILTIN_POLICY"] = str(pathlib.Path(resources) / "config/panepals.md")
+        env["POSTMAN_BUILTIN_POLICY"] = str(repo / "config/panepals.md")
     panes, commands, nonces, roots = {}, {}, {}, {}
     report = {
         "case": case,
@@ -522,21 +521,21 @@ def run_case(case):
         state = pathlib.Path(env["XDG_STATE_HOME"]) / "panepals"
         existed = state.exists()
         status_env = {**env, "TMUX": socket + ",0,0"}
-        cold = subprocess.run([postman, "get-status-oneline"], env=status_env,
+        cold = subprocess.run([postman, "get-status", "--oneline"], env=status_env,
                               text=True, capture_output=True, timeout=5)
         if not existed and (cold.returncode == 0 or cold.stdout != "?\n" or state.exists()):
             raise RuntimeError("cold cached reader hid unavailable state or initialized storage")
         # Collection is explicit: operator reads never manufacture a refresh.
         native_format = "#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_current_path}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}"
         report["operator_native_before"] = tmux("list-panes", "-a", "-F", native_format).splitlines()
-        refreshed = subprocess.run([postman, "refresh-status"], env=status_env,
+        refreshed = subprocess.run([postman, "get-status", "--refresh"], env=status_env,
                                    text=True, capture_output=True, timeout=5)
         report["operator_native_after"] = tmux("list-panes", "-a", "-F", native_format).splitlines()
         outcome = json.loads(refreshed.stdout)
         if outcome["status"] not in {"updated", "partial"}:
             raise RuntimeError("initial explicit refresh failed: " + refreshed.stderr)
         overview = subprocess.run(
-            [postman, "get-status-oneline", *config_args],
+            [postman, "get-status", "--oneline", *config_args],
             env=status_env, text=True, capture_output=True, check=True, timeout=5,
         )
         if label == "[0]" or not overview.stdout.startswith(label):

@@ -36,7 +36,7 @@ func TestRootCanonicalizesAliasesAndHomeOnly(t *testing.T) {
 }
 
 func TestWorkspaceNamesCannotCollide(t *testing.T) {
-	roots := []string{"~/a-b/c", "~/a/b-c", "~/a%2Db/c", "~/a/b", "~", "~/registry", "~/locks", "~/日本語/a", "~/a/.hidden", "~/A", "~/a", "~/%00"}
+	roots := []string{"~/external", "~/a-b/c", "~/a/b-c", "~/a%2Db/c", "~/a/b", "~", "~/registry", "~/locks", "~/日本語/a", "~/a/.hidden", "~/A", "~/a", "~/%00"}
 	seen := map[string]string{}
 	for _, root := range roots {
 		name, err := Name(root)
@@ -47,7 +47,7 @@ func TestWorkspaceNamesCannotCollide(t *testing.T) {
 			t.Fatalf("%q and %q collide at %q", root, old, name)
 		}
 		seen[name] = root
-		if name == "registry" || name == "locks" || filepath.Base(name) != name {
+		if name == "external" || name == "registry" || name == "locks" || filepath.Base(name) != name {
 			t.Fatalf("unsafe name %q", name)
 		}
 	}

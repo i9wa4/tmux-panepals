@@ -724,31 +724,6 @@ func TestCrossInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	}
 }
 
-func TestExternalChannelIsBoundToExactChildInterface(t *testing.T) {
-	f := newPublicApprovalFixture(t)
-	childRoot := filepath.Join(f.home, "work", "child")
-	if err := os.MkdirAll(childRoot, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	child := f.tmux("new-session", "-d", "-s", "child", "-c", childRoot, "-P", "-F", "#{pane_id}", "exec sleep 120")
-	f.tmux("select-pane", "-t", child, "-T", "messenger")
-	root := filepath.Join(f.home, "child-external")
-	configPath := filepath.Join(f.home, "child-external.md")
-	content := "---\ninterface_node: messenger\nexternal_mailbox_root: " + root + "\nexternal_workspace: ~/work/child\nexternal_session: child\n---\n## `edges`\n```mermaid\ngraph LR\nmessenger --- helper\n```\n## `messenger`\nMessenger\n## `helper`\nHelper\n"
-	if err := os.WriteFile(configPath, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if result, err := f.run(f.worker, "", "channel-sync", "--config", configPath); err == nil || result.Success {
-		t.Fatal("parent accessed child binding", result, err)
-	}
-	if result, err := f.run(child, "", "channel-sync", "--config", configPath); err != nil || !result.Success {
-		t.Fatal("configured child binding", result, err)
-	}
-	if _, err := os.Stat(filepath.Join(root, "binding.json")); err != nil {
-		t.Fatal("child binding missing", err)
-	}
-}
-
 func TestWorkspaceCLILocalArchiveListsNearestDirectoryContacts(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	childRoot := filepath.Join(f.home, "work", "child")

@@ -109,6 +109,7 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               ./scripts/validation
+              ./config/panepals.md
               ./internal/workspace/notification.go
               ./testdata
               ./help
@@ -283,7 +284,7 @@
               subPackages = [ "cmd/panepals" ];
               inherit version;
               src = ./.;
-              vendorHash = "sha256-nFf5KVSQJb0bL7ays9echta0RfmO9VJOWfdkH79OMcQ=";
+              vendorHash = "sha256-T0KmN00q6lGo8LHKiBdmSveSMSLykCWi1pxCqkqE1Rs=";
               nativeCheckInputs = [
                 pkgs.tmux
                 pkgs.bash
@@ -354,18 +355,6 @@
                   print(json.dumps(result, indent=2))
                   PYTHON
                 '';
-            invocation-analysis =
-              pkgs.runCommand "invocation-analysis" { nativeBuildInputs = [ pkgs.python3 ]; }
-                ''
-                  export POSTMAN_DIAGNOSTIC_ANALYZER=${./help/invocation-diagnostics/scripts/analyze-invocations.py}
-                  python3 ${./scripts/validation/test-invocation-analysis.py}
-                  touch "$out"
-                '';
-            skill-recall = pkgs.runCommand "skill-recall" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-              export POSTMAN_SKILLS_ROOT=${./skills}
-              python3 ${./scripts/validation/test-skill-recall.py}
-              touch "$out"
-            '';
             skill-triggers =
               pkgs.runCommand "skill-triggers"
                 {

@@ -25,8 +25,8 @@ func TestWorkspacePublicCommandInputsRejectRemovedAndAmbiguousForms(t *testing.T
 		{"send-heredoc", "--to", "m-00000000000000000000000000000000,m-00000000000000000000000000000000"},
 		{"execute-heredoc", "--command", "true"},
 		{"execute-heredoc", "--reason", "why", "--reason", "different"},
-		{"approve-execution", "--to", "m-00000000000000000000000000000000", "--reason", "why", "--approve=true"},
-		{"decline-execution", "--to", "m-00000000000000000000000000000000", "--reason", "why", "--decision", "approved"},
+		{"approve", "--to", "m-00000000000000000000000000000000", "--reason", "why", "--approve=true"},
+		{"decline", "--to", "m-00000000000000000000000000000000", "--reason", "why", "--decision", "approved"},
 	} {
 		t.Run(strings.Join(args[:1], ""), func(t *testing.T) {
 			got, err := f.run(f.worker, "literal body", args...)
@@ -53,7 +53,7 @@ func TestWorkspacePublicCommandInputsRejectRemovedAndAmbiguousForms(t *testing.T
 	if _, err := os.Stat(f.stateRoot()); !os.IsNotExist(err) {
 		t.Fatal("invalid source initialized workspace", err)
 	}
-	for _, command := range []string{"get-status", "pop", "send-heredoc", "execute-heredoc", "approve-execution", "decline-execution"} {
+	for _, command := range []string{"get-status", "pop", "send-heredoc", "execute-heredoc", "approve", "decline"} {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 		cmd := f.child(ctx, f.worker, command, "--help")
 		out, err := cmd.CombinedOutput()

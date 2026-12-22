@@ -37,7 +37,7 @@ func externalInputIssue(root *os.Root, b ExternalBinding, name string) (string, 
 		}
 		defer func() { _ = attributions.Close() }()
 		if _, err := attributions.Lstat(name); err == nil {
-			return "", errors.New("GitHub-attributed input requires sync-gh-issue intake")
+			return "", errors.New("legacy GitHub input cannot enter this binding")
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}

@@ -1,54 +1,32 @@
 # CLI specification
 
 This is the canonical input/output contract for the file-first CLI established
-in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937), including
-its optional foreground `daemon` wrapper. CLI help and Skill references each
-have one Markdown editing source embedded in the binary. Stable thin Skills
-select the relevant installed help topic.
-
-`sync-gh-issue ISSUE_URL` (common `--config`; see `panepals help sync-gh-issue`)
-runs one bounded pass between one GitHub Issue's comments and that channel.
-
-The optional external binding adds `channel-sync` (no command arguments) and
-`channel-report-heredoc --to <one-claimed-external-id> --state <done|blocked|pending>`
-(quoted heredoc stdin). Pending requires `--scope <action-context-SHA256>`;
-terminal states forbid scope. Both accept common `--config`/help and reject
-duplicate options. Their `panepals help external-filesystem-channel` defines
-provisioning, literal file input, exact decision filenames, bounded foreground
-activation, idempotency and catch-up. JSON returns success/as_of and reason on
-failure; sync includes accepted/published/pending/more, while report includes
-message_id/exchange_id and the local-publication boundary. Partial durable
-results survive errors. These commands require the configured top-level
-interface. Ordinary send/POP retain their required fields and stream contracts;
-applicable results gain only additive optional `instruction`. Status follows §3.
+in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937). CLI help and
+Skill references each have one Markdown editing source embedded in the binary.
+Stable thin Skills select the relevant installed help topic.
 
 ## 1. Commands and common rules
 
-| Command                                                  | Purpose                                                             |
-| -------------------------------------------------------- | ------------------------------------------------------------------- |
-| `launch-agents`                                          | Explicitly create one preset team in a new window or session        |
-| `refresh-status`                                         | Collect one finite shared server snapshot                           |
-| `get-status`                                             | Read the saved explicit-server JSON snapshot                        |
-| `get-status-oneline`                                     | Render the same saved server snapshot as one human line             |
-| `pop`                                                    | Claim one own unread mail and return its final archive path         |
-| `send-heredoc`                                           | Send a new request or answer a claimed original request             |
-| `heartbeat`                                              | Send a reminder from a verified caller pane to a verified recipient |
-| `schedule-next heartbeat --from remote --to coordinator` | Query the selected interval for a foreground daemon                 |
-| `daemon -- heartbeat --from remote --to coordinator`     | Optional foreground loop invoking fresh CLI subprocesses            |
-| `execute-heredoc`                                        | Review and execute source in the caller's shell environment         |
-| `approve-execution`                                      | Send approval for one claimed execution request                     |
-| `decline-execution`                                      | Send rejection for one claimed execution request                    |
-| `help [topic [reference]]`                               | Explain commands without initializing workspace state               |
-| `version`                                                | Print name, version and commit as JSON                              |
-| `resources`                                              | Explicitly materialize the offline helper bundle                    |
+| Command                    | Purpose                                                      |
+| -------------------------- | ------------------------------------------------------------ |
+| `launch-agents`            | Explicitly create one preset team in a new window or session |
+| `get-status --refresh`     | Collect one finite shared server snapshot                    |
+| `get-status`               | Read the saved explicit-server JSON snapshot                 |
+| `get-status --oneline`     | Render the same saved server snapshot as one human line      |
+| `pop`                      | Claim one own unread mail and return its final archive path  |
+| `send-heredoc`             | Send a new request or answer a claimed original request      |
+| `external DESTINATION`     | Exchange one batch with an external adapter                  |
+| `execute-heredoc`          | Review and execute source in the caller's shell environment  |
+| `approve`                  | Send approval for one claimed execution request              |
+| `decline`                  | Send rejection for one claimed execution request             |
+| `help [topic [reference]]` | Explain commands without initializing workspace state        |
+| `version`                  | Print name, version and commit as JSON                       |
+| `skill [name [reference]]` | Read an embedded Skill or reference                          |
 
 `help` and command help read Markdown directly without configuration, tmux,
 credentials, extraction or runtime mutation. `help <name>` and
 `help <name> <ref>` also read embedded workflows and references; the consumer's
-Skill manager owns installation and updates. `resources` returns a validated
-absolute, content-identified cache path as plain text. See
-`panepals help skills` and `panepals help resources` for their
-complete independent interfaces.
+Skill manager owns installation and updates. See `panepals help skills`.
 
 Operational commands accept `--config <absolute-panepals.md>` and `--help`.
 Without an explicit override, the inherited absolute
@@ -60,20 +38,7 @@ options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
 
-`heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the selected
-`daemon.defaults.heartbeat.body`.
-`schedule-next heartbeat --from remote --to coordinator` returns JSON
-`command`, `every`, and RFC3339Nano `next_due_at` from the selected
-`daemon.defaults.heartbeat.every`.
-`daemon [--every <duration>] -- heartbeat --from remote --to coordinator`
-resolves the current CLI on each query and run, waits for one child to exit, and
-streams that child's stdout/stderr directly. An explicit empty `--config` is an
-error. Configured and explicit intervals must be at least one second;
-schedule-query output is limited to 4096 bytes. Overdue responses are rebased by
-one interval, and near-future responses are clamped to one second after the
-query. An immutable executable path may keep selecting an old CLI. These opt-in
-commands do not prove claim, substantive progress, or completion; heartbeat
-occurrence recovery and top-level team routing are not yet specified.
+See `panepals help external` for the adapter protocol.
 
 `launch-agents <preset>` launches from the current directory on the `TMUX`
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
@@ -102,8 +67,8 @@ recovering earlier mail. Unknown ownership never grants permission to mutate or
 execute. No daemon startup, registration, model API or recurring POP loop is
 required.
 
-Except for Markdown help, the `resources` path, execution's child streams and
-the human `get-status-oneline` view,
+Except for Markdown help, execution's child streams and
+the human `get-status --oneline` view,
 outputs are JSON. Canonical timestamp fields (`as_of`, saved status, IDs and
 archive paths) remain UTC RFC3339 and timezone-independent. Operational mail,
 execution and external-channel JSON also carries `display_as_of` in the
@@ -164,21 +129,21 @@ panepals get-status
 ```
 
 Both getters read one saved whole-server snapshot. `get-status` returns the
-exact JSON bytes, preserving saved `as_of`; `get-status-oneline` renders that
+exact JSON bytes, preserving saved `as_of`; `get-status --oneline` renders that
 same document with the current clock for glyph aging. No native tmux query,
 configuration load, mailbox scan, mkdir, lock or persistent diagnostic write
 occurs. Missing/malformed/incompatible cache is explicitly unavailable/nonzero;
 valid stale evidence remains dated. A read never verifies live incarnation.
 
-`refresh-status` explicitly collects one finite snapshot across native sessions,
-windows and panes. It is also reused in process after eligible normal
+`get-status --refresh` explicitly collects one finite snapshot across native
+sessions, windows and panes. It is also reused in process after eligible normal
 operations. Its CLI JSON adds `display_as_of` for a snapshot's canonical UTC
 `as_of`, showing the same instant with a local offset; saved status stays UTC.
-One nonblocking advisory lock returns `skipped_busy` immediately;
-partial/error outcomes are nonzero, retain actual capture times and explain
-failure. No daemon, timer or hidden refresh occurs. External status integration
-must refresh then render even when refresh fails; preserve stderr diagnostics
-outside the bar.
+One nonblocking advisory lock returns `skipped_busy` immediately; partial/error
+outcomes are nonzero, retain actual capture times and explain failure. No
+daemon, timer or hidden refresh occurs. External status integration must refresh
+then render even when refresh fails; preserve stderr diagnostics outside the
+bar.
 
 All three commands require explicit `TMUX=absolute-socket,PID,index`; PID 0 is
 unknown. Split at the last two commas. A known PID mismatch is rejected. They
@@ -198,7 +163,7 @@ See `panepals help server-status` for schema,
 storage, attribution, failure/lock boundaries and the final writer/call-site
 map.
 
-### 3.1. get-status-oneline
+### 3.1. get-status --oneline
 
 Example: `[0]🟩💛:🟢 [3]⬛🟥 [9] [12]⚫`. `[N]` is native `$N`, numerically
 sorted, including gaps/two-digit IDs, independently of session names. Colons
@@ -461,16 +426,16 @@ directory. Use that exact audit and the command's own evidence to investigate;
 this is not permission to run it again. Normal completed results omit this
 diagnostic ID.
 
-## 8. approve-execution and decline-execution
+## 8. approve and decline
 
 ```sh
-panepals approve-execution --to m-0123456789abcdef0123456789abcdef --reason 'The requested test is appropriate'
+panepals approve --to m-0123456789abcdef0123456789abcdef --reason 'The requested test is appropriate'
 ```
 
 Alternatively:
 
 ```sh
-panepals decline-execution --to m-0123456789abcdef0123456789abcdef --reason 'The execution conditions need clarification'
+panepals decline --to m-0123456789abcdef0123456789abcdef --reason 'The execution conditions need clarification'
 ```
 
 The action is fixed by the command name. There are no decision strings, boolean
@@ -519,35 +484,35 @@ main interface before this change; removed syntax is intentionally rejected.
 
 ### 10.1. Inputs and entry points
 
-| Surface                                                                      | Decision and purpose                                            | Callers and rationale                                                                         |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `get-status`                                                                 | Saved server snapshot; explicit refresh-status owns collection  | Agents/operators need one saved-file view; no global workspace scan                           |
-| `pop [id]`                                                                   | Simplify to argument-free `pop`                                 | Receivers claim their actual next mail                                                        |
-| `send-heredoc --to node`                                                     | Keep; new requests require replies                              | Senders need explicit configured routes and literal stdin                                     |
-| `--to session:interface`                                                     | Keep direct parent/child routes                                 | Interface nodes need exact per-hop identity without foreign capture access                    |
-| `--reply-to`, `--fills-input-request-id`                                     | Remove from public input; derive from `--to <POP'd-request-id>` | Agents should not transcribe correlation metadata                                             |
-| Comma-separated `--to` request IDs                                           | Add bounded combined replies, maximum 16                        | One answer can resolve several claimed original requests with one sender/route                |
-| `--reply-required`, `--no-reply`                                             | Remove; request/reply semantics determine policy                | Avoid contradictory reply flags and endless reply obligations                                 |
-| `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin               | Exact multiline source, cwd and initialized shell form one reviewable request                 |
-| `approve-execution`, `decline-execution`                                     | Add fixed actions with `--to` and `--reason`                    | Approvers choose one action without JSON/code copies or boolean ambiguity                     |
-| Decision/helper stdin                                                        | Reject nonempty stdin                                           | Reasons and target are explicit flags; source is never copied by the approver                 |
-| `--config`                                                                   | Keep one absolute override, before or after the command         | Operators/fixtures need explicit topology; defaults are cwd-independent                       |
-| `--postman-md`                                                               | Remove product alias                                            | One spelling for one input; the smoke driver's fixture-copy flag is separate                  |
-| `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture   | Visibility should not depend on each agent remembering a flag                                 |
-| `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments         | Markdown HelpDocs own syntax and procedures; thin Skills select installed topics              |
-| `version`, top-level `--version`                                             | Keep compact name/version/commit JSON                           | Operators need the actual installed revision                                                  |
-| Bare executable                                                              | Keep usage display, no mutation                                 | No implicit startup operation                                                                 |
-| Duplicate/unknown flags and extra positionals                                | Reject before mail publication/execution                        | No last-value-wins decisions or hidden compatibility branches                                 |
-| HOME and XDG_CONFIG_HOME                                                     | Keep absolute, canonical ownership/config sources               | Agents/operators use normal XDG layout; relative values fail                                  |
-| XDG_STATE_HOME                                                               | Keep absolute private state selection                           | Tests and operators isolate mail; no new root flag                                            |
-| TMUX, TMUX_PANE and tmux native evidence                                     | Keep verified identity inputs                                   | Mutable names, cwd alone and PID liveness alone are insufficient                              |
-| tmux default-shell, cwd and exported caller environment                      | Keep explicit execution environment                             | Fresh shell configuration and first-prompt hooks run after authorization                      |
-| Legacy TOML, POSTMAN_HOME, context/root/daemon overrides                     | Remove/ignore as authority                                      | They must not gate or redirect current mail                                                   |
-| Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                          | The optional foreground daemon is a scheduler, without a retry service or second state engine |
-| Unused related capture-registration ledger                                   | Remove dormant code                                             | Deferred state-machine work must not masquerade as current authority                          |
-| Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action          | Preserve reusable parsing without coupling mail/notification to a model                       |
-| `nix run .#notification-smoke` and Python smoke options                      | Keep development-only                                           | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing      |
-| Nix update-toolchain, skill-check/publish and release helpers                | Keep explicit development/release tools                         | They do not add PanePals operational commands; publishing remains user/release-owned          |
+| Surface                                                                      | Decision and purpose                                                 | Callers and rationale                                                                    |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `get-status`                                                                 | Saved server snapshot; explicit get-status --refresh owns collection | Agents/operators need one saved-file view; no global workspace scan                      |
+| `pop [id]`                                                                   | Simplify to argument-free `pop`                                      | Receivers claim their actual next mail                                                   |
+| `send-heredoc --to node`                                                     | Keep; new requests require replies                                   | Senders need explicit configured routes and literal stdin                                |
+| `--to session:interface`                                                     | Keep direct parent/child routes                                      | Interface nodes need exact per-hop identity without foreign capture access               |
+| `--reply-to`, `--fills-input-request-id`                                     | Remove from public input; derive from `--to <POP'd-request-id>`      | Agents should not transcribe correlation metadata                                        |
+| Comma-separated `--to` request IDs                                           | Add bounded combined replies, maximum 16                             | One answer can resolve several claimed original requests with one sender/route           |
+| `--reply-required`, `--no-reply`                                             | Remove; request/reply semantics determine policy                     | Avoid contradictory reply flags and endless reply obligations                            |
+| `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin                    | Exact multiline source, cwd and initialized shell form one reviewable request            |
+| `approve`, `decline`                                                         | Add fixed actions with `--to` and `--reason`                         | Approvers choose one action without JSON/code copies or boolean ambiguity                |
+| Decision/helper stdin                                                        | Reject nonempty stdin                                                | Reasons and target are explicit flags; source is never copied by the approver            |
+| `--config`                                                                   | Keep one absolute override, before or after the command              | Operators/fixtures need explicit topology; defaults are cwd-independent                  |
+| `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
+| `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
+| `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; thin Skills select installed topics         |
+| `version`, top-level `--version`                                             | Keep compact name/version/commit JSON                                | Operators need the actual installed revision                                             |
+| Bare executable                                                              | Keep usage display, no mutation                                      | No implicit startup operation                                                            |
+| Duplicate/unknown flags and extra positionals                                | Reject before mail publication/execution                             | No last-value-wins decisions or hidden compatibility branches                            |
+| HOME and XDG_CONFIG_HOME                                                     | Keep absolute, canonical ownership/config sources                    | Agents/operators use normal XDG layout; relative values fail                             |
+| XDG_STATE_HOME                                                               | Keep absolute private state selection                                | Tests and operators isolate mail; no new root flag                                       |
+| TMUX, TMUX_PANE and tmux native evidence                                     | Keep verified identity inputs                                        | Mutable names, cwd alone and PID liveness alone are insufficient                         |
+| tmux default-shell, cwd and exported caller environment                      | Keep explicit execution environment                                  | Fresh shell configuration and first-prompt hooks run after authorization                 |
+| Legacy TOML, POSTMAN_HOME, context/root/daemon overrides                     | Remove/ignore as authority                                           | They must not gate or redirect current mail                                              |
+| Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                               | Use an external scheduler for recurring tasks                                            |
+| Unused related capture-registration ledger                                   | Remove dormant code                                                  | Deferred state-machine work must not masquerade as current authority                     |
+| Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action               | Preserve reusable parsing without coupling mail/notification to a model                  |
+| `nix run .#notification-smoke` and Python smoke options                      | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
+| Nix update-toolchain, skill-check/publish and release helpers                | Keep explicit development/release tools                              | They do not add PanePals operational commands; publishing remains user/release-owned     |
 
 ### 10.2. Outputs
 
@@ -576,7 +541,7 @@ its archive. A notification never exposes the body.
 ### 10.3. Every log and persisted record destination
 
 Operational `send-heredoc`, `pop` (including empty), `execute-heredoc`,
-`approve-execution` and `decline-execution` also write best-effort private
+`approve` and `decline` also write best-effort private
 per-invocation diagnostics after verified native identity. These logs never own
 mail or execution recovery. Read-only/status/help/version/usage commands create
 no logs. See the
@@ -585,7 +550,7 @@ boundaries, privacy, limits and measured cost.
 
 | Destination                                                                    | Purpose, audience and decision                                                                                                                                                |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| stdout, operational CLI                                                        | One compact JSON result for agents, except the human get-status-oneline view; no banners, raw mail or debug prose                                                             |
+| stdout, operational CLI                                                        | One compact JSON result for agents, except the human get-status --oneline view; no banners, raw mail or debug prose                                                           |
 | stdout, execution child                                                        | Exact child stream for user pipelines; no PanePals prose                                                                                                                      |
 | stderr, execution                                                              | Exact child stream plus short waiting notice and final JSON line; add only a necessary line boundary                                                                          |
 | stderr, global/help/output errors                                              | One human diagnostic when structured output cannot be emitted or parsing is global; no duplicate emoji/error line after JSON                                                  |
@@ -613,7 +578,7 @@ directory without group/other write access. PanePals preserves its permissions.
 Workspace/lock directories are 0700 and records 0600, with bounded private-file
 readers and symlink refusal. Some transport operations still scan at most 2048
 entries per mailbox; sidecars consume scan entries but are not message counts.
-`sync-gh-issue` and `channel-sync` stream their interface and transport sent
+The external adapter streams the interface and transport sent
 mailboxes and channel `read/` and `inbox/` in fixed-size directory batches under
 a deadline. Status aggregation can count at most 16,384 entries per mailbox
 under its deadline; it may inspect another directory batch to detect overflow.
@@ -705,7 +670,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_screen_change_at": null
   },
   "markdown_absolute_path": "/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md",
-  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve-execution or decline-execution for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
+  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
 }
 ```
 

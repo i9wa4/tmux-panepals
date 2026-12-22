@@ -21,7 +21,7 @@ func TestResultGuidance(t *testing.T) {
 			"claimed POP and next unread", "pop", "Read this exact archive through EOF.",
 			workspace.NodeStatus{UnreadCount: two, InboundCount: one, OutboundCount: one},
 			true, true, false,
-			[]string{"Read this exact archive through EOF. Remaining unread messages after this POP: 2", "Own required responses remain", "approve-execution or decline-execution"},
+			[]string{"Read this exact archive through EOF. Remaining unread messages after this POP: 2", "Own required responses remain", "approve or decline"},
 			[]string{"Sent requests await responses"},
 		},
 		{
@@ -63,7 +63,7 @@ func TestResultGuidance(t *testing.T) {
 			"typed decision with claimed pending work", "mail", "",
 			workspace.NodeStatus{UnreadCount: zero, InboundCount: one, OutboundCount: one},
 			true, false, false,
-			[]string{"Own required responses remain", "approve-execution or decline-execution for typed requests", "Keep long-running work pending"},
+			[]string{"Own required responses remain", "approve or decline for typed requests", "Keep long-running work pending"},
 			[]string{"Sent requests await responses", "Run `panepals pop`"},
 		},
 		{
@@ -119,53 +119,6 @@ func TestResultGuidance(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := resultGuidance(tc.self, tc.operation, tc.success, tc.claimed, tc.existing, tc.pending, false)
-			for _, want := range tc.want {
-				if !strings.Contains(got, want) {
-					t.Errorf("guidance %q lacks %q", got, want)
-				}
-			}
-			for _, absent := range tc.absent {
-				if strings.Contains(got, absent) {
-					t.Errorf("guidance %q unexpectedly contains %q", got, absent)
-				}
-			}
-		})
-	}
-}
-
-func TestResultGuidanceExternalMore(t *testing.T) {
-	zero, one := resultCount(0), resultCount(1)
-	for _, tc := range []struct {
-		name    string
-		self    workspace.NodeStatus
-		success bool
-		want    []string
-		absent  []string
-	}{
-		{
-			"bounded follow-up with zero own work",
-			workspace.NodeStatus{UnreadCount: zero, InboundCount: zero, OutboundCount: zero},
-			true,
-			[]string{"channel.more", "After handling accepted mail", "panepals channel-sync"},
-			[]string{"panepals pop", "Sent requests await responses"},
-		},
-		{
-			"own unread before another scan",
-			workspace.NodeStatus{UnreadCount: one, InboundCount: one, OutboundCount: one},
-			true,
-			[]string{"panepals pop", "channel.more", "panepals channel-sync"},
-			[]string{"Sent requests await responses"},
-		},
-		{
-			"partial failure does not demand replay",
-			workspace.NodeStatus{UnreadCount: zero, InboundCount: zero, OutboundCount: one},
-			false,
-			nil,
-			[]string{"panepals channel-sync", "Sent requests await responses"},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := resultGuidance(tc.self, "channel-sync", tc.success, false, "", false, true)
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("guidance %q lacks %q", got, want)

@@ -112,45 +112,18 @@ For a worked deterministic development trial, see the recursive-session guide
 (`docs/validation/recursive-sessions-trial-runbook.md` in the source
 repository).
 
-For a GitHub Issue mailbox, start this from a tmux pane in the same workspace
-and session as the interface. Use a private repository and your existing
-`gh` login.
-
-```sh
-panepals daemon -- sync-gh-issue ISSUE_URL
-```
-
-The embedded configuration derives the mailbox without a configuration file.
-From the interface pane, use `pop` to receive comments,
-`send-heredoc --to <claimed-message-id>` to reply, and
-`send-heredoc --to remote` to start a conversation. If a `panepals.md`
-file is selected, GitHub sync uses its configured external binding. See
-`panepals help sync-gh-issue` for details.
-
-For a filesystem channel, first provision a distinct private inbox/outbox/read
-root using the external channel contract
-(`panepals help external-filesystem-channel`). For a top-level gateway,
-add these scalar YAML fields to the existing frontmatter (replace the absolute
-mailbox path for your machine):
-
-```yaml
-external_mailbox_root: /absolute/private/panepals-mailbox
-external_workspace: ~/panepals-parent
-external_session: panepals-parent
-```
-
-The interface's actual workspace must match `~/panepals-parent`. The external
-producer publishes literal files and explicitly invokes bounded `channel-sync`
-after publication and on reconnect. The interface POPs normally and reports
-actual results or exact pending decisions using `channel-report-heredoc`.
+To connect an external contact, see `panepals help external`.
+The interface can send new messages with `send-heredoc --to owner` and reply by
+exact ID.
 
 ## 4. Observe without inventing progress
 
-`refresh-status` attempts one finite server-wide collection. Busy refresh skips
-immediately. `get-status` reads its saved JSON unchanged; `get-status-oneline`
-renders the same snapshot using actual native numbers. Getters do not query
-tmux, scan mail or create state. The selected server comes from explicit native
-`TMUX`; an operator-wide snapshot does not grant access to all visible roles.
+`get-status --refresh` attempts one finite server-wide collection. Busy refresh
+skips immediately. `get-status` reads its saved JSON unchanged;
+`get-status --oneline` renders the same snapshot using actual native numbers.
+Getters do not query tmux, scan mail or create state. The selected server comes
+from explicit native `TMUX`; an operator-wide snapshot does not grant access to
+all visible roles.
 
 Eligible send and POP operations attempt the same shared refresh after their
 mail locks are released. Per-pane capture cadence, coverage and timestamps
@@ -182,7 +155,7 @@ the execution example does not authorize rerouting mail.
 
 `execute-heredoc --reason 'why'` receives exact source on stdin. A verified
 present approver receives the command, reason, cwd and shell for full reading;
-it chooses `approve-execution` or `decline-execution` with the exact request ID.
+it chooses `approve` or `decline` with the exact request ID.
 The requester waits for that decision and executes in its initialized shell. An
 absent/unconfigured approver permits advisory execution; unknown identity,
 rejection or timeout never turns into advisory permission. This is coordination,

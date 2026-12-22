@@ -12,7 +12,7 @@ A present configured `command_approver_node` receives a typed, reply-required
 message through ordinary durable mail and the common terminal notification.
 
 The approver POPs without arguments, reads the complete returned archive, and
-chooses `approve-execution` or `decline-execution` with the actual request ID
+chooses `approve` or `decline` with the actual request ID
 and an explicit reason. Generated archive guidance shows both alternatives. The
 CLI obtains exact source and correlation from the archive and claim receipt. No
 hand-written JSON, code copy, boolean or decision literal is accepted.

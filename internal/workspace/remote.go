@@ -6,10 +6,6 @@ import (
 	"os"
 )
 
-// RemoteRecipient names the virtual correspondent behind the configured
-// external binding. It exists only for the verified interface node.
-const RemoteRecipient = "remote"
-
 const (
 	remoteMessageState = "message"
 	remoteReplyState   = "reply"
@@ -117,7 +113,7 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 			}
 			x.State, x.ExchangeID, x.Filename, x.SourceMessageID = remoteReplyState, source.External.ExchangeID, source.External.Filename, source.ID
 			x.ParentIssue = source.External.ParentIssue
-			if source.External.GitHub || source.External.Slack != "" {
+			if source.External.GitHub || source.External.Destination != "" {
 				replies = replyReferences(sources)
 			}
 		}

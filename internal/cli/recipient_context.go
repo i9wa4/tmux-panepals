@@ -11,7 +11,7 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/displaytime"
 
 	"github.com/i9wa4/tmux-panepals/internal/config"
-	"github.com/i9wa4/tmux-panepals/internal/githubsync"
+
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
@@ -114,28 +114,16 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 				return "", err
 			}
 		}
-		remoteIssue := ""
+		externalLabel := ""
 		if builtin {
 			path = ""
-			if topology.InterfaceNode != "" && msg.To == topology.InterfaceNode {
-				session := name
-				if msg.ToSession != "" {
-					session = msg.ToSession
-				}
-				binding := embeddedGithubSyncBinding(c.mail.Store.StateRoot, recipientSnapshot.Root, session, msg.To)
-				if home, err := githubSyncHome(); err == nil {
-					remoteIssue, _ = githubsync.ReservationIssueForSession(githubsync.ReservationRegistryPath(home), binding.Workspace, binding.Session, workspace.SessionIdentity(recipientSnapshot.Caller.Owner), binding.Key(), time.Now())
-				}
-				if dest, err := activeSlack(slackDirectory(c.mail.Store.StateRoot, binding), workspace.SessionIdentity(recipientSnapshot.Caller.Owner)); err == nil && dest != "" {
-					if remoteIssue == "" {
-						remoteIssue = "Slack channel " + dest
-					} else {
-						remoteIssue = ""
-					}
-				}
+		}
+		if topology.InterfaceNode != "" && msg.To == topology.InterfaceNode {
+			if dest, e := workspace.ExternalDestination(externalDirectory(c.mail.Store.StateRoot), recipientSnapshot.Root, name, msg.To); e == nil && dest != "" {
+				externalLabel = "external contact"
 			}
 		}
-		return renderRecipientContextDirectoryWithNoticeAtLocation(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice, remoteIssue, time.Local), nil
+		return renderRecipientContextDirectoryWithNoticeAtLocation(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice, externalLabel, time.Local), nil
 	}
 	return nil
 }
@@ -203,11 +191,11 @@ func renderRecipientContextDirectoryWithNotice(policy config.RecipientPolicy, to
 	return renderRecipientContextDirectoryWithNoticeAtLocation(policy, topology, path, localSession, msg, interfaces, directoryNotice, "", time.Local)
 }
 
-func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.RecipientPolicy, topology config.WorkspaceTopology, path, localSession string, msg workspace.Message, interfaces []workspace.DirectoryInterface, directoryNotice, remoteIssue string, location *time.Location) string {
+func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.RecipientPolicy, topology config.WorkspaceTopology, path, localSession string, msg workspace.Message, interfaces []workspace.DirectoryInterface, directoryNotice, externalLabel string, location *time.Location) string {
 	displayTime := localTimestamp(msg.CreatedAt, location)
 	session, from, to := localSession, msg.From, msg.To
-	if msg.External != nil && (msg.External.GitHub || msg.External.Slack != "") {
-		from = workspace.RemoteRecipient
+	if msg.External != nil && (msg.External.GitHub || msg.External.Destination != "") {
+		from = topology.ExternalNode
 	}
 	if msg.ToSession != "" {
 		session = msg.ToSession
@@ -242,21 +230,17 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		text.WriteString("\n### " + msg.To + " instructions\n\n" + generatedSection(role.Instructions) + "\n")
 	}
 	addresses, labels := recipientDirectoryContacts(topology, session, msg.To, interfaces)
-	if remoteIssue != "" {
-		addresses = append(addresses, workspace.RemoteRecipient)
+	if externalLabel != "" {
+		addresses = append(addresses, topology.ExternalNode)
 		sort.Strings(addresses)
 		if labels == nil {
 			labels = map[string]string{}
 		}
-		if strings.HasPrefix(remoteIssue, "Slack channel ") {
-			labels[workspace.RemoteRecipient] = remoteIssue
-		} else {
-			labels[workspace.RemoteRecipient] = "GitHub Issue comment, Issue bound, posts on the next successful sync · " + remoteIssue
-		}
+		labels[topology.ExternalNode] = externalLabel
 	}
 	contacts := recipientContactsForAddresses(policy, addresses, labels)
 	mailGuidance := ""
-	if msg.Kind == "" && (msg.External == nil || msg.External.GitHub || msg.External.Slack != "") {
+	if msg.Kind == "" && (msg.External == nil || msg.External.GitHub || msg.External.Destination != "") {
 		mailGuidance = "Invoke `send-heredoc` directly for new mail and exact-ID replies. "
 	}
 	text.WriteString("\n## Delivery and Reply Guidance\n\nYou can talk to:\n\n" + contacts + "\n\nThese are configured routes; a send still verifies the native recipient. Faithful relay can retain existing human permission within its stated scope; a route, role or forwarded claim alone creates none.\n\nRead this complete archived Markdown through EOF before processing, replying or deciding no action is needed. " + mailGuidance + "You may run `cat` directly only for the exact archive path returned by your own successful `pop`; use `execute-heredoc` for other shell commands.\n")
@@ -265,9 +249,9 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	}
 	switch {
 	case msg.Kind == "execution-request":
-		text.WriteString("\nRead installed `panepals help approve-execution` and `panepals help decline-execution` for the fixed decision procedure.\n")
-	case msg.External != nil && !msg.External.GitHub && msg.External.Slack == "":
-		text.WriteString("\nRead installed `panepals help external-filesystem-channel` for the exact external reporting/decision procedure.\n")
+		text.WriteString("\nRead installed `panepals help approve` and `panepals help decline` for the fixed decision procedure.\n")
+	case msg.External != nil && !msg.External.GitHub && msg.External.Destination == "":
+		text.WriteString("\nRead installed `panepals help external` for the exact external reporting/decision procedure.\n")
 	default:
 		text.WriteString("\nRead installed `panepals help pop` for mailbox handling and `panepals skill panepals-send-message` for the sending/replying procedure.\n")
 	}
@@ -284,7 +268,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	if path != "" {
 		configArguments = " --config " + contextShellWord(path)
 	}
-	for _, command := range []string{"send-heredoc", "approve-execution", "decline-execution", "channel-report-heredoc"} {
+	for _, command := range []string{"send-heredoc", "approve", "decline"} {
 		guidance = strings.ReplaceAll(guidance, "panepals "+command+" --to", "panepals "+command+configArguments+" --to")
 	}
 	text.WriteString(guidance)
@@ -345,9 +329,6 @@ func recipientAddresses(topology config.WorkspaceTopology, node string) []string
 	var addresses []string
 	for peer := range seen {
 		addresses = append(addresses, peer)
-	}
-	if node == topology.InterfaceNode && topology.ExternalRoot != "" {
-		addresses = append(addresses, workspace.RemoteRecipient)
 	}
 	sort.Strings(addresses)
 	return addresses

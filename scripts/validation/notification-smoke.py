@@ -18,8 +18,7 @@ from mail_fixture import sent_evidence
 from notice_evidence import addressed_greeting, count_notices
 from burst_progress import approval_progress
 
-EXTERNAL_CASES = ["external", "external-blocked", "external-decision"]
-CASES = ["rally", "heartbeat", "busy", "concurrent", "parent-child", "child-parent", "approval", "rejected", "disabled", "absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst", *EXTERNAL_CASES]
+CASES = ["rally", "busy", "concurrent", "parent-child", "child-parent", "approval", "rejected", "disabled", "absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst"]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--agent", choices=["fixture", "codex"], default="fixture")
 parser.add_argument("--terminal", choices=["both", "plain", "bracketed"], default="both")
@@ -66,7 +65,7 @@ def run_case(case, terminal):
             (bin_dir / name).symlink_to(path)
     cross, approval = case in ["parent-child", "child-parent"], case in ["approval", "rejected", "approval-burst"]
     roles = ["coordinator", "approver" if approval else "builder"]
-    initiator = "builder" if case in ["child-parent", "heartbeat"] else "coordinator"
+    initiator = "builder" if case == "child-parent" else "coordinator"
     receiver = next(role for role in roles if role != initiator)
     if case == "approval-burst":
         roles += ["builder-a", "builder-b", "builder-c"]
@@ -90,13 +89,6 @@ def run_case(case, terminal):
             config = ("---\ninterface_node: gateway\n---\n"
                       "## 1. `edges`\n```mermaid\ngraph LR\ngateway\nclass gateway interface_node\n```\n"
                       "## 2. `gateway`\nRoute to the nearest live gateway.\n")
-        if case == "heartbeat":
-            config = ("---\ninterface_node: coordinator\ndaemon:\n  defaults:\n    heartbeat:\n"
-                      "      every: 1s\n      body: check backlog\n---\n" +
-                      config)
-        if case in EXTERNAL_CASES:
-            config = ("---\ninterface_node: coordinator\nexternal_workspace: ~/work-tree\n"
-                      "external_session: work\nexternal_mailbox_root: " + str(root / "external") + "\n---\n" + config)
         if args.postman_md:
             content = args.postman_md.read_text()
             sentinel = "/nonexistent/postman-regression-do-not-open-catalog"
@@ -238,106 +230,7 @@ def run_case(case, terminal):
             tmux("copy-mode", "-t", panes[receiver])
         if case == "busy":
             wait_for("recipient busy in a real Codex tool", lambda: (evidence / "busy").exists())
-        if case == "heartbeat":
-            route = ["heartbeat", "--from", initiator, "--to", "coordinator"]
-            direct = subprocess.run([postman, route[0], "--config", str(configs[initiator]), *route[1:]],
-                                    input="direct heartbeat\n", env=sender_env(initiator),
-                                    text=True, capture_output=True, timeout=20)
-            if direct.returncode:
-                raise RuntimeError("direct heartbeat failed: " + direct.stdout + direct.stderr)
-            direct_result = json.loads(direct.stdout)
-            if not direct_result.get("success") or direct_result.get("notification", {}).get("status") == "unavailable":
-                raise RuntimeError("direct heartbeat notice failed: " + direct.stdout)
-            wait_for("direct heartbeat claim", lambda: len(list(evidence.glob("coordinator.claim.*.json"))) == 1)
-            daemon = subprocess.Popen([postman, "daemon", "--config", str(configs[initiator]),
-                                       "--every", "5s", "--", *route],
-                                      env=sender_env(initiator), text=True,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            try:
-                def daemon_accepted():
-                    proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
-                    if len(proofs) < 2:
-                        return False
-                    for proof in proofs:
-                        records = list((root / "state").glob("**/runtime/notices/" + proof["message"]["id"] + ".json"))
-                        if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
-                            return False
-                    return True
-                wait_for("daemon heartbeat accepted receipt", daemon_accepted)
-            finally:
-                daemon.terminate()
-                daemon_stdout, daemon_stderr = daemon.communicate(timeout=5)
-            proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
-            for proof in proofs:
-                verify_proof(proof, ready)
-                msg = proof["message"]
-                if msg["kind"] != "heartbeat" or msg["from"] != initiator or msg["to"] != "coordinator" or msg["needs_reply"]:
-                    raise RuntimeError("wrong heartbeat archive: " + json.dumps(msg))
-                records = list((root / "state").glob("**/runtime/notices/" + msg["id"] + ".json"))
-                if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
-                    raise RuntimeError("heartbeat notice receipt not accepted: " + msg["id"])
-            report.update(direct=direct_result, daemon_stdout=daemon_stdout, daemon_stderr=daemon_stderr, claims=proofs)
-        elif case in EXTERNAL_CASES:
-            def channel_sync():
-                result = subprocess.run([postman, "channel-sync", "--config", str(configs[initiator])],
-                                        env=sender_env(initiator), text=True, capture_output=True, timeout=70)
-                if result.returncode:
-                    raise RuntimeError("channel-sync failed: " + result.stdout + result.stderr)
-                return json.loads(result.stdout)["channel"]
-
-            def publish_external(name, text):
-                path = root / "external" / "inbox" / name
-                temporary = path.with_suffix(".tmp")
-                temporary.write_text(text)
-                temporary.chmod(0o600)
-                temporary.replace(path)
-
-            if case == "external":
-                # Verify actual CLI authorization before any external storage exists.
-                denied = subprocess.run([postman, "channel-sync", "--config", str(configs[receiver])],
-                                        env=sender_env(receiver), text=True, capture_output=True, timeout=15)
-                if not denied.returncode or (root / "external").exists():
-                    raise RuntimeError("ordinary builder accessed or provisioned external binding")
-                original = configs[initiator].read_text()
-                child = original.replace("external_session: work\n", "external_session: child\n")
-                try:
-                    configs[initiator].write_text(child)
-                    denied = subprocess.run([postman, "channel-sync", "--config", str(configs[initiator])],
-                                            env=sender_env(initiator), text=True, capture_output=True, timeout=15)
-                    if not denied.returncode or (root / "external").exists():
-                        raise RuntimeError("mismatched native session accessed or provisioned external binding")
-                finally:
-                    configs[initiator].write_text(original)
-            channel_sync()  # Provision only this fixture's configured private binding.
-            publish_external("request.md", "External subject " + uuid.uuid4().hex + "\nEOF_MARKER\n")
-            initial = channel_sync()
-            if len(initial["accepted"]) != 1 or initial["accepted"][0]["notification"]["status"] == "unavailable":
-                raise RuntimeError("external input notification not accepted: " + json.dumps(initial))
-            wait_for("external recipient result", lambda: len(list(evidence.glob("*.claim.*.json"))) == 1)
-            if case == "external-decision":
-                pending = channel_sync()["pending"]
-                if len(pending) != 1:
-                    raise RuntimeError("missing exact pending decision")
-                publish_external(pending[0]["approve_filename"], "Approve only the exact stated action/context.\n")
-                channel_sync()
-                wait_for("external exact decision result", lambda: len(list(evidence.glob("*.claim.*.json"))) == 2)
-            proofs = [json.loads(path.read_text()) for path in evidence.glob("*.claim.*.json")]
-            for proof in proofs:
-                if proof["conversation_id"] != ready[initiator]["conversation_id"] or proof["context_nonce"] != nonces[initiator]:
-                    raise RuntimeError("external request changed the agent conversation")
-                if hashlib.sha256(pathlib.Path(proof["archive"]).read_bytes()).hexdigest() != proof["full_archive_sha256"]:
-                    raise RuntimeError("external full-read proof mismatch")
-            recovered = channel_sync()
-            expected = "blocked" if case == "external-blocked" else "done"
-            terminal_reports = [p.read_text() for p in (root / "external" / "outbox").glob("*.md") if "State: " + expected in p.read_text()]
-            if len(terminal_reports) != 1 or recovered["pending"]:
-                raise RuntimeError("external terminal result/catch-up mismatch")
-            if (root / "external" / "inbox" / "request.md").exists() or not (root / "external" / "read" / "request.md").exists():
-                raise RuntimeError("external input not archived")
-            if len(list(evidence.glob("*.claim.*.json"))) != len(proofs):
-                raise RuntimeError("recovery scan repeated recipient execution")
-            report.update(claims=proofs, external=initial, catch_up=recovered, terminal_state=expected)
-        elif case == "approval-burst":
+        if case == "approval-burst":
             executions = []
             try:
                 for index in range(8):
@@ -543,11 +436,11 @@ def run_case(case, terminal):
             # cannot repair that cache: collect once at this idle boundary.
             # Approval requesters can still be processing a claimed hint after
             # their wrapper returns, so they are not covered by this boundary.
-            refresh = subprocess.run([postman, "refresh-status"], env=sender_env(initiator),
+            refresh = subprocess.run([postman, "get-status", "--refresh"], env=sender_env(initiator),
                                      text=True, capture_output=True, timeout=15)
             report["final_refresh"] = json.loads(refresh.stdout)
             if refresh.returncode:
-                raise RuntimeError("final refresh-status failed: " + refresh.stdout + refresh.stderr)
+                raise RuntimeError("final get-status --refresh failed: " + refresh.stdout + refresh.stderr)
             status = subprocess.run([postman, "get-status", "--config", str(configs[initiator])],
                                     env=sender_env(initiator), text=True, capture_output=True, timeout=15)
             if status.returncode:
@@ -610,7 +503,7 @@ def run_case(case, terminal):
 reports = []
 terminals = ["plain", "bracketed"] if args.terminal == "both" and not codex else ["bracketed" if codex else args.terminal]
 for terminal in terminals:
-    for selected in [case for case in CASES if not codex or case not in ["absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst", *EXTERNAL_CASES]] if args.case == "all" else [args.case]:
+    for selected in [case for case in CASES if not codex or case not in ["absorbed-enter", "newline-retry", "minimal-redraw", "approval-burst"]] if args.case == "all" else [args.case]:
         reports.append(run_case(selected, terminal))
         if reports[-1]["result"] != "pass":
             break

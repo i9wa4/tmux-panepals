@@ -39,8 +39,13 @@ func Read(topic string, refs ...string) ([]byte, error) {
 		if !validName(refs[0]) {
 			return nil, fmt.Errorf("invalid help reference %q", refs[0])
 		}
-		if topic == "config" && refs[0] == "default" {
-			return configdata.Content.ReadFile("panepals.md")
+		if topic == "config" {
+			switch refs[0] {
+			case "default":
+				return configdata.Content.ReadFile("panepals.md")
+			case "heartbeat":
+				return configdata.Content.ReadFile("heartbeat.md")
+			}
 		}
 		filename = topic + "/references/" + refs[0] + ".md"
 

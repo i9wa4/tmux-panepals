@@ -68,7 +68,7 @@ func TestWorkspaceRefreshStatusDisplaysLocalInstantWithoutChangingSavedStatus(t 
 	f.timeZone = "Asia/Tokyo"
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	output, err := f.child(ctx, "", "refresh-status").Output()
+	output, err := f.child(ctx, "", "get-status", "--refresh").Output()
 	var result struct {
 		workspace.RefreshResult
 		DisplayAsOf string `json:"display_as_of"`
@@ -189,45 +189,11 @@ func refreshPublicStatus(t *testing.T, f *publicApprovalFixture) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := f.child(ctx, "", "refresh-status").Output()
+	out, err := f.child(ctx, "", "get-status", "--refresh").Output()
 	if err != nil {
 		var result workspace.RefreshResult
 		if json.Unmarshal(out, &result) != nil || result.Status != "partial" {
 			t.Fatalf("explicit refresh: %v %s", err, out)
-		}
-	}
-}
-
-func TestChannelCommandsDisplayLocalInstantEvenWhenRefused(t *testing.T) {
-	f := newPublicApprovalFixture(t)
-	f.timeZone = "Asia/Tokyo"
-	for _, args := range [][]string{
-		{"channel-sync", "--config", f.config},
-		{"channel-report-heredoc", "--config", f.config, "--to", "m-none", "--state", "done"},
-	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		cmd := f.child(ctx, f.worker, args...)
-		cmd.Stdin = strings.NewReader("report body")
-		output, err := cmd.Output()
-		cancel()
-		var result struct {
-			Success     bool   `json:"success"`
-			AsOf        string `json:"as_of"`
-			DisplayAsOf string `json:"display_as_of"`
-			Reason      string `json:"reason"`
-		}
-		// The channel is not configured in this fixture, so both commands refuse.
-		// The refusal must still carry the same instant in both forms.
-		if err == nil || json.Unmarshal(output, &result) != nil || result.Success || result.Reason == "" {
-			t.Fatalf("%s: expected a reported refusal: %v %s", args[0], err, output)
-		}
-		canonical, err := time.Parse(time.RFC3339Nano, result.AsOf)
-		if err != nil || !strings.HasSuffix(result.AsOf, "Z") {
-			t.Fatalf("%s: canonical as_of: %q %v", args[0], result.AsOf, err)
-		}
-		displayed, err := time.Parse(time.RFC3339Nano, result.DisplayAsOf)
-		if err != nil || !displayed.Equal(canonical) || !strings.HasSuffix(result.DisplayAsOf, "+09:00") {
-			t.Fatalf("%s: display differs from canonical instant: %q %q %v", args[0], result.AsOf, result.DisplayAsOf, err)
 		}
 	}
 }

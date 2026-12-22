@@ -8,13 +8,9 @@ type Config struct {
 }
 
 type Handlers struct {
-	Resources        func([]string) error
-	Skill            func([]string) error
-	LaunchAgents     func([]string) error
-	ChannelSync      func([]string) error
-	GithubSync       func([]string) error
-	SlackSync        func([]string) error
-	ChannelReport    func([]string) error
+	Skill        func([]string) error
+	LaunchAgents func([]string) error
+
 	Pop              func([]string) error
 	GetSessionStatus func([]string) error
 	GetStatusOneline func([]string) error
@@ -23,11 +19,10 @@ type Handlers struct {
 	ApproveExecution func([]string) error
 	DeclineExecution func([]string) error
 	SendHeredoc      func([]string) error
-	Heartbeat        func([]string) error
-	ScheduleNext     func([]string) error
-	Daemon           func([]string) error
-	Version          func([]string) error
-	Help             func([]string)
+
+	External func([]string) error
+	Version  func([]string) error
+	Help     func([]string)
 }
 
 type Result struct {
@@ -40,44 +35,44 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 	var handler func([]string) error
 	workspaceCommand := true
 	switch command {
-	case "resources":
-		handler = h.Resources
-		workspaceCommand = false
 	case "skill":
 		handler = h.Skill
 		workspaceCommand = false
 	case "launch-agents":
 		handler = h.LaunchAgents
-	case "channel-sync":
-		handler = h.ChannelSync
-	case "sync-slack":
-		handler = h.SlackSync
-	case "sync-gh-issue":
-		handler = h.GithubSync
-	case "channel-report-heredoc":
-		handler = h.ChannelReport
 	case "pop":
 		handler = h.Pop
 	case "get-status":
 		handler = h.GetSessionStatus
-	case "refresh-status":
-		handler = h.RefreshStatus
-	case "get-status-oneline":
-		handler = h.GetStatusOneline
+		for i, arg := range args {
+			if arg == "--config" || arg == "-config" {
+				continue
+			}
+			if i > 0 && (args[i-1] == "--config" || args[i-1] == "-config") {
+				continue
+			}
+			switch arg {
+			case "--oneline":
+				handler = h.GetStatusOneline
+			case "--refresh":
+				handler = h.RefreshStatus
+			default:
+				continue
+			}
+			args = append(args[:i:i], args[i+1:]...)
+			break
+		}
 	case "execute-heredoc":
 		handler = h.ExecuteHeredoc
-	case "approve-execution":
+	case "approve":
 		handler = h.ApproveExecution
-	case "decline-execution":
+	case "decline":
 		handler = h.DeclineExecution
 	case "send-heredoc":
 		handler = h.SendHeredoc
-	case "heartbeat":
-		handler = h.Heartbeat
-	case "schedule-next":
-		handler = h.ScheduleNext
-	case "daemon":
-		handler = h.Daemon
+
+	case "external":
+		handler = h.External
 	case "version":
 		handler = h.Version
 		workspaceCommand = false

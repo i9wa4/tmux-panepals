@@ -44,7 +44,7 @@ def receive():
         expected = "printf executed > " + os.environ["POSTMAN_LAUNCH_QUOTED_MARKER"]
         if role != "reviewer" or request["reason"] != "launch protocol check" or request["command"] != expected:
             raise RuntimeError("execution request conditions changed")
-        proof["decision"] = cli(["approve-execution", "--to", message["id"],
+        proof["decision"] = cli(["approve", "--to", message["id"],
                                  "--reason", "fixed launch fixture approval"])
         own = proof["decision"]["self"]
     elif message["needs_reply"]:

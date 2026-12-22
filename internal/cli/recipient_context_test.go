@@ -118,9 +118,9 @@ func TestDirectoryContactLabelsUseVerifiedDirectRelationship(t *testing.T) {
 }
 
 func TestExecutionContextShowsFixedDecisionActionsAndNoOrdinaryReply(t *testing.T) {
-	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 3}
+	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 4}
 	text := renderRecipientContext(config.RecipientPolicy{}, config.WorkspaceTopology{}, "/tmp/config 'quoted'.md", "session", msg)
-	for _, want := range []string{"approve-execution --config '", "decline-execution --config '", " --to " + msg.ID, "The requesting CLI waits"} {
+	for _, want := range []string{"approve --config '", "decline --config '", " --to " + msg.ID, "The requesting CLI waits"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("execution context missing %q", want)
 		}
@@ -142,24 +142,18 @@ func TestBuiltinCommonKeepsTypedResponsesSeparateFromOrdinaryMail(t *testing.T) 
 	}
 	if !strings.Contains(policy.Common, "For ordinary native mail") ||
 		!strings.Contains(policy.Common, "Execution requests use") ||
-		!strings.Contains(policy.Common, "GitHub Issue requests use `send-heredoc`") ||
-		!strings.Contains(policy.Common, "filesystem\nreports use `channel-report-heredoc`") {
+		!strings.Contains(policy.Common, "Use `send-heredoc` for exact-ID replies") {
 		t.Fatal("bundled common contract does not scope direct sends", policy.Common)
 	}
-	base := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", NeedsReply: true, GuidanceVersion: 3}
+	base := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", NeedsReply: true, GuidanceVersion: 4}
 	for _, tc := range []struct {
 		name     string
 		message  workspace.Message
 		want     string
 		unwanted string
 	}{
-		{"ordinary mail", base, "Invoke `send-heredoc` directly for new mail and exact-ID replies", "approve-execution --to"},
-		{"execution request", func() workspace.Message { msg := base; msg.Kind = "execution-request"; return msg }(), "approve-execution --config", "Invoke `send-heredoc` directly for new mail and exact-ID replies"},
-		{"external inbound", func() workspace.Message {
-			msg := base
-			msg.External = &workspace.ExternalMessage{Direction: "in"}
-			return msg
-		}(), "channel-report-heredoc --config", "Invoke `send-heredoc` directly for new mail and exact-ID replies"},
+		{"ordinary mail", base, "Invoke `send-heredoc` directly for new mail and exact-ID replies", "approve --to"},
+		{"execution request", func() workspace.Message { msg := base; msg.Kind = "execution-request"; return msg }(), "approve --config", "Invoke `send-heredoc` directly for new mail and exact-ID replies"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderRecipientContext(policy, topology, path, "session", tc.message)
@@ -175,7 +169,7 @@ func TestConfiguredFooterUsesFreshRequestTargetAfterOrdinaryReply(t *testing.T) 
 	const id = "m-0123456789abcdef0123456789abcdef"
 	path := "/tmp/postman config 'quoted'.md"
 	policy := config.RecipientPolicy{Footer: "Continue with {reply_command} {reply_arguments}."}
-	base := workspace.Message{ID: id, From: "peer", To: "builder", CreatedAt: "2026-01-01T00:00:00Z", GuidanceVersion: 3}
+	base := workspace.Message{ID: id, From: "peer", To: "builder", CreatedAt: "2026-01-01T00:00:00Z", GuidanceVersion: 4}
 	for _, tc := range []struct {
 		name string
 		msg  workspace.Message
@@ -219,7 +213,7 @@ func TestRecipientContextHeadingHierarchyPreservesTemplateSubsections(t *testing
 		Catalog: "### Available Skills\n\n- `postman-usage`: mailbox handling\n",
 		Nodes:   map[string]config.RecipientRole{"approver": {Instructions: role}},
 	}
-	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 3}
+	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 4}
 	text := renderRecipientContext(policy, config.WorkspaceTopology{}, "/tmp/panepals.md", "session", msg)
 	want := []string{"# Message", "## Recipient Instructions", "### Common contract", "#### Core contract", "##### Exceptions", "### Available Skills", "### approver instructions", "#### `role`", "#### Contract", "##### Decision", "## Delivery and Reply Guidance", "## Sender Message"}
 	headings := recipientHeadingLines(text)
@@ -279,15 +273,8 @@ func TestRecipientMarkdownDocumentedExampleHasOneTitle(t *testing.T) {
 }
 
 func TestRemoteContactIsListedOnlyForTheConfiguredInterface(t *testing.T) {
-	topology := config.WorkspaceTopology{InterfaceNode: "messenger", ExternalRoot: "/var/tmp/ext", Edges: map[string][]string{"messenger": {"worker"}, "worker": {"messenger"}}}
-	if got := recipientAddresses(topology, "messenger"); !slices.Equal(got, []string{"remote", "worker"}) {
-		t.Fatal("interface lacks the remote contact", got)
-	}
-	if got := recipientAddresses(topology, "worker"); !slices.Equal(got, []string{"messenger"}) {
-		t.Fatal("non-interface node can see remote", got)
-	}
-	topology.ExternalRoot = ""
+	topology := config.WorkspaceTopology{InterfaceNode: "messenger", ExternalNode: "owner", Edges: map[string][]string{"messenger": {"worker"}}}
 	if got := recipientAddresses(topology, "messenger"); !slices.Equal(got, []string{"worker"}) {
-		t.Fatal("remote listed without an external binding", got)
+		t.Fatal(got)
 	}
 }

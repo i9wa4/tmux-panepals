@@ -186,7 +186,7 @@ func TestSlackClaimReplyAndFreshSend(t *testing.T) {
 	ctx := t.Context()
 	m, rt, b := externalFixture(t)
 	b.Root += "-slack"
-	b.Slack = "T1-C1234"
+	b.Destination = "T1-C1234"
 	name := "slack-C1234-1700000000_000001-1700000000_000002.md"
 	if _, err := m.DeliverExternalInput(ctx, rt, b, name, []byte("plain text")); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestSlackClaimReplyAndFreshSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := claimExternal(t, m, rt).Message
-	if msg.External.Slack != b.Slack || msg.Body != "plain text" || !strings.Contains(ReplyGuidance(msg), "send-heredoc --to "+msg.ID) {
+	if msg.External.Destination != b.Destination || msg.Body != "plain text" || !strings.Contains(ReplyGuidance(msg), "send-heredoc --to "+msg.ID) {
 		t.Fatal(msg, ReplyGuidance(msg))
 	}
 	if _, err := m.ReplyRemote(ctx, rt, b, msg.ID, "reply"); err != nil {
