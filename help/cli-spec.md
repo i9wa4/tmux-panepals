@@ -1,10 +1,9 @@
 # CLI specification
 
 This is the canonical input/output contract for the file-first CLI established
-in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937), including
-its optional foreground `daemon` wrapper. CLI help and Skill references each
-have one Markdown editing source embedded in the binary. Stable thin Skills
-select the relevant installed help topic.
+in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937). CLI help and
+Skill references each have one Markdown editing source embedded in the binary.
+Stable thin Skills select the relevant installed help topic.
 
 ## 1. Commands and common rules
 
@@ -17,7 +16,7 @@ select the relevant installed help topic.
 | `pop`                                                    | Claim one own unread mail and return its final archive path         |
 | `send-heredoc`                                           | Send a new request or answer a claimed original request             |
 | `heartbeat`                                              | Send a reminder from a verified caller pane to a verified recipient |
-| `daemon -- heartbeat --from owner --to coordinator`     | Optional foreground loop invoking fresh CLI subprocesses            |
+| `external DESTINATION`                                   | Exchange one batch with an external adapter                         |
 | `execute-heredoc`                                        | Review and execute source in the caller's shell environment         |
 | `approve`                                      | Send approval for one claimed execution request                     |
 | `decline`                                      | Send rejection for one claimed execution request                    |
@@ -40,11 +39,7 @@ options, unexpected positional arguments and removed options are errors.
 similarly named fixture-copy option is a separate development interface.
 
 `heartbeat` accepts exact UTF-8 heredoc bytes or, with empty stdin, the selected
-`daemon.defaults.heartbeat.body`.
-`daemon [--every <duration>] -- heartbeat --from owner --to coordinator`
-reads the heartbeat interval from the selected configuration unless overridden.
-Each run resolves the current CLI and waits for it to exit. The minimum interval
-is one second. See `panepals help daemon` for the external adapter protocol.
+`heartbeat.body`. See `panepals help external` for the adapter protocol.
 
 `launch-agents <preset>` launches from the current directory on the `TMUX`
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
@@ -514,7 +509,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | TMUX, TMUX_PANE and tmux native evidence                                     | Keep verified identity inputs                                   | Mutable names, cwd alone and PID liveness alone are insufficient                              |
 | tmux default-shell, cwd and exported caller environment                      | Keep explicit execution environment                             | Fresh shell configuration and first-prompt hooks run after authorization                      |
 | Legacy TOML, POSTMAN_HOME, context/root/daemon overrides                     | Remove/ignore as authority                                      | They must not gate or redirect current mail                                                   |
-| Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                          | The optional foreground daemon is a scheduler, without a retry service or second state engine |
+| Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                          | Use an external scheduler for recurring tasks |
 | Unused related capture-registration ledger                                   | Remove dormant code                                             | Deferred state-machine work must not masquerade as current authority                          |
 | Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action          | Preserve reusable parsing without coupling mail/notification to a model                       |
 | `nix run .#notification-smoke` and Python smoke options                      | Keep development-only                                           | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing      |

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"io"
@@ -19,19 +18,13 @@ import (
 )
 
 const (
-	heartbeatRole      = "heartbeat"
-	heartbeatCallerEnv = "PANEPALS_DAEMON_HEARTBEAT_CALLER"
+	heartbeatRole = "heartbeat"
 )
 
 var errHeartbeatRouteRequired = errors.New("heartbeat requires --from SOURCE --to RECIPIENT; --from heartbeat is forbidden")
 
 type heartbeatRoute struct{ from, to string }
 
-func heartbeatRouteArgs(args []string) (heartbeatRoute, error) {
-	return parseHeartbeatRouteArgs(args, false)
-}
-
-// parseHeartbeatRouteArgs is shared by direct heartbeat, daemon. Only the direct command accepts its common --config option.
 func parseHeartbeatRouteArgs(args []string, allowConfig bool) (heartbeatRoute, error) {
 	fs := flag.NewFlagSet("heartbeat", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -53,12 +46,12 @@ func parseHeartbeatRouteArgs(args []string, allowConfig bool) (heartbeatRoute, e
 	return heartbeatRoute{from: *from, to: *to}, nil
 }
 
-func validateHeartbeatTarget(topology config.WorkspaceTopology, builtin bool, route heartbeatRoute) error {
+func validateHeartbeatTarget(topology config.WorkspaceTopology, route heartbeatRoute) error {
 	if route.from == topology.ExternalNode {
 		if route.to == topology.InterfaceNode {
 			return nil
 		}
-		return errors.New("heartbeat reserved owner to interface route")
+		return errors.New("heartbeat reserved external to interface route")
 	}
 	if route.to == heartbeatRole || !slices.Contains(topology.Edges[route.from], route.to) {
 		return errors.New("heartbeat requires a configured directed edge from --from to --to")
@@ -67,8 +60,7 @@ func validateHeartbeatTarget(topology config.WorkspaceTopology, builtin bool, ro
 }
 
 // RunWorkspaceHeartbeat sends one durable, reply-optional reminder through the
-// ordinary verified local route. The current CLI owns config and mail; daemon
-// never calls this function in-process.
+// ordinary verified local route. The current CLI owns config and mail.
 func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	trace := invocationDiagnostic("heartbeat")
 	var c *workspaceCommand
@@ -98,14 +90,7 @@ func RunWorkspaceHeartbeat(args []string) (retErr error) {
 	}
 	ctx, cancel := context.WithTimeout(diagnostic.With(context.Background(), trace), 10*time.Second)
 	defer cancel()
-	var expected workspace.CallerIdentity
-	if raw := os.Getenv(heartbeatCallerEnv); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &expected); err != nil || expected.Root == "" ||
-			expected.Binding.PanePID == "" || expected.Binding.Role != "" {
-			return errors.New("invalid daemon heartbeat caller identity")
-		}
-	}
-	opened, err := openWorkspaceCommandWithPlainCaller(ctx, source, route, expected)
+	opened, err := openWorkspaceCommandWithPlainCaller(ctx, source, route, workspace.CallerIdentity{})
 	if err != nil {
 		return err
 	}

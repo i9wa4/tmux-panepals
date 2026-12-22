@@ -112,7 +112,7 @@ For a worked deterministic development trial, see the recursive-session guide
 (`docs/validation/recursive-sessions-trial-runbook.md` in the source
 repository).
 
-To connect an external contact, see `panepals help external-filesystem-channel`.
+To connect an external contact, see `panepals help external`.
 The interface can send new messages with `send-heredoc --to owner` and reply by
 exact ID.
 

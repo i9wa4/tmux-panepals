@@ -160,3 +160,20 @@ func externalFilename(name string) bool {
 	}
 	return true
 }
+
+// ExternalDestination resolves only a previously provisioned local binding.
+func ExternalDestination(dir, workspace, session, node string) (string, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = root.Close() }()
+	var b ExternalBinding
+	if err := readJSON(root, "binding.json", &b); err != nil {
+		return "", err
+	}
+	if b.Workspace != workspace || b.Session != session || b.Node != node || b.Root != dir || b.Destination == "" {
+		return "", errors.New("external destination does not match this interface")
+	}
+	return b.Destination, nil
+}

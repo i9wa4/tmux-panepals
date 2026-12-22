@@ -326,7 +326,7 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		return err
 	}
 	b := workspace.ExternalBinding{Root: externalDirectory(c.mail.Store.StateRoot), Workspace: c.caller.Root, Session: rt.Name(), Node: c.topology.InterfaceNode}
-	b.Destination, err = activeAdapter(b.Root, rt.SessionIdentity())
+	b.Destination, err = workspace.ExternalDestination(b.Root, b.Workspace, b.Session, b.Node)
 	if err != nil {
 		return err
 	}

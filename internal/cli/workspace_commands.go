@@ -164,7 +164,7 @@ func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, heart
 	}
 	rt := workspace.Tmux{Socket: server.Socket, ConfigPath: source.Path, BuiltinConfig: source.Builtin, ConfigFingerprint: workspace.StatusConfigFingerprint(topology), Pane: pane, Home: home, Roles: topology.Nodes}
 	if heartbeat.to != "" {
-		if err := validateHeartbeatTarget(topology, source.Builtin, heartbeat); err != nil {
+		if err := validateHeartbeatTarget(topology, heartbeat); err != nil {
 			return c, err
 		}
 		rt.AllowPlainCaller = true

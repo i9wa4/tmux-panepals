@@ -31,7 +31,7 @@ The mailbox is `~/.local/state/panepals/external/` by default. Setting
 from `inbox/` to `read/` on intake. Outgoing Markdown appears in `outbox/`.
 Keep directories private (0700) and files private (0600).
 
-One adapter holds the listener lock. The persistent binding pins workspace,
+The first successful exchange records a persistent binding to one workspace,
 session, interface and destination. To switch, stop the adapter, reconcile
 outstanding mail and archive the entire external directory before reconnecting.
 Remove legacy external mailbox fields from custom configurations. If an old
@@ -40,10 +40,10 @@ move that workspace state to the sibling `%65xternal` before using the adapter.
 
 ## 2. Adapter protocol
 
-Start `panepals daemon -- external DESTINATION` in the interface session.
-Use a stable destination ID of up to 96 ASCII letters, digits, underscores or
-hyphens starting with a letter or digit. Send one JSON object per line and
-wait for each response. Close stdin to disconnect.
+Run `panepals external DESTINATION` in the interface session. Use a stable
+destination ID of up to 96 ASCII letters, digits, underscores or hyphens
+starting with a letter or digit. Send one JSON object on stdin per invocation.
+The command prints a JSON response and exits.
 
 ```json
 {"name":"event-123.md","body":"Review the latest changes."}

@@ -119,7 +119,7 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 			path = ""
 		}
 		if topology.InterfaceNode != "" && msg.To == topology.InterfaceNode {
-			if dest, e := activeAdapter(externalDirectory(c.mail.Store.StateRoot), workspace.SessionIdentity(recipientSnapshot.Caller.Owner)); e == nil && dest != "" {
+			if dest, e := workspace.ExternalDestination(externalDirectory(c.mail.Store.StateRoot), recipientSnapshot.Root, name, msg.To); e == nil && dest != "" {
 				externalLabel = "external contact"
 			}
 		}
@@ -251,7 +251,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	case msg.Kind == "execution-request":
 		text.WriteString("\nRead installed `panepals help approve` and `panepals help decline` for the fixed decision procedure.\n")
 	case msg.External != nil && !msg.External.GitHub && msg.External.Destination == "":
-		text.WriteString("\nRead installed `panepals help external-filesystem-channel` for the exact external reporting/decision procedure.\n")
+		text.WriteString("\nRead installed `panepals help external` for the exact external reporting/decision procedure.\n")
 	default:
 		text.WriteString("\nRead installed `panepals help pop` for mailbox handling and `panepals skill panepals-send-message` for the sending/replying procedure.\n")
 	}

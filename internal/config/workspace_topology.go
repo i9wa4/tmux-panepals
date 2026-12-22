@@ -20,11 +20,11 @@ import (
 // WorkspaceTopology is the bounded Markdown routing input for the file-first
 // command adapters. It carries no daemon context, policy, grant or runtime state.
 type WorkspaceTopology struct {
-	Nodes             []string
-	Edges             map[string][]string
-	Reviewer          string
-	InterfaceNode     string
-	HeartbeatEvery    string
+	Nodes         []string
+	Edges         map[string][]string
+	Reviewer      string
+	InterfaceNode string
+
 	HeartbeatBody     string
 	ExternalNode      string
 	ExternalRoot      string
@@ -82,7 +82,7 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 	if err != nil {
 		return result, err
 	}
-	result.HeartbeatEvery, result.HeartbeatBody, err = parseHeartbeatDefaults(content)
+	result.HeartbeatBody, err = parseHeartbeatDefaults(content)
 	if err != nil {
 		return result, err
 	}

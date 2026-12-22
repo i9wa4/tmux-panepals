@@ -52,4 +52,4 @@ untouched. Current notifications use per-message attempts without a destination
 lock or persisted draft guard.
 
 The fixed external mailbox lives under `$XDG_STATE_HOME/panepals/external/`.
-See `panepals help external-filesystem-channel` for activation and recovery.
+See `panepals help external` for activation and recovery.

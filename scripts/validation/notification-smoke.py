@@ -245,24 +245,9 @@ def run_case(case, terminal):
             if not direct_result.get("success") or direct_result.get("notification", {}).get("status") == "unavailable":
                 raise RuntimeError("direct heartbeat notice failed: " + direct.stdout)
             wait_for("direct heartbeat claim", lambda: len(list(evidence.glob("coordinator.claim.*.json"))) == 1)
-            daemon = subprocess.Popen([postman, "daemon", "--config", str(configs[initiator]),
-                                       "--every", "5s", "--", *route],
-                                      env=sender_env(initiator), text=True,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            try:
-                def daemon_accepted():
-                    proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
-                    if len(proofs) < 2:
-                        return False
-                    for proof in proofs:
-                        records = list((root / "state").glob("**/runtime/notices/" + proof["message"]["id"] + ".json"))
-                        if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
-                            return False
-                    return True
-                wait_for("daemon heartbeat accepted receipt", daemon_accepted)
-            finally:
-                daemon.terminate()
-                daemon_stdout, daemon_stderr = daemon.communicate(timeout=5)
+            second = subprocess.run([postman, route[0], "--config", str(configs[initiator]), *route[1:]],
+                                    input="", env=sender_env(initiator), text=True, capture_output=True, timeout=20, check=True)
+            wait_for("default heartbeat claim", lambda: len(list(evidence.glob("coordinator.claim.*.json"))) == 2)
             proofs = [json.loads(path.read_text()) for path in evidence.glob("coordinator.claim.*.json")]
             for proof in proofs:
                 verify_proof(proof, ready)
@@ -272,8 +257,7 @@ def run_case(case, terminal):
                 records = list((root / "state").glob("**/runtime/notices/" + msg["id"] + ".json"))
                 if len(records) != 1 or json.loads(records[0].read_text())["status"] != "accepted":
                     raise RuntimeError("heartbeat notice receipt not accepted: " + msg["id"])
-            report.update(direct=direct_result, daemon_stdout=daemon_stdout, daemon_stderr=daemon_stderr, claims=proofs)
-            report.update(claims=proofs, external=initial, catch_up=recovered, terminal_state=expected)
+            report.update(direct=direct_result, default_body=json.loads(second.stdout), claims=proofs)
         elif case == "approval-burst":
             executions = []
             try:

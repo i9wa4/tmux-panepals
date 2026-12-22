@@ -35,11 +35,8 @@ graph LR
 ```
 ````
 
-Only this Markdown topology configures the commands. The optional foreground
-`daemon -- heartbeat --from owner --to coordinator` uses
-`daemon.defaults.heartbeat.every` and `.body` from the selected file through
-fresh CLI child invocations. TOML overlays, legacy daemon policy settings,
-legacy daemon startup/RPC and notifier registration are removed. State uses the
+Only this Markdown topology configures the commands. Set `heartbeat.body`
+for reminders sent with empty stdin. State uses the
 absolute XDG_STATE_HOME or HOME/.local/state.
 
 The virtual external contact defaults to `owner`. To rename it, change both
@@ -52,7 +49,7 @@ graph LR
     class coordinator interface_node
 ```
 
-See `panepals help external-filesystem-channel` for the fixed mailbox.
+See `panepals help external` for the fixed mailbox.
 
 Optional YAML presets define ordered columns of agent role/command panes and
 title-only interactive shell panes. A shell title is not a communication role.

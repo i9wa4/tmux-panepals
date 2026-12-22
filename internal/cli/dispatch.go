@@ -21,9 +21,9 @@ type Handlers struct {
 	SendHeredoc      func([]string) error
 	Heartbeat        func([]string) error
 
-	Daemon  func([]string) error
-	Version func([]string) error
-	Help    func([]string)
+	External func([]string) error
+	Version  func([]string) error
+	Help     func([]string)
 }
 
 type Result struct {
@@ -73,8 +73,8 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.SendHeredoc
 	case "heartbeat":
 		handler = h.Heartbeat
-	case "daemon":
-		handler = h.Daemon
+	case "external":
+		handler = h.External
 	case "version":
 		handler = h.Version
 		workspaceCommand = false

@@ -17,34 +17,6 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-func TestDaemonPublicChildStreamsAndExit(t *testing.T) {
-	f := newPublicApprovalFixture(t)
-	f.tmux("select-pane", "-t", f.worker, "-T", "coordinator")
-	f.tmux("select-pane", "-t", f.peer, "-T", "arbitrary scheduler")
-	dir := t.TempDir()
-	child := filepath.Join(dir, "panepals")
-	script := "#!/bin/sh\nprintf 'out<>$\\n'\nprintf 'err\\r\\n' >&2\nexit 7\n"
-	if err := os.WriteFile(child, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("PANEPALS_CONFIG", "")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 7 {
-		t.Fatalf("exit=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
-	}
-	startup := "panepals daemon: startup caller pane " + f.peer + "\n"
-	if stdout.String() != "out<>$\n" || !strings.HasPrefix(stderr.String(), startup) || strings.TrimPrefix(stderr.String(), startup) != "err\r\n" {
-		t.Fatalf("child streams changed: stdout=%q stderr=%q", stdout.String(), stderr.String())
-	}
-}
-
 func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	t.Setenv("PANEPALS_CONFIG", "")
@@ -53,7 +25,7 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	if got, err := f.run(f.peer, "", "heartbeat"); err == nil || !strings.Contains(got.Reason, "heartbeat requires --from SOURCE --to RECIPIENT") {
 		t.Fatalf("heartbeat without explicit target: %+v, %v", got, err)
 	}
-	if got, err := f.run(f.worker, "", "heartbeat", "--from", "owner", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "reserved owner to interface route") {
+	if got, err := f.run(f.worker, "", "heartbeat", "--from", "owner", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "reserved external to interface route") {
 		t.Fatalf("other role impersonated heartbeat: %+v, %v", got, err)
 	}
 	if got, err := f.run(f.peer, "", "heartbeat", "--from", "heartbeat", "--to", "messenger"); err == nil || !strings.Contains(got.Reason, "--from heartbeat is forbidden") {
@@ -114,63 +86,6 @@ func TestHeartbeatPublicVerifiedCaller(t *testing.T) {
 	if got, err := f.run(foreign, "", "heartbeat", "--from", "owner", "--to", "coordinator"); err == nil || got.Success {
 		t.Fatalf("cross-workspace caller accepted: %+v, %v", got, err)
 	}
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{nil, "heartbeat requires --from SOURCE --to RECIPIENT"},
-		{[]string{"--from", "owner", "--to", "messenger"}, "reserved owner to interface route"},
-	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		args := append([]string{"daemon", "--", "heartbeat"}, tc.args...)
-		out, err := f.child(ctx, f.peer, args...).CombinedOutput()
-		cancel()
-		if err == nil || !strings.Contains(string(out), tc.want) || strings.Contains(string(out), "startup caller") {
-			t.Fatalf("daemon validation %v: %v, %s", args, err, out)
-		}
-	}
-	dir := t.TempDir()
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	t.Setenv("PANE_TEST_CLI", f.self)
-	t.Setenv("PANE_TEST_TICK", filepath.Join(dir, "tick"))
-	script := `#!/bin/sh
-set -eu
-[ "$#" -eq 5 ] && [ "$1 $2 $3 $4 $5" = 'heartbeat --from owner --to coordinator' ]
-[ ! -f "$PANE_TEST_TICK" ] || exit 7
-: > "$PANE_TEST_TICK"
-POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","owner","--to","coordinator"]' exec "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$'
-`
-	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	cmd := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
-	out, err := cmd.CombinedOutput()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 7 || !strings.Contains(string(out), "startup caller pane "+f.peer) {
-		t.Fatalf("daemon heartbeat failed: %v, %s", err, out)
-	}
-	checkDelivery("Record what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision in Backlog.md.")
-	parallelScript := `#!/bin/sh
-POSTMAN_TEST_PUBLIC_ARGS='["heartbeat","--from","owner","--to","coordinator"]' "$PANE_TEST_CLI" -test.run='^TestIssue937PublicCLIChild$' || exit $?
-exit 7
-`
-	if err := os.WriteFile(filepath.Join(dir, "panepals"), []byte(parallelScript), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	first := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
-	second := f.child(ctx, f.peer, "daemon", "--every", "1s", "--", "heartbeat", "--from", "owner", "--to", "coordinator")
-	results := make(chan error, 2)
-	go func() { _, err := first.CombinedOutput(); results <- err }()
-	go func() { _, err := second.CombinedOutput(); results <- err }()
-	for i := 0; i < 2; i++ {
-		var exit *exec.ExitError
-		if err := <-results; !errors.As(err, &exit) || exit.ExitCode() != 7 {
-			t.Fatalf("concurrent daemon %d: %v", i, err)
-		}
-		checkDelivery("Record what moved, who owns the remaining actions and when they are due, and any blocker that needs a decision in Backlog.md.")
-	}
 }
 
 func TestHeartbeatRoleTitleMatrix(t *testing.T) {
@@ -212,11 +127,6 @@ func TestHeartbeatRoleTitleMatrix(t *testing.T) {
 		"done\n[ \"$owned\" = yes ] && [ \"$socket_next\" = no ] || exit 95\n"+
 		"for arg do\n  case \"$arg\" in send-keys|paste-buffer|load-buffer) printf '%s\\n' \"$arg\" >> \"$HB_NOTICE_LOG\"; break;; esac\ndone\n"+
 		"exec \"$HB_REAL_TMUX\" \"$@\"\n")
-	writeHook("panepals", "#!/bin/sh\nset -eu\n[ \"$#\" -eq 5 ] && [ \"$1 $2 $3 $4 $5\" = 'heartbeat --from owner --to coordinator' ] || exit 96\n"+
-		"[ ! -f \"$HB_TICK\" ] || exit 7\n: > \"$HB_TICK\"\n"+
-		"if [ -n \"${HB_RETITLE:-}\" ]; then \"$HB_REAL_TMUX\" -S \"$HB_SOCKET\" select-pane -t \"$HB_RETITLE\" -T coordinator; fi\n"+
-		"if [ -n \"${HB_RESPAWN:-}\" ]; then \"$HB_REAL_TMUX\" -S \"$HB_SOCKET\" respawn-pane -k -t \"$HB_RESPAWN\" -c \"$HB_OTHER_ROOT\" 'exec sleep 120'; fi\n"+
-		"POSTMAN_TEST_PUBLIC_ARGS='[\"heartbeat\",\"--from\",\"owner\",\"--to\",\"coordinator\"]' exec \"$HB_CLI\" -test.run='^TestIssue937PublicCLIChild$'\n")
 	t.Setenv("PATH", hooks+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	type evidence struct {
@@ -290,19 +200,17 @@ func TestHeartbeatRoleTitleMatrix(t *testing.T) {
 		return e
 	}
 	for _, row := range []struct {
-		name, title, from, to, reason                            string
-		duplicate, afterStartup, hideReceiver, samePane, respawn bool
+		name, title, from, to, reason     string
+		duplicate, hideReceiver, samePane bool
 	}{
 		{name: "ordinary", title: "shell", from: "owner", to: "coordinator"},
 		{name: "unrelated-builder-duplicate", title: "builder", from: "owner", to: "coordinator"},
 		{name: "actual-destination-duplicate", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", duplicate: true},
 		{name: "invalid-directed-edge", title: "shell", from: "messenger", to: "builder", reason: "configured directed edge"},
-		{name: "destination-changed-after-startup", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", afterStartup: true},
 		{name: "title-only-with-genuine-target", title: "coordinator", from: "owner", to: "coordinator"},
 		{name: "title-only-without-target", title: "coordinator", from: "owner", to: "coordinator", reason: "heartbeat recipient has no matching verified local binding", hideReceiver: true},
 		{name: "verified-same-pane", title: "shell", from: "owner", to: "coordinator", samePane: true},
 		{name: "verified-same-pane-duplicate", title: "shell", from: "owner", to: "coordinator", reason: "ambiguous role or pane binding", samePane: true, duplicate: true},
-		{name: "caller-respawn-after-child-admission", title: "shell", from: "owner", to: "coordinator", reason: "heartbeat caller identity changed", afterStartup: true, respawn: true},
 	} {
 		f.tmux("select-pane", "-t", f.peer, "-T", row.title)
 		caller := f.peer
@@ -322,136 +230,95 @@ func TestHeartbeatRoleTitleMatrix(t *testing.T) {
 		if row.duplicate {
 			duplicate = addPane("coordinator")
 		}
-		for _, mode := range []string{"direct", "daemon"} {
-			if row.afterStartup && mode == "direct" {
-				continue
+		t.Run(row.name, func(t *testing.T) {
+			owned := *f
+			owned.t = t
+			before := readEvidence(t)
+			args := []string{"heartbeat", "--from", row.from, "--to", row.to}
+			var success bool
+			var detail string
+			got, err := owned.run(caller, "heartbeat matrix", args...)
+			success = err == nil && got.Success
+			detail = got.Reason
+			if got.Notification != nil {
+				detail += " notification=" + got.Notification.Status + " " + got.Notification.Reason
 			}
-			t.Run(row.name+"/"+mode, func(t *testing.T) {
-				owned := *f
-				owned.t = t
-				before := readEvidence(t)
-				args := []string{"heartbeat", "--from", row.from, "--to", row.to}
-				var success, ticked bool
-				var detail string
-				if mode == "direct" {
-					got, err := owned.run(caller, "heartbeat matrix", args...)
-					success = err == nil && got.Success
-					detail = got.Reason
-					if got.Notification != nil {
-						detail += " notification=" + got.Notification.Status + " " + got.Notification.Reason
-					}
-				} else {
-					tick := filepath.Join(hooks, row.name+"-tick")
-					ctx, cancel := context.WithTimeout(context.Background(), 16*time.Second)
-					defer cancel()
-					cmd := owned.child(ctx, caller, append([]string{"daemon", "--every", "1s", "--"}, args...)...)
-					retitle, respawn, oldPID := "", "", ""
-					if row.respawn {
-						respawn = caller
-						oldPID = f.tmux("display-message", "-p", "-t", caller, "#{pane_pid}")
-					} else if row.afterStartup {
-						retitle = builder
-					}
-					cmd.Env = append(cmd.Env, "HB_TICK="+tick, "HB_RETITLE="+retitle, "HB_RESPAWN="+respawn, "HB_OTHER_ROOT="+f.home)
-					out, err := cmd.CombinedOutput()
-					if row.respawn {
-						native := f.tmux("display-message", "-p", "-t", caller, "#{pane_id}|#{pane_pid}|#{pane_current_path}")
-						fields := strings.Split(native, "|")
-						expectedRoot, rootErr := filepath.EvalSymlinks(f.home)
-						if len(fields) != 3 || fields[0] != caller || fields[1] == oldPID || rootErr != nil || fields[2] != expectedRoot {
-							t.Fatalf("respawn did not preserve pane ID and change PID and root: old PID=%s native=%q", oldPID, native)
-						}
-					}
-					detail = strings.TrimSpace(string(out))
-					var exit *exec.ExitError
-					success = errors.As(err, &exit) && exit.ExitCode() == 7 && strings.Contains(detail, "startup caller pane "+caller)
-					_, statErr := os.Stat(tick)
-					ticked = statErr == nil
-					if ctx.Err() != nil {
-						t.Errorf("daemon timed out: %s", detail)
-					}
+			after := readEvidence(t)
+			added, inbox := 0, 0
+			var messageID string
+			for path, body := range after.mail {
+				if _, found := before.mail[path]; found {
+					continue
 				}
-				after := readEvidence(t)
-				added, inbox := 0, 0
-				var messageID string
-				for path, body := range after.mail {
-					if _, found := before.mail[path]; found {
-						continue
-					}
-					added++
-					if filepath.Base(filepath.Dir(path)) == "inbox" &&
-						filepath.Base(filepath.Dir(filepath.Dir(path))) == row.to {
-						header, _, _ := strings.Cut(body, "\n")
-						var msg workspace.Message
-						if json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(header, "<!-- postman "), " -->")), &msg) == nil &&
-							msg.Kind == "heartbeat" && msg.From == row.from && msg.To == row.to && !msg.NeedsReply &&
-							strings.Contains(body, "Message kind: Local heartbeat reminder\n") {
-							inbox++
-							messageID = msg.ID
-							if filepath.Base(path) != msg.ID+".md" {
-								t.Errorf("inbox copy ID mismatch: %s", filepath.Base(path))
-							}
+				added++
+				if filepath.Base(filepath.Dir(path)) == "inbox" &&
+					filepath.Base(filepath.Dir(filepath.Dir(path))) == row.to {
+					header, _, _ := strings.Cut(body, "\n")
+					var msg workspace.Message
+					if json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(header, "<!-- postman "), " -->")), &msg) == nil &&
+						msg.Kind == "heartbeat" && msg.From == row.from && msg.To == row.to && !msg.NeedsReply &&
+						strings.Contains(body, "Message kind: Local heartbeat reminder\n") {
+						inbox++
+						messageID = msg.ID
+						if filepath.Base(path) != msg.ID+".md" {
+							t.Errorf("inbox copy ID mismatch: %s", filepath.Base(path))
 						}
 					}
 				}
-				for path, body := range before.mail {
-					if after.mail[path] != body {
-						t.Errorf("prior fixture mail changed: %s", filepath.Base(path))
-					}
+			}
+			for path, body := range before.mail {
+				if after.mail[path] != body {
+					t.Errorf("prior fixture mail changed: %s", filepath.Base(path))
 				}
-				input, receiver, accepted := after.input-before.input, after.received-before.received, len(after.accepted)-len(before.accepted)
-				t.Logf("success=%t new_mail=%d intended_inbox=%d notice_input=%d receiver=%d accepted_receipts=%d child=%t detail=%q",
-					success, added, inbox, input, receiver, accepted, ticked, detail)
-				if row.reason != "" {
-					if success || added != 0 || input != 0 || receiver != 0 || accepted != 0 || ticked != row.afterStartup || !strings.Contains(detail, row.reason) {
-						t.Error("expected exact rejection with no mail or notice")
-					}
-					return
+			}
+			input, receiver, accepted := after.input-before.input, after.received-before.received, len(after.accepted)-len(before.accepted)
+			t.Logf("success=%t new_mail=%d intended_inbox=%d notice_input=%d receiver=%d accepted_receipts=%d detail=%q",
+				success, added, inbox, input, receiver, accepted, detail)
+			if row.reason != "" {
+				if success || added != 0 || input != 0 || receiver != 0 || accepted != 0 || !strings.Contains(detail, row.reason) {
+					t.Error("expected exact rejection with no mail or notice")
 				}
-				if !success || added != 2 || inbox != 1 || input == 0 || receiver != 1 || accepted != 1 ||
-					(mode == "daemon" && !ticked) {
-					t.Error("expected one exact archive and one accepted notice observed at the destination")
+				return
+			}
+			if !success || added != 2 || inbox != 1 || input == 0 || receiver != 1 || accepted != 1 {
+				t.Error("expected one exact archive and one accepted notice observed at the destination")
+			}
+			wantOwner := before.binding.Owner.Pane
+			if wantOwner == "" {
+				wantOwner = caller
+			}
+			if after.binding.Owner.Pane != wantOwner {
+				t.Errorf("expected workspace owner %s, got %+v", wantOwner, after.binding.Owner)
+			}
+			sentMatches := false
+			for path, body := range after.mail {
+				if filepath.Base(filepath.Dir(path)) == "sent" && filepath.Base(path) == messageID+".md" &&
+					filepath.Base(filepath.Dir(filepath.Dir(path))) == row.from {
+					header, _, _ := strings.Cut(body, "\n")
+					var msg workspace.Message
+					sentMatches = json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(header, "<!-- postman "), " -->")), &msg) == nil &&
+						msg.ID == messageID && msg.From == row.from && msg.To == row.to
 				}
-				wantOwner := before.binding.Owner.Pane
-				if wantOwner == "" {
-					wantOwner = caller
+			}
+			if !sentMatches || after.accepted[messageID].Owner.Pane != f.worker || after.accepted[messageID].Role != row.to {
+				t.Errorf("inbox, sent and accepted notice do not correlate for %q", messageID)
+			}
+			registered := make(map[string]string)
+			for _, binding := range after.binding.Bindings {
+				registered[binding.Role] = binding.Owner.Pane
+			}
+			if registered["builder"] != builder || registered["messenger"] != messenger || registered["coordinator"] != f.worker {
+				t.Errorf("unrelated or target registration changed: %v", registered)
+			}
+			if row.title == "builder" {
+				got, err := owned.run(f.worker, "", "pop")
+				if err == nil || !strings.Contains(got.Reason, "ambiguous role or pane binding") {
+					t.Errorf("ordinary POP must retain strict role validation: %+v, %v", got, err)
 				}
-				if after.binding.Owner.Pane != wantOwner {
-					t.Errorf("expected workspace owner %s, got %+v", wantOwner, after.binding.Owner)
-				}
-				sentMatches := false
-				for path, body := range after.mail {
-					if filepath.Base(filepath.Dir(path)) == "sent" && filepath.Base(path) == messageID+".md" &&
-						filepath.Base(filepath.Dir(filepath.Dir(path))) == row.from {
-						header, _, _ := strings.Cut(body, "\n")
-						var msg workspace.Message
-						sentMatches = json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(header, "<!-- postman "), " -->")), &msg) == nil &&
-							msg.ID == messageID && msg.From == row.from && msg.To == row.to
-					}
-				}
-				if !sentMatches || after.accepted[messageID].Owner.Pane != f.worker || after.accepted[messageID].Role != row.to {
-					t.Errorf("inbox, sent and accepted notice do not correlate for %q", messageID)
-				}
-				registered := make(map[string]string)
-				for _, binding := range after.binding.Bindings {
-					registered[binding.Role] = binding.Owner.Pane
-				}
-				if registered["builder"] != builder || registered["messenger"] != messenger || registered["coordinator"] != f.worker {
-					t.Errorf("unrelated or target registration changed: %v", registered)
-				}
-				if row.title == "builder" && mode == "daemon" {
-					got, err := owned.run(f.worker, "", "pop")
-					if err == nil || !strings.Contains(got.Reason, "ambiguous role or pane binding") {
-						t.Errorf("ordinary POP must retain strict role validation: %+v, %v", got, err)
-					}
-				}
-			})
-		}
+			}
+		})
 		if duplicate != "" {
 			f.tmux("kill-pane", "-t", duplicate)
-		}
-		if row.afterStartup && !row.respawn {
-			f.tmux("select-pane", "-t", builder, "-T", "builder")
 		}
 		if row.hideReceiver || row.samePane {
 			f.tmux("select-pane", "-t", f.worker, "-T", "coordinator")
@@ -634,37 +501,31 @@ func TestExternalAdapterRoundTrip(t *testing.T) {
 	f.tmux("select-pane", "-t", f.worker, "-T", "coordinator")
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.worker, "daemon", "--", "external", "test-channel")
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd.Stderr = os.Stderr
-	if err = cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = in.Close(); cancel(); _ = cmd.Wait() }()
-	dec := json.NewDecoder(out)
-	exchange := func(request string) []struct {
+	type report struct {
 		Body, SourceFile string
 		Fresh            bool
-	} { t.Helper(); if _, err := fmt.Fprintln(in, request); err != nil {
-		t.Fatal(err)
-	}; var result struct {
-		Root    string
-		Reports []struct {
-			Body, SourceFile string
-			Fresh            bool
+	}
+	exchange := func(request string) []report {
+		t.Helper()
+		var result struct {
+			Root    string
+			Reports []report
 		}
-	}; if err := dec.Decode(&result); err != nil {
-		t.Fatal(err)
-	}; if result.Root != filepath.Join(f.stateHome, "panepals", "external") {
-		t.Fatal(result.Root)
-	}; return result.Reports }
+		cmd := f.child(ctx, f.worker, "external", "test-channel")
+		cmd.Stdin = strings.NewReader(request)
+		cmd.Stderr = os.Stderr
+		raw, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Root != filepath.Join(f.stateHome, "panepals", "external") {
+			t.Fatal(result.Root)
+		}
+		return result.Reports
+	}
 	exchange("{}")
 	exchange(`{"name":"example.md","body":"incoming"}`)
 	got, err := f.run(f.worker, "", "pop")

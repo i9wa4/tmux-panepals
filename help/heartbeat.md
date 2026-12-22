@@ -14,14 +14,7 @@ route. `--from heartbeat` is forbidden. The physical caller is verified by
 pane, session and workspace. Its title does not determine the sender.
 
 A quoted heredoc supplies a manual body. With empty stdin, the CLI reads
-`daemon.defaults.heartbeat.body` from the selected configuration. The archive
+`heartbeat.body` from the selected configuration. The archive
 records the configured `From` value and has no reply obligation. Read it using
 `panepals pop`. Record progress in Backlog.md and use ordinary mail to raise a
 decision through the configured route.
-
-To schedule the same operation with the embedded 30-minute interval, run from
-the verified physical pane:
-
-```sh
-panepals daemon -- heartbeat --from owner --to coordinator
-```

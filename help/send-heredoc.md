@@ -2,7 +2,7 @@
 
 Invoke this PanePals control command directly for ordinary native mail and
 exact-ID replies. The interface can start an external conversation with
-`send-heredoc --to owner` while an adapter is active. Use the external name
+`send-heredoc --to owner` after the first exchange. Use the external name
 from the topology and the exact claimed ID for replies.
 
 Shell commands use `execute-heredoc`. Execution requests use
