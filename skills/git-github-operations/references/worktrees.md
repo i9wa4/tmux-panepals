@@ -29,10 +29,14 @@ or resident agents.
 If the trusted main checkout has a `.envrc` and the linked worktree does not,
 copy it from that checkout to the worktree root before checks or commits. Keep
 an existing worktree `.envrc` intact and review any difference explicitly.
-Review a copied file before following the repository's normal direnv approval
-and environment-loading steps. Run ordinary Git hook setup and hooks in that
-environment. When no `.envrc` exists, follow the repository's normal setup
-instead. Keep local environment files and generated hook configuration out of
+If the worktree still has no `.envrc` and the repository documents direnv with
+Nix flakes, check its setup instructions and create one if needed. Review the
+`.envrc` you will use and the files it loads before following the repository's
+normal steps to explicitly approve and load it through direnv. If you use no
+`.envrc`, follow the repository's normal setup. When you load an environment,
+set up and run the repository's ordinary Git hooks in that environment. If a
+Nix devShell installs Git hooks through its `shellHook`, use the documented
+devShell. Keep local environment files and generated hook configuration out of
 the commit unless the repository explicitly tracks them.
 
 For PR review, resolve the PR's repository and number, actual head repository,
