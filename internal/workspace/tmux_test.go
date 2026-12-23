@@ -214,18 +214,18 @@ func TestTmuxNamedPeerRequiresLiveIndependentSessionAndRole(t *testing.T) {
 		childSnapshot.Caller.Owner.Incarnation != parentSnapshot.Caller.Owner.Incarnation {
 		t.Fatalf("independent peer identity: %+v %v", childSnapshot, err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "one", "worker"); err == nil {
-		t.Fatal("caller session selected as a peer")
+	if _, err := adapter.FindNamedPeer(context.Background(), "one", "worker"); err == nil || errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("caller session lookup should fail as a present session: %v", err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "child", "approver"); err == nil {
-		t.Fatal("absent peer role selected")
+	if _, err := adapter.FindNamedPeer(context.Background(), "child", "approver"); err == nil || errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("missing peer role lookup should fail as a present session: %v", err)
 	}
 	f.run(t, "rename-session", "-t", "child", "renamed")
 	if _, err := child.Snapshot(context.Background()); !errors.Is(err, ErrUnknown) {
 		t.Fatalf("renamed peer still authorized: %v", err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "child", "worker"); err == nil {
-		t.Fatal("old peer name still selected")
+	if _, err := adapter.FindNamedPeer(context.Background(), "child", "worker"); !errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("renamed peer's old name should be absent: %v", err)
 	}
 }
 

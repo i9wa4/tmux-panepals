@@ -282,6 +282,13 @@ A claimed original reply-required request ID replies to that request's exact
 sender and return route; the CLI recovers correlation from its read archive and
 receipt. An ordinary reply's message ID is rejected as a reply target. To
 continue after an ordinary reply, send a fresh request to a configured node.
+Cross-session exact replies use the archived session names. After a complete
+native lookup that finds no session under the archived sender name, the CLI
+reports that escaped name and stops before publication. A tmux server restart
+begins a new incarnation, so a native session ID alone cannot establish
+continuity across a restart. See `panepals help send-heredoc` for recovery
+steps.
+
 An exact reply creates no new obligation. Mid-task questions are new
 node-addressed requests and leave the original obligation open.
 

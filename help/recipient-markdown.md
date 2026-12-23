@@ -121,6 +121,10 @@ Archived context records the configuration used for that send and grants no
 additional route or human authority. Ordinary sends, exact replies and command
 review traffic all retain their appropriate recipient context.
 
+Keep both session names stable while a cross-session request awaits its exact
+reply. The archive records the original route. See `panepals help send-heredoc`
+for the sender rename example and recovery steps.
+
 An interface recipient's contacts include its verified immediate parent and
 every verified direct child. Cross-session mail fails before publication with a
 recovery reason if PanePals cannot verify the complete recipient contact set.

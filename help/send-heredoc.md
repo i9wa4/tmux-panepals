@@ -37,6 +37,21 @@ receive one combined reply. Validate the whole set before delivery. Archives
 append a versioned reply-instruction section without altering the literal user
 body.
 
+Keep both tmux session names stable until cross-session replies are complete.
+For example, if session `parent` sends a request and is renamed to
+`parent-renamed` before the child replies by exact ID, the archived sender name
+`parent` may be absent. The error shows the archived name with control
+characters escaped and labels the caller session separately. The claimed request
+and its reply obligation remain, and no mail is sent.
+
+Preserve the claimed archive. Before restoring the original name, use
+independent evidence to verify the original sender's current native session
+identity and check for a name collision. A tmux server restart changes the
+native session identity, so an old native ID alone is insufficient. Restore
+the name only when safe, or escalate the unresolved reply. After a verified
+recovery, recheck the exact return route, then verify the reply counts after
+delivery.
+
 JSON: workspace, as_of, display_as_of, success, self; optional instruction,
 reason, recovery_message_id, notification. display_as_of shows the same instant
 in the machine-local timezone with a numeric UTC offset; as_of remains
