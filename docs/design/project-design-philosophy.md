@@ -4,6 +4,15 @@ Make the common path useful while keeping the whole system understandable,
 operable and easy to update. Minimize total complexity, not line counts or the
 number of Skills at the expense of capability or safety.
 
+Local task workflows must support creating, updating, and resuming work
+without GitHub, credentials, or a network connection. Local Git task records
+are authoritative, including after a failed external export. Users can
+export records independently. The local external mailbox provides a bounded
+handoff for an independent adapter. Hosted-service integration and resident
+scheduling belong to external tools. Exported views are nonauthoritative
+copies. Exporting a view or restoring a snapshot confers neither two-way
+sync nor shared ownership.
+
 ## 1. System-wide simplicity
 
 1. **Compose and subtract before adding.** Reuse an existing command, resource
