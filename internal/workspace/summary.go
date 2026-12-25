@@ -63,6 +63,7 @@ func statusEntries(ctx context.Context, root *os.Root) ([]os.DirEntry, error) {
 			return nil, errors.New("status mailbox exceeds bounded scan")
 		}
 		if errors.Is(err, io.EOF) {
+			sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 			return entries, nil
 		}
 		if err != nil {
