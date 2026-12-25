@@ -6,43 +6,43 @@ presets:
           - {title: editor}
       - panes:
           - role: agent
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium
   env-a:
     columns:
       - panes:
           - role: messenger
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: coordinator
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
           - role: builder
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium
           - role: builder-alt
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium
       - panes:
           - role: approver
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: review-lead
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
           - role: review-peer
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
   env-b:
     columns:
       - panes:
           - role: messenger
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: coordinator
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
           - role: builder
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium
           - role: builder-alt
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium
       - panes:
           - role: approver
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: review-lead
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
           - role: review-peer
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
 ---
 
 # Standard PanePals team

@@ -69,3 +69,16 @@ func TestLaunchPresetsRejectInvalidPlansBeforeExecution(t *testing.T) {
 		})
 	}
 }
+
+func TestLaunchPresetPlainCommandRetainsShellQuoting(t *testing.T) {
+	const command = `client --model "opus[1m]" --config effort=high`
+	source := "---\npresets:\n  dev:\n    columns:\n      - panes:\n          - role: worker\n            command: " + command + "\n---\n## `worker`\nWorker.\n"
+	topology, err := LoadWorkspaceTopology(t.Context(), topologyFixture(t, source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	presets, err := topology.LaunchPresets()
+	if err != nil || presets["dev"].Columns[0].Panes[0].Command != command {
+		t.Fatal("shell quoting changed", presets, err)
+	}
+}

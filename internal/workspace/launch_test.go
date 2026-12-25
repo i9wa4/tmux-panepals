@@ -388,3 +388,67 @@ func TestLaunchAgentsBuildsEightColumnsWithoutHalvingExhaustion(t *testing.T) {
 		lastLeft = left
 	}
 }
+
+func TestLaunchReturnsToSameInteractiveShell(t *testing.T) {
+	for _, name := range []string{"bash", "zsh"} {
+		t.Run(name, func(t *testing.T) {
+			shell, err := exec.LookPath(name)
+			if err != nil {
+				t.Skip(err)
+			}
+			f := newTmuxFixture(t)
+			f.run(t, "set-option", "-g", "default-shell", shell)
+			plan := nativeLaunchPlan(t, f, "interactive")
+			// Run two different foreground jobs. The second returns naturally.
+			// A new shell after either job would lose the variable and prompt.
+			const setup = `PS1='RETURNED> '
+proof="opus[1m] = $$"
+printf x >> "$TMUX_PANE.starts"
+`
+			plan.Columns[0].Panes[0].Command = setup + `sh -c 'printf ready > running; exec sleep 60'`
+			plan.Columns[1].Panes[0].Command = setup + "true;"
+			result, err := mailFixture(t).Store.LaunchAgents(t.Context(), plan)
+			if err != nil || len(result.Panes) != 2 {
+				t.Fatal(result, err)
+			}
+			wait := func(pane string, ready func() bool) {
+				t.Helper()
+				deadline := time.Now().Add(5 * time.Second)
+				for !ready() {
+					if time.Now().After(deadline) {
+						t.Fatal("pane did not reach expected state", pane, f.run(t, "capture-pane", "-p", "-t", pane))
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			first := result.Panes[0].Pane
+			wait(first, func() bool {
+				raw, err := os.ReadFile(filepath.Join(plan.CWD, "running"))
+				return err == nil && string(raw) == "ready"
+			})
+			f.run(t, "send-keys", "-t", first, "C-c")
+			for _, pane := range result.Panes {
+				id := pane.Pane
+				wait(id, func() bool {
+					return strings.Contains(f.run(t, "capture-pane", "-p", "-t", id), "RETURNED>")
+				})
+				if !pane.Started || pane.PID == "" || f.run(t, "display-message", "-p", "-t", id, "#{pane_title}") != pane.Role {
+					t.Fatal("lost role pane", pane)
+				}
+				f.run(t, "send-keys", "-t", id, "-l", `printf '%s' "$proof|${PANEPALS_LAUNCH_COMMAND-unset}|$PANEPALS_CONFIG" > "$TMUX_PANE.proof"`)
+				f.run(t, "send-keys", "-t", id, "Enter")
+				wait(id, func() bool {
+					raw, err := os.ReadFile(filepath.Join(plan.CWD, id+".proof"))
+					return err == nil && string(raw) == "opus[1m] = "+pane.PID+"|unset|"+plan.Config
+				})
+				if raw, err := os.ReadFile(filepath.Join(plan.CWD, id+".starts")); err != nil || string(raw) != "x" {
+					t.Fatal("initial command did not run exactly once", err, string(raw))
+				}
+			}
+			f.run(t, "send-keys", "-t", first, "exit", "Enter")
+			wait(result.Panes[1].Pane, func() bool {
+				return f.run(t, "list-panes", "-t", result.Window, "-F", "#{pane_id}") == result.Panes[1].Pane
+			})
+		})
+	}
+}

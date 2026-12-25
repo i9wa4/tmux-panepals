@@ -27,10 +27,12 @@ configured commands. Listing presets with `--list` works outside tmux.
 Only the new window or session and its panes are created. Native titles, cwd and
 config continuity are established before role commands. The first pane is
 focused. The existing server's default-shell (or SHELL, then /bin/sh for a new
-server) loads interactive/login initialization. A title-only pane runs that
-shell with no declared command. First-prompt-only hooks are not promised;
-use an explicit environment-loader command when needed. No private state of an
-already running shell is copied. No model credentials or bypass flags are added.
+server) starts an interactive login shell in every pane. A role command
+runs once in that shell. After the agent exits or Ctrl-C stops it, use the
+same prompt to restart it or run another command. Type `exit` to close the
+shell. A custom command that uses `exec` or `exit` can replace or end it.
+A title-only pane receives no command. See `help launching` for startup
+requirements and YAML quoting.
 
 With a custom file, new consoles inherit PANEPALS_CONFIG as its absolute
 routing/policy selection. With the builtin team, it is explicitly empty and
@@ -42,8 +44,8 @@ environment must preserve it or pass --config. Both status getters remain
 cache-only and ignore configuration selection. No generated config is needed.
 
 There is no initial role message, PING, synthetic mail, supervisor or respawn
-loop. Successful exit leaves the team alive; created processes are not proof of
-authentication or readiness. Ordinary manually/external-launched agents work.
+loop. For role panes, `started` reports that tmux accepted the initial input.
+A live pane can be at a shell prompt. Verify agent readiness separately.
 
 One nonblocking workspace setup lock and scoped ownership receipts prevent
 concurrent/repeated starts. A prior/uncertain started target is never replayed;
