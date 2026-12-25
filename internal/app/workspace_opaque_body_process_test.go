@@ -36,8 +36,8 @@ func TestQuotedHeredocOpaqueBodyPreservesReviewerRouteAndArchiveBytes(t *testing
 		t.Fatal("reviewer route or exact stdin body changed", sent)
 	}
 	sentArchive, err := os.ReadFile(filepath.Join(f.box("worker", "sent"), sent.ID+".md"))
-	if err != nil || !bytes.HasSuffix(sentArchive, []byte(body)) {
-		t.Fatal("sent archive did not end in exact body", err)
+	if err != nil || bytes.Count(sentArchive, []byte(body)) != 1 {
+		t.Fatal("sent archive did not contain the exact body once", err)
 	}
 	claimed, err := f.run(f.peer, "", "pop", "--config", f.config)
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
@@ -49,8 +49,8 @@ func TestQuotedHeredocOpaqueBodyPreservesReviewerRouteAndArchiveBytes(t *testing
 		t.Fatal("reviewer archive route, body bytes or SHA changed", archived)
 	}
 	readArchive, err := os.ReadFile(*claimed.MarkdownPath)
-	if err != nil || !bytes.HasSuffix(readArchive, []byte(body)) {
-		t.Fatal("read archive did not end in exact inert marker lines", err)
+	if err != nil || !bytes.Equal(readArchive, sentArchive) {
+		t.Fatal("claimed archive differs from the exact sent copy", err)
 	}
 }
 

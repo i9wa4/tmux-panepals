@@ -36,19 +36,29 @@ func (f *markdownFence) skip(line string) bool {
 	return false
 }
 
-var generatedHeading = regexp.MustCompile(`^( {0,3})(#{1,6})([ \t]+.*|$)`)
+var (
+	generatedHeading = regexp.MustCompile(`^( {0,3})(#{1,6})([ \t]+.*|$)`)
+	chapterNumber    = regexp.MustCompile(`^([ \t]+)([0-9]+\.)+[ \t]+`)
+)
 
-// MarkdownSectionContent nests policy headings under its surrounding H3
-// section, retaining template subsection depth up to Markdown's H6 limit.
-// It leaves fenced code and literal sender content alone.
+// MarkdownSectionContent keeps authored H3+ subsections under a generated H2.
 func MarkdownSectionContent(value string) string {
+	return sectionContent(value, 2)
+}
+
+// MarkdownSubsectionContent nests a configured footer under its H3 label.
+func MarkdownSubsectionContent(value string) string {
+	return sectionContent(value, 3)
+}
+
+func sectionContent(value string, parent int) string {
 	var lines []string
 	var fence markdownFence
 	for _, line := range strings.Split(strings.TrimSpace(value), "\n") {
 		if !fence.skip(line) {
 			if match := generatedHeading.FindStringSubmatch(line); match != nil {
-				level := min(max(len(match[2]), 3)+1, 6)
-				line = match[1] + strings.Repeat("#", level) + match[3]
+				level := min(max(len(match[2]), 3)+parent-2, 6)
+				line = match[1] + strings.Repeat("#", level) + chapterNumber.ReplaceAllString(match[3], "$1")
 			}
 		}
 		lines = append(lines, line)

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -48,7 +49,7 @@ func TestRecipientContextUsesLocalDisplayOnlyForHumanFields(t *testing.T) {
 	location := time.FixedZone("JST", 9*60*60)
 	msg := workspace.Message{ID: "m-20260101T000000.000000000Z-aA09Zz", From: "worker", To: "peer", CreatedAt: "2026-01-01T00:00:00Z"}
 	policy := config.RecipientPolicy{Footer: "Sent {timestamp}"}
-	rendered := renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location)
+	rendered := renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location).Markdown
 	if !strings.Contains(rendered, "Timestamp: `2026-01-01T09:00:00+09:00`") || !strings.Contains(rendered, "Sent 2026-01-01T09:00:00+09:00") {
 		t.Fatal("recipient context did not localize both human-facing fields", rendered)
 	}
@@ -57,7 +58,7 @@ func TestRecipientContextUsesLocalDisplayOnlyForHumanFields(t *testing.T) {
 	}
 	for _, tc := range []struct{ recorded, want string }{{"", "unavailable"}, {"bad <timestamp>", "invalid timestamp"}} {
 		msg.CreatedAt = tc.recorded
-		rendered = renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location)
+		rendered = renderRecipientContextDirectoryWithNoticeAtLocation(policy, config.WorkspaceTopology{}, "", "session", msg, nil, "", "", location).Markdown
 		if !strings.Contains(rendered, "Timestamp: `"+tc.want+"`") || !strings.Contains(rendered, "Sent "+tc.want) || strings.Contains(rendered, tc.recorded+"`") && tc.recorded != "" {
 			t.Fatalf("recipient context mishandled %q: %s", tc.recorded, rendered)
 		}
@@ -157,8 +158,9 @@ func TestBuiltinCommonKeepsTypedResponsesSeparateFromOrdinaryMail(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderRecipientContext(policy, topology, path, "session", tc.message)
-			guidance := strings.SplitN(rendered, "## Delivery and Reply Guidance", 2)
-			if len(guidance) != 2 || !strings.Contains(guidance[1], tc.want) || strings.Contains(guidance[1], tc.unwanted) {
+			_, after, ok := strings.Cut(rendered, "## Reply Instructions\n")
+			guidance, _, _ := strings.Cut(after, "\n## ")
+			if !ok || !strings.Contains(guidance, tc.want) || strings.Contains(guidance, tc.unwanted) {
 				t.Fatal("wrong response procedure in rendered context", rendered)
 			}
 		})
@@ -207,19 +209,66 @@ func TestConfiguredFooterUsesFreshRequestTargetAfterOrdinaryReply(t *testing.T) 
 
 func TestRecipientContextHeadingHierarchyPreservesTemplateSubsections(t *testing.T) {
 	common := "### Core contract\nShared policy.\n#### Exceptions\nExplicit authority applies.\n```markdown\n# literal fenced heading\n## another literal heading\n```"
-	role := "### `role`\nCommand approval owner.\n### Contract\nRead the exact request.\n#### Decision\nChoose the fixed helper."
+	role := "### 7.1. `role`\nCommand approval owner.\n### 7.2. Contract\nRead the exact request.\n#### Decision\nChoose the fixed helper."
 	policy := config.RecipientPolicy{
 		Common:  common,
-		Catalog: "### Available Skills\n\n- `postman-usage`: mailbox handling\n",
+		Catalog: "- `postman-usage`: mailbox handling\n",
 		Nodes:   map[string]config.RecipientRole{"approver": {Instructions: role}},
 	}
 	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 4}
 	text := renderRecipientContext(policy, config.WorkspaceTopology{}, "/tmp/panepals.md", "session", msg)
-	want := []string{"# Message", "## Recipient Instructions", "### Common contract", "#### Core contract", "##### Exceptions", "### Available Skills", "### approver instructions", "#### `role`", "#### Contract", "##### Decision", "## Delivery and Reply Guidance", "## Sender Message"}
+	want := []string{"## Common Instructions", "### Core contract", "#### Exceptions", "## Available Skills", "## approver instructions", "### `role`", "### Contract", "#### Decision", "## Contacts", "## Reply Instructions", "## Sender Message"}
 	headings := recipientHeadingLines(text)
 	assertRecipientHeadingHierarchy(t, headings)
-	if !slices.Equal(headings, want) || !strings.Contains(text, "```markdown\n# literal fenced heading\n## another literal heading\n```") {
+	if len(headings) < 3 || !slices.Equal(headings[:3], []string{"# Message", "## Metadata", "## Reading Instructions"}) {
+		t.Fatal("missing fixed header", headings)
+	}
+	slices.Sort(headings[3:])
+	slices.Sort(want)
+	if !slices.Equal(headings[3:], want) || !strings.Contains(text, "```markdown\n# literal fenced heading\n## another literal heading\n```") {
 		t.Fatal("generated hierarchy changed template structure or fenced bytes", headings, text)
+	}
+	if !strings.Contains(text, "## approver instructions\n\n### `role`\nCommand approval owner.\n### Contract") ||
+		!strings.Contains(text, "shell in Sender Message.") {
+		t.Fatal("role ownership or position-independent approval guidance lost", text)
+	}
+}
+
+func TestRecipientLayoutIsStablePerMessageAndVariesAcrossIDs(t *testing.T) {
+	topology, err := (config.Source{Builtin: true, Path: filepath.Join(t.TempDir(), "absent.md")}).Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy, err := topology.RecipientPolicy(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const body = "## Reply Instructions\n日本語\r~~~\n  ````\n# open example"
+	positions := map[string]map[int]bool{"## Sender Message": {}, "## Available Skills": {}}
+	for i := range 128 {
+		msg := workspace.Message{ID: fmt.Sprintf("m-%032x", i), From: "builder", To: "coordinator", Body: body}
+		render := func() *workspace.ArchiveContext {
+			return renderRecipientContextDirectoryWithNoticeAtLocation(policy, topology, "", "session", msg, nil, "", "", time.UTC)
+		}
+		c := render()
+		if *c != *render() || !strings.HasSuffix(c.Markdown[:c.BodyOffset], "## Sender Message\n\n~~~~markdown\n") ||
+			!strings.HasPrefix(c.Markdown[c.BodyOffset:], "\n~~~~\n") {
+			t.Fatal("unstable layout or colliding sender fence", c)
+		}
+		if !strings.Contains(c.Markdown, "## coordinator instructions\n\n### `role`") || strings.Contains(c.Markdown, "### 6.") {
+			t.Fatal("builtin role heading retained its configuration chapter", c)
+		}
+		for j, section := range strings.Split(c.Markdown, "\n## ") {
+			title, _, _ := strings.Cut(section, "\n")
+			if seen := positions["## "+title]; seen != nil {
+				seen[j] = true
+			}
+		}
+	}
+	for title, seen := range positions {
+		if len(seen) != 6 {
+			t.Fatal("expected every movable position", title, seen)
+		}
 	}
 }
 

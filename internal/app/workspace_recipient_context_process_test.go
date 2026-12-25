@@ -41,14 +41,14 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 		t.Fatal(claimed, err)
 	}
 	archive := readProtocolArchive(t, *claimed.MarkdownPath)
-	if archive.Body != body || archive.Context == nil {
+	if archive.Body != body || archive.Context == nil || archive.Context.Version != 2 {
 		t.Fatal("sender bytes or recipient context lost", archive)
 	}
 	context := archive.Context.Markdown
 	for _, wanted := range []string{
-		"To: `worker`", "#### COMMON_POLICY", "Full common contract.", "Literal $HOME and $(not-executed).",
+		"To: `worker`", "### COMMON_POLICY", "Full common contract.", "Literal $HOME and $(not-executed).",
 		"```sh\n# keep code headings literal\n```", "WORKER_POLICY through final worker instruction.",
-		"\n### Common contract\n", "\n### worker instructions\n", "\n### Available Skills\n", "- `alpha`: First description line and its continuation.", "- `zeta`:",
+		"\n## Common Instructions\n", "\n## worker instructions\n", "\n## Available Skills\n", "- `alpha`: First description line and its continuation.", "- `zeta`:",
 		"You can talk to:\n\n- guardian: Final review owner.\n- peer: Command reviewer and sender.",
 		"send-heredoc --config '", " --to " + sent.ID, "Configured note for " + sent.ID,
 		"\n## Sender Message\n", "Read this complete archived Markdown through EOF", "Invoke `send-heredoc` directly for new mail and exact-ID replies", "You may run `cat` directly only for the exact archive path returned by your own successful `pop`",

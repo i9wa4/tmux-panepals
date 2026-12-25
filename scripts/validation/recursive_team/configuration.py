@@ -33,7 +33,7 @@ def policy_text(text):
     """Compare complete policy text independently of ATX heading depth.
 
     The renderer's hierarchy is tested in Go. Fenced bytes and all instruction
-    text must still match here; only heading markers outside fences differ.
+    text must still match here; heading depth and chapter numbers can differ.
     """
     lines, fence = [], None
     for line in text.splitlines(keepends=True):
@@ -45,7 +45,7 @@ def policy_text(text):
             elif value[0] == fence[0] and len(value) >= len(fence) and not line[marker.end():].strip():
                 fence = None
         elif fence is None:
-            line = re.sub(r"^( {0,3})#{1,6}[ \t]+", r"\1", line)
+            line = re.sub(r"^( {0,3})#{1,6}[ \t]+(?:(?:[0-9]+\.)+[ \t]+)?", r"\1", line)
         lines.append(line)
     return "".join(lines)
 

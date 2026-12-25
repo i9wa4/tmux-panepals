@@ -138,16 +138,11 @@ do not assume the repository remains at a private or fixed path.
 
 ## 4. Recipient Markdown and footer substitutions
 
-For a message to builder, the example becomes this sequence of regions:
-
-1. Immutable message metadata, including intended sender/recipient and ID.
-2. Complete common policy, selected ordinary catalog metadata, then
-   **builder's** full role contract. Manager/reviewer contracts are not
-   substituted for it.
-3. `You can talk to` recipient-specific contacts and role summaries, the
-   full-read requirement, and the exact config-aware reply or typed decision
-   commands.
-4. Applicable configured footer, then the sender's literal Markdown through EOF.
+A message to builder starts with metadata and reading instructions. The
+remaining sections vary in order by message ID. They include common policy,
+the selected catalog, builder's role contract, contacts, reply instructions
+and the literal sender body. Configured footer guidance stays with the reply
+instructions. Read through EOF regardless of the sender body's position.
 
 For example `{can_talk_to}` becomes builder's configured contacts. For a
 request, `{reply_command} {reply_arguments}` becomes the config-aware command
