@@ -21,6 +21,11 @@ Keep your clients, models and tool permissions. PanePals supplies explicit
 routes, durable delivery, input notifications and correlated replies. Delivery
 does not prove task completion; agents reconcile results against your objective.
 
+Our goal is to help you
+[delegate work without giving up control](docs/design/project-direction.md).
+You should be able to change your mind, switch agents and step away, then
+judge the result without retracing every conversation.
+
 ## 1. Configure the organization
 
 ```mermaid
