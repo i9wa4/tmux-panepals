@@ -240,6 +240,9 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		session, role, _ := strings.Cut(*to, ":")
 		targetRoot, routeErr := c.runtime.NativePeerRoot(ctx, session, role)
 		if routeErr != nil {
+			if isReply && errors.Is(routeErr, workspace.ErrNamedPeerSessionAbsent) {
+				return missingArchivedSenderSession(session, caller.Name())
+			}
 			return fmt.Errorf("locate native recipient: %w", routeErr)
 		}
 		interfaces, routeErr := c.mail.Store.VerifiedDirectoryInterfacesOnRoute(ctx, c.runtime, c.topology.InterfaceNode, targetRoot)
@@ -308,6 +311,11 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		out.RecoveryMessageID = msg.ID
 	}
 	return retErr
+}
+
+func missingArchivedSenderSession(sender, caller string) error {
+	return fmt.Errorf("locate native recipient: archived sender session %q is absent from the current tmux server. "+
+		"It may have been renamed or ended. Caller session: %q. The archived request and its reply obligation are unchanged. No mail was sent", sender, caller)
 }
 
 // sendRemote handles the virtual external recipient. It is visible only to the
