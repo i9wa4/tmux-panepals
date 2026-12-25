@@ -54,7 +54,7 @@ func (t WorkspaceTopology) RecipientPolicy(ctx context.Context, path string) (Re
 	}
 	if t.builtin {
 		var catalog strings.Builder
-		catalog.WriteString("### Available Skills\n\nThese complete Skill packages are embedded in the binary. Select relevant entries from their descriptions and read them with `panepals skill <name> [reference]`.\n\n")
+		catalog.WriteString("These complete Skill packages are embedded in the binary. Select relevant entries from their descriptions and read them with `panepals skill <name> [reference]`.\n\n")
 		for _, name := range helpdocs.SkillNames() {
 			raw, readErr := helpdocs.ReadSkill(name)
 			if readErr != nil {

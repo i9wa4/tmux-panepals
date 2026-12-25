@@ -198,10 +198,12 @@ func DecodeArchive(data []byte) (Message, error) {
 	}
 	msg.Body = string(data[split+len(" -->\n\n"):])
 	if c := msg.Context; c != nil {
-		if c.Version != 1 || c.Markdown != "" || c.Bytes <= 0 || c.Bytes > len(msg.Body) {
+		at, err := c.offset()
+		if err != nil || c.Markdown != "" || c.Bytes <= 0 || c.Bytes > len(msg.Body) {
 			return msg, errors.New("invalid generated recipient context boundary")
 		}
-		c.Markdown, msg.Body = msg.Body[:c.Bytes], msg.Body[c.Bytes:]
+		end := at + (len(msg.Body) - c.Bytes)
+		c.Markdown, msg.Body = msg.Body[:at]+msg.Body[end:], msg.Body[at:end]
 	} else if footer := messageGuidance(msg); footer != "" {
 		if !strings.HasSuffix(msg.Body, footer) {
 			return msg, errors.New("saved message lacks its generated reply guidance")

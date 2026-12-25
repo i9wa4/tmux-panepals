@@ -250,9 +250,9 @@ POP argument.
 
 ## 5. send-heredoc
 
-Each new archive retains generated recipient context before the literal sender
-body: identity/correlation, complete common/role policy, ordinary configured
-skill catalog metadata, recipient-viewpoint contacts with concise role
+Each new archive starts with metadata and reading instructions. The remaining
+sections vary in order and include the sender body, common and role policy,
+configured skill catalog metadata, recipient contacts with concise role
 summaries, and exact current reply actions. A visible Sender Message boundary
 separates the generated content from unchanged sender bytes. Exact replies
 retain the same context but create no new obligation; typed execution requests
@@ -260,8 +260,8 @@ use fixed decision actions. Ordinary configured footer guidance is preserved
 where applicable. See
 `panepals help recipient-markdown`.
 
-The archive header stores a versioned context byte count and SHA256 descriptor;
-durable intents retain the full generated text. Recovery keeps that exact
+The archive header records the context version, byte count, body offset and
+SHA256 digest. Durable intents retain the generated text. Recovery keeps that
 context. Legacy archives remain readable. Context is at most 48 KiB, catalogs at
 most 256 entries/32 KiB, durable intents at most 60 KiB and complete archives at
 most 64 KiB. Exceeding a bound fails rather than truncating role instructions.

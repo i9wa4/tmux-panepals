@@ -71,7 +71,9 @@ HTML comment followed by literal Markdown. POP claims only the caller's mail,
 moves it to its final read path, and writes a claim receipt. Concurrent POP
 cannot claim it twice. Output failure never makes a claimed message eligible
 again; read history is directly recoverable. Read the complete archive through
-EOF before interpreting or replying.
+EOF before interpreting or replying. See the
+[recipient layout decision](recipient-layout.md) for section order and body
+boundaries.
 
 A reply addresses its actual claimed original ID. The tool supplies exact
 request correlation, sender and recipient; one combined reply may fill several

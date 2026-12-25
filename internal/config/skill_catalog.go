@@ -294,7 +294,6 @@ func compactSkillDescription(description string) string {
 
 func renderSkillCatalogFromSources(skillPaths []string, entries []skillCatalogEntry) string {
 	var b strings.Builder
-	b.WriteString("### Available Skills\n\n")
 	b.WriteString("Read every applicable skill before starting work. Skill files live under ")
 	b.WriteString(formatInlineCodeList(skillPaths))
 	b.WriteString(".\n\n")
