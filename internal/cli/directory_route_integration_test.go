@@ -16,7 +16,7 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux unavailable")
 	}
-	socketDir, err := os.MkdirTemp("/tmp", "pm-cli-route-")
+	socketDir, err := os.MkdirTemp("/tmp", "pm-cli-route-owned' socket-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,6 +175,51 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	if result, err := invoke(messengerPane, "cross-session shortcut must fail\n", RunWorkspaceSendHeredoc, "--to", "child:coordinator"); err == nil || !strings.Contains(err.Error(), "recipient is not a directory interface") || result.Success || result.RecoveryMessageID != "" {
 		t.Fatalf("non-interface cross-session target was not rejected: %+v %v", result, err)
 	}
+	// Report a peer title conflict before sending or notifying either candidate.
+	t.Logf("owned ambiguity route fixture socket: %s", socket)
+	conflict := runTmux("split-window", "-d", "-t", childPane, "-c", childRoot,
+		"-P", "-F", "#{pane_id}", "exec sleep 120")
+	runTmux("select-pane", "-t", conflict, "-T", "coordinator")
+	mailboxFiles := func() string {
+		t.Helper()
+		var paths []string
+		err := filepath.Walk(filepath.Join(home, "state"), func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() && strings.HasSuffix(path, ".md") {
+				switch filepath.Base(filepath.Dir(path)) {
+				case "inbox", "sent", "draft":
+					paths = append(paths, path)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(paths, "\n")
+	}
+	beforeConflict := mailboxFiles()
+	const rejectedBody = "ambiguous fixture payload must not be delivered"
+	ambiguousResult, ambiguousErr := invoke(parentPane, rejectedBody, RunWorkspaceSendHeredoc, "--to", "child:coordinator")
+	if ambiguousErr == nil || ambiguousResult.Success || ambiguousResult.RecoveryMessageID != "" {
+		t.Fatalf("ambiguous peer send did not fail before staging: %+v %v", ambiguousResult, ambiguousErr)
+	}
+	diagnostic := ambiguousErr.Error()
+	quotedSocket := "'" + strings.ReplaceAll(socket, "'", "'\"'\"'") + "'"
+	repairPrefix := "tmux -S " + quotedSocket + " select-pane -t "
+	if !strings.Contains(diagnostic, "ambiguous peer role binding") ||
+		!strings.Contains(diagnostic, repairPrefix+"'"+childPane+"' -T 'unique-title'") ||
+		!strings.Contains(diagnostic, repairPrefix+"'"+conflict+"' -T 'unique-title'") ||
+		strings.Contains(diagnostic, rejectedBody) || strings.Contains(diagnostic, "exec sleep 120") {
+		t.Fatalf("unexpected operator diagnostic: %q", diagnostic)
+	}
+	if afterConflict := mailboxFiles(); afterConflict != beforeConflict {
+		t.Fatal("ambiguous peer send changed durable mailbox files")
+	}
+	runTmux("kill-pane", "-t", conflict)
+
 	if result, err := invoke(parentPane, "bare local interface task\n", RunWorkspaceSendHeredoc, "--to", "messenger"); err != nil || !result.Success {
 		t.Fatalf("interface bare local send: %+v %v", result, err)
 	}

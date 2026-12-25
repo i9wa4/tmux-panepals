@@ -268,32 +268,25 @@ func (t Tmux) FindNamedPeer(ctx context.Context, sessionName, role string) (Name
 		return NamedRuntime{}, errors.New("peer session is absent or is the caller session")
 	}
 	out, err = tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", selected,
-		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}")
+		"-F", "#{session_id}\t#{pane_id}\t#{==:#{pane_title},"+role+"}\t#{pane_dead}\t#{pane_pid}\t#{window_index}\t#{pane_index}")
 	if err != nil {
 		return NamedRuntime{}, err
 	}
-	var pane, panePID string
-	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
-		fields := strings.Split(line, "\t")
-		if len(fields) != 5 || fields[0] != selected || !nativeID(fields[1], '%') || !positivePID(fields[4]) ||
-			(fields[3] != "0" && fields[3] != "1") {
-			return NamedRuntime{}, ErrUnknown
-		}
-		if fields[2] == role && fields[3] == "0" {
-			if pane != "" {
-				return NamedRuntime{}, errors.New("ambiguous peer role binding")
-			}
-			pane = fields[1]
-			panePID = fields[4]
-		}
+	panes, err := namedPeerRolePanes(out, selected, role)
+	if err != nil {
+		return NamedRuntime{}, err
 	}
-	if pane == "" {
+	if len(panes) == 0 {
 		return NamedRuntime{}, errors.New("peer interface role is absent")
 	}
+	if len(panes) > 1 {
+		return NamedRuntime{}, ambiguousPeerRoleBinding(t.Socket, sessionName, panes)
+	}
+	pane := panes[0]
 	peer := t
-	peer.Pane = pane
+	peer.Pane = pane.id
 	owner := caller.Caller.Owner
-	runtime := NamedRuntime{peer, sessionName, role, owner.Server, owner.Incarnation, selected, panePID, false}
+	runtime := NamedRuntime{peer, sessionName, role, owner.Server, owner.Incarnation, selected, pane.pid, false}
 	if _, err := runtime.Snapshot(ctx); err != nil {
 		return NamedRuntime{}, err
 	}
