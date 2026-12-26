@@ -174,46 +174,7 @@ to make the experiment appear successful.
 
 ### 3.1. Recover a stalled assignment
 
-Run `go test -v ./internal/app -run '^TestTreeModePreservesPendingRequest real-client evidence
-
-The deterministic terminal agents exercise actual tmux input, Enter handling and
-recipient CLI work. The optional `--agent codex` path instead runs a real Codex
-TUI with a local Responses server making fixed decisions. See Contributing for
-its command and supported cases. This checks the real editor/tool path without
-an account; it does not test the reasoning of a real model.
-
-Record the actual client version when using that optional path. Do not infer
-Claude Code behavior from a Codex result, or change generic transport to depend
-on one client's screen layout. Authenticated `--mode live` is a separate,
-explicitly selected experiment; it is not needed to validate the notification
-protocol and is never an automatic fallback.
-
-## 5. Turn a finding into a bounded change
-
-Keep the smallest probe that demonstrates the defect. Where it represents a
-stable product invariant, turn it into a focused regression that fails on the
-old behavior and passes on the fix. Exploratory captures, environment recovery
-and AI judgment can remain in this runbook/evidence record rather than becoming
-another test framework. Keep recipient-owned POP, full reading and exact replies
-mandatory when adjusting fixtures.
-
-Stage new files so Nix sees them, then run the required checks:
-
-```sh
-nix flake check --print-build-logs
-nix build --print-build-logs
-```
-
-Use Contributing for dependency-specific checks, formatting, lint, skills and
-publication dry-runs. Verify the latest pushed head's Linux/macOS CI; an older
-green run does not validate a follow-up commit. For downstream Nix consumers,
-also check the actual pinned source and integration suite. A source PR, merged
-upstream fix and installed binary are distinct states.
-
-Stop the investigation when the hypothesis is resolved and the required checks
-pass. Report the source/binary revisions, exercised fixture/client modes,
-observable result, meaningful limitations and any remaining adoption step.
- -count=1`
+Run `go test -v ./internal/app -run '^TestTreeModePreservesPendingRequest$' -count=1`
 with tmux available. Check for a pass, since a skip supplies no runtime
 evidence. This fixture checks one delivery across two status reads and a
 claim after the fixture closes its own chooser. It cannot show that an
