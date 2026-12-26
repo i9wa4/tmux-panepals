@@ -353,3 +353,30 @@ func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 		t.Fatal("preview initialized user configuration/state", entries, err)
 	}
 }
+
+func TestSkillDiscoveryLabelsAreIndependent(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "example")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		description string
+		valid       bool
+	}{
+		{"USE FOR: writing", false},
+		{"DO NOT USE FOR: editing", false},
+		{"writing", false},
+		{"USE FOR: writing. DO NOT USE FOR: editing.", true},
+		{"|\n  USE FOR: writing.\n  DO NOT USE FOR: editing.", true},
+	} {
+		content := "---\nname: example\nlicense: MIT\ndescription: " + tc.description + "\n---\nProcedure\n"
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		output, err := exec.CommandContext(t.Context(), "bash", "../../scripts/validation/validate-skill-metadata.sh", root).CombinedOutput()
+		if (err == nil) != tc.valid {
+			t.Fatalf("description %q: %v %s", tc.description, err, output)
+		}
+	}
+}
