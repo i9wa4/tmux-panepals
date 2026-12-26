@@ -51,7 +51,7 @@ esac
 if test -f "$HOME/refresh-started"; then exit 1; fi
 exec "$REAL_TMUX" "$@"
 `
-			if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte(shim), 0700); err != nil {
+			if err := os.WriteFile(filepath.Join(bin, "tmux"), []byte(shim), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
