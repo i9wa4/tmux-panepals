@@ -89,13 +89,14 @@ func TestMailPublishesSeparateCopiesAndReturnsDurableClaim(t *testing.T) {
 func TestLocalContextReadsDurableDraftBeforePublication(t *testing.T) {
 	m := mailFixture(t)
 	m.StageBeforeContext = true
-	m.Context = func(_ context.Context, _ Snapshot, msg Message) (string, error) {
+	m.Context = func(_ context.Context, _ Snapshot, msg Message) (*ArchiveContext, error) {
 		path := mailPath(m, msg.From, "draft", msg.ID)
 		provisional, err := readMessageAtPath(path)
 		if err != nil || provisional.Body != msg.Body || provisional.Context != nil {
 			t.Fatalf("context lookup ran before a complete provisional draft: %+v %v", provisional, err)
 		}
-		return "Verified nearest contacts", nil
+		const text = "Verified nearest contacts"
+		return NewArchiveContext(text, len(text)), nil
 	}
 	msg := sendMail(t, m)
 	for _, path := range []string{mailPath(m, "peer", "inbox", msg.ID), mailPath(m, "worker", "sent", msg.ID)} {

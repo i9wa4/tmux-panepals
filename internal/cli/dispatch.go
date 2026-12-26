@@ -37,7 +37,6 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 	switch command {
 	case "skill":
 		handler = h.Skill
-		workspaceCommand = false
 	case "launch-agents":
 		handler = h.LaunchAgents
 	case "pop":
