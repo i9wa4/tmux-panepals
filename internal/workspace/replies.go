@@ -80,6 +80,8 @@ func messageGuidanceV1(msg Message) string {
 	return start + "A reply is required. Read this complete archived Markdown first, then reply to this message ID:\n\n```sh\ntmux-a2a-postman send-heredoc --to " + msg.ID + " <<'POSTMAN_BODY'\n<your reply>\nPOSTMAN_BODY\n```" + end
 }
 
+var errReplySourceNotClaimed = errors.New("reply source is not this caller's claimed mail")
+
 func claimedReplySources(ws *os.Root, role string, ids []string) ([]Message, error) {
 	if len(ids) == 0 || len(ids) > MaxCombinedReplies {
 		return nil, errors.New("reply requires 1 to 16 claimed message IDs")
@@ -98,7 +100,7 @@ func claimedReplySources(ws *os.Root, role string, ids []string) ([]Message, err
 		seen[id] = true
 		msg, err := readMessage(read, id+".md")
 		if err != nil || msg.To != role {
-			return nil, errors.New("reply source is not this caller's claimed mail")
+			return nil, errReplySourceNotClaimed
 		}
 		var receipt ClaimReceipt
 		if readJSON(read, id+".pop.json", &receipt) != nil || receipt.Version != 1 || receipt.ID != id || receipt.Role != role {

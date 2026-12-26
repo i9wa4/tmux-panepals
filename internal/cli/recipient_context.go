@@ -244,7 +244,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	}
 	switch {
 	case msg.Kind == "execution-request":
-		reply.WriteString("Read installed `panepals help approve` and `panepals help decline` for the fixed decision procedure.\n")
+		reply.WriteString("Read installed `panepals help approve` and `panepals help decline` for the fixed decision procedure. The --to value is the message ID of this archive; the operation_id in the request body is information only and is not a message ID.\n")
 	case msg.External != nil && !msg.External.GitHub && msg.External.Destination == "":
 		reply.WriteString("Read installed `panepals help external` for the exact external reporting/decision procedure.\n")
 	default:

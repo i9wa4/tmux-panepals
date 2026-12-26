@@ -446,6 +446,13 @@ must be this approver's claimed execution request; the CLI obtains exact source
 and correlation itself and creates the decision mail. It rejects invalid,
 unclaimed, wrong-kind or duplicate/conflicting decisions before sending.
 
+Approval also rejects weak or placeholder reasons and ID-only reasons (see
+[approve](approve.md)). Decline keeps the nonblank 1–4096 byte reason rule.
+An operation ID can help locate the corresponding claimed request, but only
+the request's message ID can be used to decide. If POP has withheld the archive
+path, finish the required Skill loads before reading it. A refusal suggests a
+decision command only with the verified message ID of a ready archive.
+
 The approval request shows its exact ID and the two command examples. No JSON,
 source, command hash or manual correlation is copied by the approver. These
 commands send a decision and return normal mail delivery/self output; they do

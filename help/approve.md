@@ -1,12 +1,20 @@
 # approve — send approval for one claimed execution request
 
 ```sh
-panepals approve --to <POP'd-request-id> --reason 'why'
+panepals approve --to <POP'd-request-id> --reason '<what you checked and why it is allowed>'
 ```
 
 Optional: `--config <absolute-path>`. No stdin, positional arguments, boolean
 decision flags or command copy. Read the complete archived request first.
 Only the configured approver can decide its own POP'd execution request.
+
+The target is the claimed message ID. If POP returns an ID but withholds the
+archive path, finish the required Skill loads and read the complete archive
+before deciding. A reason must be nonblank, at most 4096 bytes, and count at
+least 12 characters after trimming (ASCII counts as one and other characters
+as two). Whole placeholders, including the example form, and ID-only reasons
+are refused. A refused invocation writes no decision. A corrected decision
+command is shown only for a verified claimed request whose archive is ready.
 Exact source and correlation come from that archive. A duplicate/conflicting
 decision fails before publication. Returns delivery success and common self
 JSON with optional post-operation instruction; delivery does not imply that the

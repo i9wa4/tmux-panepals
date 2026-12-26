@@ -91,6 +91,16 @@ func (c workspaceCommand) advanceSkills(ctx context.Context, id string, out io.W
 	return
 }
 
+func (c workspaceCommand) previewSkills(ctx context.Context, msg workspace.Message, policy config.SkillPolicy) (string, error) {
+	names, err := requiredSkills(policy, msg)
+	if err != nil {
+		return "", err
+	}
+	return c.mail.NextRequiredSkill(ctx, c.boundRuntime(), msg.ID, names, policy.Interval, time.Now(), func(name string) ([]byte, error) {
+		return policy.Read(name)
+	})
+}
+
 func addSkill(names *[]string, name string) error {
 	if err := config.CheckSkill(name); err != nil {
 		return err
