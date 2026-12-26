@@ -81,7 +81,8 @@ or durable identity. `as_of` is when mail facts were aggregated; it is not a
 capture timestamp.
 Missing or unverifiable values are `null` with a useful reason, never invented
 zero counts. A failed supplemental observation does not undo a committed send,
-claim, decision or completed command.
+claim, decision or completed command. Check `success`, the message ID, the
+claim path or `executed` before considering any retry.
 
 ## 2. Common node summary
 
@@ -842,6 +843,9 @@ node fields in §2 and configuration attribution defined in the server contract.
 ```
 
 ### 11.9. Successful POP with unavailable supplemental mail facts
+
+Even if stderr also warns of a refresh timeout, read the returned archive.
+A null unread count gives no reason to POP again.
 
 ```json
 {

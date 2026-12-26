@@ -20,6 +20,10 @@ behaviour. Refs <https://github.com/i9wa4/tmux-panepals/issues/1007>
 
 ## 2. Rules
 
+A supplemental refresh warning on stderr leaves the operation result
+unchanged. Missing counts in the separate caller summary stay unknown.
+Neither is an instruction to resend, reclaim or rerun the command.
+
 The rules live in one pure function, `resultGuidance`
 (`internal/cli/result_guidance.go:12`). Its inputs are the caller's `self`
 summary, the operation name, whether it succeeded, whether a POP claimed mail,
