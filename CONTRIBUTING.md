@@ -227,6 +227,10 @@ Go version policy:
 - A minor migration updates `go.mod` and the `go_1_26` selection together,
   then validates development, CI, package and release builds.
 
+Dependabot checks Go modules monthly with a seven-day cooldown. Review
+security updates separately. Dependency PRs can require a Nix hash update
+before CI passes.
+
 When changing Go dependencies, `go.mod`, `go.sum`, Go major.minor versions, or
 `vendorHash`:
 
