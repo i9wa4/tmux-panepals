@@ -180,7 +180,7 @@ func TestExecutorFixed300SecondDeadlineNoFallback(t *testing.T) {
 	e.wait = func(context.Context) error { now = now.Add(300 * time.Second); return nil }
 	e.run = func(context.Context, string, io.Writer, io.Writer) (int, error) { calls++; return 0, nil }
 	result, err := e.Execute(context.Background(), mailRuntime("worker"), "no fallback")
-	if !errors.Is(err, context.DeadlineExceeded) || result.Status != "wait_timeout" || calls != 0 {
+	if !errors.Is(err, context.DeadlineExceeded) || result.Status != "wait_timeout" || calls != 0 || !strings.Contains(result.Reason, "no approval decision observed") {
 		t.Fatal(result, err, calls)
 	}
 }
@@ -334,7 +334,7 @@ func TestExecutorPersistentAuditContentionExpiresWithoutExecution(t *testing.T) 
 	e := Executor{Mail: m, Resolve: approvalResolver("")}
 	e.run = func(context.Context, string, io.Writer, io.Writer) (int, error) { runs++; return 0, nil }
 	result, err := e.Execute(context.Background(), mailRuntime("worker"), "never")
-	if !errors.Is(err, context.DeadlineExceeded) || result.Status != "unavailable" || runs != 0 {
+	if !errors.Is(err, context.DeadlineExceeded) || result.Status != "unavailable" || runs != 0 || !strings.Contains(result.Reason, "execution audit reservation") {
 		t.Fatalf("audit contention dispatched Bash: %+v, %v, runs=%d", result, err, runs)
 	}
 	release()

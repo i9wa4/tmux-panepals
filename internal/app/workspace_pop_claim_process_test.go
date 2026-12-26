@@ -171,7 +171,7 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 		t.Fatal(got.MarkdownPath, expected)
 	}
 	if !strings.HasPrefix(got.Instruction, "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute-heredoc` for this read.") ||
-		!strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
+		!strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal("POP must require a complete archive read before any handling decision", got.Instruction)
 	}
 	archived := readProtocolArchive(t, expected)
@@ -198,7 +198,7 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 	}
 	second, err := f.run(f.worker, "", "pop", "--config", f.config)
 	if err != nil || !second.Success || second.MarkdownPath != nil || second.Self.InboundCount == nil || *second.Self.InboundCount != 1 ||
-		!strings.Contains(second.Instruction, "Own required responses remain (self.inbound_count)") || strings.Contains(second.Instruction, "panepals pop") ||
+		!strings.Contains(second.Instruction, "Received requests lack exact reply references (self.inbound_count)") || strings.Contains(second.Instruction, "panepals pop") ||
 		second.Self.LastPopAt == nil || *second.Self.LastPopAt != receipt.ClaimedAt {
 		t.Fatal("empty POP changed receipt/time", second, err)
 	}
@@ -281,7 +281,7 @@ func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
 		t.Fatal(string(raw), err)
 	}
 	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."
-	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
+	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal(got.Instruction)
 	}
 }

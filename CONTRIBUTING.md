@@ -62,7 +62,7 @@ agent consoles receive the actual pasted notification and `C-m`, then own POP,
 complete-file reading and exact replies. No model or runtime API is required.
 
 ```sh
-go test ./... -count=1
+go test ./... -count=1 -timeout=15m
 nix run .#notification-smoke -- --case all --output /tmp/panepals-report.json
 # Without Nix:
 python3 scripts/validation/notification-smoke.py \
