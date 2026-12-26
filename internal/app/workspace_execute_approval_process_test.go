@@ -25,6 +25,8 @@ type publicApprovalFixture struct {
 	timeZone                                            string
 }
 type protocolOutput struct {
+	MessageID           string                    `json:"message_id"`
+	NextSkill           string                    `json:"next_skill"`
 	Workspace           string                    `json:"workspace"`
 	AsOf                string                    `json:"as_of"`
 	DisplayAsOf         string                    `json:"display_as_of"`

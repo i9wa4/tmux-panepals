@@ -103,8 +103,7 @@ go install github.com/i9wa4/tmux-panepals/cmd/panepals@latest
 Without Go, download a prebuilt macOS or Linux archive (`amd64` or `arm64`)
 from the [GitHub Releases](https://github.com/i9wa4/tmux-panepals/releases)
 page and put `panepals` on your `PATH`. This README tracks `main` and can be
-ahead of the latest release, so the Help and Skills embedded in the installed
-binary are the reference for that version.
+ahead of the latest release. Consult installed Help for that version.
 
 With `go install`, add Go's install directory (`GOBIN`, or `GOPATH/bin` when
 `GOBIN` is unset) to your consoles' `PATH`. Then check the installed version:
@@ -115,16 +114,13 @@ panepals version
 
 Client installation, authentication and sandbox settings remain yours.
 
-The binary includes complete CLI help and seven complete portable Skills. Read
-`panepals help setup` for setup, `panepals skill <name>` for a
-full Skill, and `panepals skill <name> <ref>` for a Markdown reference.
-These reads need no checkout, tmux, configuration, or extraction. Tracked
-`dist/skills/` contains thin discovery entries for client installation alongside
-the same-revision binary; [Skill help](help/skills.md) explains this layout.
+The binary includes CLI Help. Install complete [Skill packages](skills/) in a
+trusted Skill directory for guided workflows. See [Skill setup](help/skills.md).
+Native mail supports repeated `--skill <name>` options. Follow the JSON
+`instruction` from `pop` to load any outstanding Skills before reading the
+message. See [POP](help/pop.md) for the three possible results.
 
-Start with the [builtin standard team](config/panepals.md) and
-`panepals skill panepals-send-message`; no dotfiles or Skill installation
-is required. That same default `panepals.md` contains all startup presets:
+The [builtin standard team](config/panepals.md) includes these startup presets:
 
 | Preset  | Consoles and layout                                            |
 | ------- | -------------------------------------------------------------- |
@@ -157,7 +153,6 @@ The repository mirrors the installed interface:
 help/*.md                 CLI usage, configuration and communication specs
 skills/<name>/SKILL.md   complete canonical Skill source
 skills/<name>/references/ and scripts/  required portable dependencies
-dist/skills/<name>/SKILL.md  generated, tracked discovery entry
 config/                  bundled configuration assets
 docs/                    design, research, development and validation
 testdata/                test-only fixtures
@@ -176,17 +171,15 @@ testdata/                test-only fixtures
 - [Command review](help/execution.md),
   [server status](help/server-status.md), and
   [external file integration](help/external.md).
-- [Canonical Skills](skills/) and [tracked distribution](dist/skills/):
-  eight complete embedded workflows and matching thin discovery entries, with
-  one install list per tier in [dist/skill-lists/](dist/skill-lists/).
+- [Canonical Skills](skills/) include the procedure and its resources.
 - Core Skills: `panepals-send-message` and `panepals-records`
   ([Skill tiers](docs/design/skill-tiers.md)).
-- Optional Skills, not installed by default and always embedded:
+- Optional Skills:
   `subagent-review`, `development-workflow`, `stay-lazy`,
   `git-github-operations`, `create-pr-review-comment` and `backlog-md`.
 - [Skill use](help/skills.md),
   [records](skills/panepals-records/references/records.md), and
-  [review](skills/subagent-review/references/report.md): current binary reading
+  [review](skills/subagent-review/references/report.md): installed package usage
   and portable procedures.
 - [Historical migration inventory](docs/design/standard-team-migration.md):
   source decisions and verification boundaries before the six-Skill layout.

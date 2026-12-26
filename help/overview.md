@@ -12,7 +12,7 @@ execute-heredoc       Run source in an initialized shell after needed approval
 approve               Approve one own POP'd execution request, with a reason
 decline               Decline one own POP'd execution request, with a reason
 help [topic [ref]]    Read embedded Markdown commands and workflows
-skill [<name> [ref]]  Browse embedded Skills or read an entry/reference
+skill [<name> [ref]]  Browse installed Skills or read an entry/reference
 version               Print build version JSON
 ```
 

@@ -6,7 +6,7 @@ Release and skill-publish commands require an explicit release request from the
 user at the time of execution. Do not infer release intent from PR work, skill
 validation, Waza readiness, or review follow-up. In those cases, stop at normal
 branch publication plus validation commands such as `nix run '.#skill-check'`
-or `gh skill publish dist/skills --dry-run`.
+or `gh skill publish skills --dry-run`.
 
 1. Commit all changes to main branch
 
@@ -37,8 +37,8 @@ or `gh skill publish dist/skills --dry-run`.
 
 Do not run `gh skill publish --tag` from the tag-push workflow. That command
 owns tag and release creation, so it fails when the pushed release tag already
-exists. The tag-push release path validates the six generated
-`dist/skills/*/SKILL.md` entries with `gh skill publish dist/skills --dry-run`;
+exists. The tag-push release path validates the canonical
+`skills/*/SKILL.md` entries with `gh skill publish skills --dry-run`;
 the published Git tag and GitHub Release are
 enough for `gh skill install` to resolve versions.
 

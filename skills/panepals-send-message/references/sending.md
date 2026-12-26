@@ -2,6 +2,9 @@
 
 ## 1. Send
 
+Attach additional procedures to native assignments with repeated
+`--skill <name>` options when needed. Role defaults apply automatically.
+
 1. Resolve the sender and intended recipient against the current workspace,
    verified binding, configured edges, and return route. A footer is a hint;
    it does not authorize a route or override a role contract.

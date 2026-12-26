@@ -238,22 +238,30 @@ func skillPathDisplay(skillPath, resolvedPath string) string {
 	return filepath.ToSlash(resolvedPath)
 }
 
-func parseSkillCatalogEntry(path string) (skillCatalogEntry, error) {
+func readSkillFile(path string) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return skillCatalogEntry{}, err
+		return nil, err
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 256*1024 {
-		return skillCatalogEntry{}, fmt.Errorf("skill metadata must be a bounded regular file")
+		return nil, fmt.Errorf("skill metadata must be a bounded regular file")
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, 256*1024+1))
 	if len(raw) > 256*1024 {
-		return skillCatalogEntry{}, fmt.Errorf("skill metadata exceeds 256 KiB")
+		return nil, fmt.Errorf("skill metadata exceeds 256 KiB")
 	}
 	if err != nil {
-		return skillCatalogEntry{}, fmt.Errorf("reading skill file %s: %w", path, err)
+		return nil, fmt.Errorf("reading skill file %s: %w", path, err)
+	}
+	return raw, nil
+}
+
+func parseSkillCatalogEntry(path string) (skillCatalogEntry, error) {
+	raw, err := readSkillFile(path)
+	if err != nil {
+		return skillCatalogEntry{}, err
 	}
 	fm, err := parseSkillFrontmatter(string(raw))
 	if err != nil {
