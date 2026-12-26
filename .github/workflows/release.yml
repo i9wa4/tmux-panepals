@@ -6,17 +6,23 @@ on:
       - "v[0-9]*"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -25,18 +31,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify the release commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         with:
           github_access_token: ${{ github.token }}
           extra_nix_config: |
             accept-flake-config = true
-
-      # zizmor: ignore[cache-poisoning]
-      - name: Cache Nix store
-        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
-        with:
-          primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.nix', 'flake.lock') }}
 
       - name: Check selected release Go toolchain
         run: nix develop .#cd --command bash scripts/validation/check-go-toolchain.sh

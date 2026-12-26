@@ -105,7 +105,7 @@ reading, correlated replies, and execution approval. Additional tests cover
 quoting, non-default config continuity, concurrent setup, native collisions,
 cancellation, lost creation responses, and partial starts without replay. They
 use no model credentials or live user sessions. See
-[contributor checks](https://github.com/i9wa4/tmux-panepals/blob/main/docs/development/contributing.md).
+[contributor checks](https://github.com/i9wa4/tmux-panepals/blob/main/CONTRIBUTING.md).
 
 ## 5. Builtin presets
 

@@ -183,8 +183,9 @@ testdata/                test-only fixtures
   and portable procedures.
 - [Historical migration inventory](docs/design/standard-team-migration.md):
   source decisions and verification boundaries before the six-Skill layout.
-- [Contributing](docs/development/contributing.md): development, deterministic
-  tmux tests and evidence limits.
+- [Contributing](CONTRIBUTING.md) covers development, tmux tests and
+  evidence limits.
+- [Releasing](RELEASING.md) covers tagging and publication.
 
 This repository's [AGENTS.md](AGENTS.md) guides contributors. Your runtime
 `panepals.md` configures your team; it is a separate instruction surface.
