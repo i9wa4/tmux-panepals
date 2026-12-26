@@ -75,5 +75,5 @@ controller never supplies those receiver actions.
 Optional real Codex tests replace model decisions with a local deterministic
 Responses fixture, exercising the actual TUI and recipient tools without
 account authentication. These tests do not prove live Claude or model behavior.
-[Contributing](../development/contributing.md) owns the matrix and commands; the
+[Contributing](../../CONTRIBUTING.md) owns the matrix and commands; the
 [CLI specification](../../help/cli-spec.md) owns the observable result contract.

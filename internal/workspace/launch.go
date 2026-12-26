@@ -398,7 +398,7 @@ func cleanupLaunch(record launchRecord) string {
 // native bindings before commands, and exits.
 // The command strings are executable user input, never message/role content.
 func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result LaunchResult, retErr error) {
-	result = LaunchResult{Session: plan.Session, Workspace: plan.Workspace, Panes: []LaunchedPane{}, Readiness: "not established; created processes are not authenticated or ready agents"}
+	result = LaunchResult{Session: plan.Session, Workspace: plan.Workspace, Panes: []LaunchedPane{}, Readiness: "not established; queued shell input does not prove agent startup or readiness"}
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	if !filepath.IsAbs(plan.CWD) || !filepath.IsAbs(plan.Config) || !filepath.IsAbs(plan.Socket) || len(plan.Columns) == 0 {
@@ -700,11 +700,20 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	for _, column := range plan.Columns {
 		for _, item := range column.Panes {
 			pane := &result.Panes[index]
-			// A title-only pane starts an ordinary interactive/login shell. Role
-			// commands are exact shell source, never split into words here.
-			args := []string{"respawn-pane", "-k", "-t", pane.Pane, "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan), shell, "-il"}
+			args := []string{"respawn-pane", "-k", "-t", pane.Pane, "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan)}
 			if item.Role != "" {
-				args = append(args[:len(args)-1], "-lic", item.Command)
+				// Keep multiline source and control characters out of terminal input.
+				// A final LF also protects a trailing ';' from tmux command parsing.
+				args = append(args, "-e", "PANEPALS_LAUNCH_COMMAND="+item.Command+"\n")
+			}
+			args = append(args, shell, "-il")
+			if item.Role != "" {
+				// Queue one line with the respawn, only on the admitted pane. The
+				// interactive shell expands the source once and unsets the temporary
+				// variable before starting the foreground job. Never resend on error.
+				const start = ` eval "unset PANEPALS_LAUNCH_COMMAND; $PANEPALS_LAUNCH_COMMAND"`
+				args = append(args, ";", "send-keys", "-t", pane.Pane, "-l", start,
+					";", "send-keys", "-t", pane.Pane, "Enter")
 			}
 			if _, err := tmuxOutput(ctx, plan.Socket, args...); err != nil {
 				return result, fmt.Errorf("pane %s start uncertain: %w", pane.Title, err)

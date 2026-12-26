@@ -1,4 +1,6 @@
-# Repository development instructions
+# AGENTS.md
+
+Follow @CONTRIBUTING.md for setup and checks.
 
 This file guides work on PanePals itself. A user's runtime `panepals.md` defines
 team routing and cooperation; it is not this repository's development guide.
@@ -9,8 +11,7 @@ instructions, assets and operation; reuse, simplify or remove existing
 mechanisms. These development rules are separate from the optional user
 notification bootstrap.
 
-Read [docs/development/contributing.md](docs/development/contributing.md) for
-setup and complete check procedures. For iterative cloud/tmux investigation,
+For iterative cloud/tmux investigation,
 follow the
 [AI development runbook](docs/development/cloud-tmux-debugging.md).
 
@@ -26,8 +27,7 @@ follow the
 - Runtime process liveness must be portable: no `/proc/{pid}`. Use
   `os.FindProcess` and `Signal(0)`; nil/EPERM mean alive, ESRCH means dead.
   Liveness alone does not establish native incarnation, ownership or workspace.
-- Release, tag and Skill publishing require an explicit release request. Normal
-  PR work stops at branch/PR publication and validation. Follow
-  [docs/development/releasing.md](docs/development/releasing.md), the single
-  owner of release/tag procedures; do not create a second publisher or infer
-  release intent from passing checks.
+
+Follow @RELEASING.md only when the user explicitly requests a release.
+This includes tagging and publishing Skills. Stop after PR validation for
+ordinary changes. Use the existing publisher.

@@ -1,9 +1,9 @@
 # Contributing
 
-Follow the [design principles](../design/project-design-philosophy.md) when
+Follow the [design principles](docs/design/project-design-philosophy.md) when
 changing code, configuration, instructions or packaged assets.
 
-## 1. Local Checks
+## 1. Local checks
 
 After implementation work:
 
@@ -27,35 +27,33 @@ deterministic terminal drivers under `scripts/validation/`.
 
 For AI-led environment preparation, hypothesis selection, pane/log inspection
 and iterative debugging in a cloud environment, follow the
-[cloud development runbook](cloud-tmux-debugging.md).
+[cloud development runbook](docs/development/cloud-tmux-debugging.md).
 
 README is the product entry point;
-[quickstart](../../help/quickstart.md),
-[configuration reference](../../help/panepals-md.md)
-and [CLI specification](../../help/cli-spec.md) own current user contracts. Keep
+[quickstart](help/quickstart.md),
+[configuration reference](help/panepals-md.md)
+and [CLI specification](help/cli-spec.md) own current user contracts. Keep
 developer check commands, fixture matrices and evidence limits here or in the
 linked development/validation documents. Command HelpDocs live in `help/*.md`.
 Each canonical Skill package lives under `skills/<name>/`: `SKILL.md` owns
 metadata and full workflow content; `references/`, `scripts/` and `evals/`
-contain needed package resources and fixtures. The binary embeds the authored
-packages. `dist/skills/<name>/SKILL.md` is the generated tracked discovery
-entry. Command HelpDocs live under `help/*.md`.
-`config/` owns bundled
-configuration assets. `docs/` holds design, research, development, validation
-and license records. Test-only configurations live in `testdata/config/`.
-License notices ship with the explicit offline resource bundle. `CLAUDE.md`
-points to the one repository instruction owner, AGENTS; runtime `panepals.md` is
-a separate user configuration surface.
+contain needed package resources and fixtures. Install each directory intact.
+Command HelpDocs live under `help/*.md`. `config/` owns bundled configuration
+assets. `docs/` holds design, research, development, validation and license
+records. Test-only configurations live in `testdata/config/`. License notices
+ship with the explicit offline resource bundle. `CLAUDE.md` points to the one
+repository instruction owner, AGENTS; runtime `panepals.md` is a separate user
+configuration surface.
 
 Validate maintained example configurations and their first exchange with
 `go test ./internal/config ./internal/cli ./internal/app -run 'TestDocumented'`.
 These checks use the real parser, installed catalog metadata and isolated native
 mail flow. Mermaid presentation rendering is a separate check; explanatory
 README arrows are not valid routing configuration. See the dated
-[documentation validation note](../validation/982-documentation.md).
+[documentation validation note](docs/validation/982-documentation.md).
 
 Historical tracked task notes are indexed in the
-[retained evidence map](../validation/740-retired-task-artifacts.md).
+[retained evidence map](docs/validation/740-retired-task-artifacts.md).
 Record new public verification with its owning issue/PR or relevant document.
 
 Transport tests use isolated real tmux servers and private HOME/state. The
@@ -106,7 +104,7 @@ locally. The default policy, Skill metadata and test artifacts are
 PanePals-owned; no dotfiles checkout, installed Skill, client launcher or
 Logbook program is needed. These are fixed test actors, not a product task
 runtime or proof of model review. See the
-[recursive trial guide](../validation/recursive-sessions-trial-runbook.md) for
+[recursive trial guide](docs/validation/recursive-sessions-trial-runbook.md) for
 an explicit optional consumer-policy check. CLI commands and their flags do not
 change.
 
@@ -296,7 +294,7 @@ on a developer's HOME. Ignored generated files such as
 
 ## 3. Agent Skills
 
-### 3.1. Edit, generate and read
+### 3.1. Edit and read
 
 Keep CLI/configuration specifications in `help/`, canonical full procedures in
 `skills/<name>/`, and the actual default configuration in `config/panepals.md`.
@@ -304,40 +302,15 @@ Edit source `skills/<name>/SKILL.md` and required package resources. Read an
 entry or Markdown reference with `panepals skill <name> [reference]`;
 command help remains `panepals help <topic>`.
 
-After a source header or inventory change, regenerate and stage distribution
-before Nix checks:
-
-```sh
-nix run .#generate-skills
-git add skills dist/skills
-nix run .#generate-skills -- --check
-nix run .#skill-check
-```
-
-The generator preserves source frontmatter and emits one fixed line:
-`Read and follow panepals skill <name>.` Body/reference/helper-only
-edits do not alter a thin entry. Normal generation removes obsolete generated
-entries; `--check` rejects stale, missing or extra entries. The commit hook
-regenerates changed entries; CI checks them. `skill-check` validates metadata,
-Waza readiness and a GitHub publishing dry-run. No publish or release is
-implied by checks.
-
-All Markdown, including source, distribution, references, configuration and
-fixtures, is covered by formatting checks. Run `nix fmt` after generation.
-Vale and Harper remain advisory.
+Stage the authored packages and run `nix run .#skill-check` for metadata,
+Waza readiness and the publishing dry run. Run `nix fmt` after editing.
 
 ### 3.2. Distribution
 
-A binary build embeds all seven complete canonical Skill packages. The same
-revision tracks seven thin `dist/skills` entries for installation by a client or
-declarative consumer. Pin the binary and distribution to one immutable revision.
-Each Skill's tier (core or optional) is set in `skills/tiers.json`; the
-generator writes one install list per tier under `dist/skill-lists/`, and
-`--check` rejects stale lists. A new Skill needs a tier before it builds.
-Builds and validation do not modify live client directories or user config.
+Clients install complete directories directly from `skills/`.
 
 Do not use `gh skill publish --tag` in the tag-push release workflow. Release
-and tag procedures remain in [releasing.md](releasing.md), and require an
+and tag procedures remain in [Releasing](RELEASING.md), and require an
 explicit release request.
 
 ### 3.3. Deterministic trigger expectations
@@ -392,7 +365,7 @@ implicitly.
 
 ## 4. Invocation timing evidence
 
-Use the [diagnostic schema and procedure](../../help/invocation-diagnostics.md)
+Use the [diagnostic schema and procedure](help/invocation-diagnostics.md)
 to compare equivalent builds, configuration and workloads. The optional real-CLI
 benchmark owns its tmux socket, home, configuration and state; it needs no model
 service. Recorder/lock/failure tests run in Go, and process tests cover
@@ -402,7 +375,7 @@ Diagnostic failure never relaxes required execution audits.
 
 ## 5. Releases
 
-See [docs/development/releasing.md](releasing.md) for the release checklist and
+See [Releasing](RELEASING.md) for the release checklist and
 tag ruleset expectations.
 
 Current contract documents are distinct from dated validation reports and
@@ -411,9 +384,9 @@ compares wider workflows and proposes experiments; it is not a shipped task
 platform or an installation prerequisite. DeepWiki is supplementary, not the
 source of runtime contracts or test evidence.
 
-[agent-research]: ../research/891-agent-environment-comparison.md
+[agent-research]: docs/research/891-agent-environment-comparison.md
 
-Canonical agent instructions live in [AGENTS.md](../../AGENTS.md).
+Canonical agent instructions live in [AGENTS.md](AGENTS.md).
 
 The builtin standard-team case runs with no user configuration or installed
 personal Skills. It reuses the same deterministic terminal driver:
@@ -427,4 +400,4 @@ The actors' private state/scope files are fixture bookkeeping; this proves
 mail/editor mechanics and complete archived policy delivery, not autonomous
 role compliance or substantive model review. Canonical workflow ownership and
 migration boundaries are recorded in
-[the standard-team inventory](../design/standard-team-migration.md).
+[the standard-team inventory](docs/design/standard-team-migration.md).

@@ -280,8 +280,8 @@ func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &got) != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal(string(raw), err)
 	}
-	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read."
-	if got.Instruction != want {
+	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."
+	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
 		t.Fatal(got.Instruction)
 	}
 }

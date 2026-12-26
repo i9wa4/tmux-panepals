@@ -162,11 +162,7 @@ rejection or timeout never turns into advisory permission. This is coordination,
 not sandbox enforcement. See command review (`panepals help execution`)
 for environment, stream, timeout and uncertain-execution contracts.
 
-The seven complete Skills are available through `panepals skill`.
-Client-installed thin entries under `dist/skills/` provide discovery and read
-the same-revision binary. `panepals-records` supports work continuity and
-read-only recall when needed; `subagent-review` owns coordinated artifact
-review. The default team needs no installed Skill tree.
+See `panepals help skills` for package installation and staged mail reads.
 
 ## 6. Documentation and evidence
 
@@ -177,8 +173,8 @@ behavior. `docs/validation/` retains dated test evidence; historical designs and
 the agent-environment comparison
 (`docs/research/891-agent-environment-comparison.md` in the source repository)
 describe investigations, retired proposals or future experiments, not setup
-requirements. CONTRIBUTING (`docs/development/contributing.md` in the source
+requirements. CONTRIBUTING (`CONTRIBUTING.md` in the source
 repository) owns test procedures and limits; RELEASING
-(`docs/development/releasing.md` in the source repository) owns publication.
+(`RELEASING.md` in the source repository) owns publication.
 This repository's `AGENTS.md` guides development and is distinct from your
 runtime `panepals.md`.

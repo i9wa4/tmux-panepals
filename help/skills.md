@@ -1,39 +1,26 @@
-# Skills — embedded source and thin distribution
+# Installed Skills
 
-Eight canonical packages live under `skills/<name>/`. Two are core:
-`panepals-send-message` and `panepals-records`. Six are optional:
-`subagent-review`, `development-workflow`, `stay-lazy`,
-`git-github-operations`, `create-pr-review-comment` and `backlog-md`. Optional
-means not installed by default; every package is always embedded and readable.
-The tier of each package is set in `skills/tiers.json`, and bare
-`panepals skill` lists them with their tiers. Each package contains a complete
-`SKILL.md` and any needed references or helper scripts. Read a full entry or one
-Markdown reference from the matching binary:
+Install complete directories from `skills/` including references and scripts.
+Replace old one-line discovery entries. Native clients and PanePals read the
+same files. To update or uninstall a package, replace or remove its directory
+using the original installer. The CLI embeds Help, so basic mail works without
+a Skill installation. Run `panepals skill` to inspect the selected catalog.
 
-```sh
-panepals skill panepals-send-message
-panepals skill panepals-records records
-```
+The builtin team looks in ~/.agents/skills, ~/.claude/skills and
+~/.codex/skills. Later roots win. Only install trusted packages. Builtin
+defaults apply to installed packages. Explicitly configured and sender-requested
+names must resolve. Install the full team set before using its specialist
+workflows.
 
-The binary embeds these packages. Reading them needs no tmux, configuration,
-installed Skill tree, network, or extraction.
+Each POP combines common_skills, the receiving role's role_skills and ordered
+sender selections. First occurrence wins. A successful load suppresses the
+same unchanged procedure on subsequent claims for 15 minutes by default.
+Skipping does not extend that time. Set skill_reload_interval to 0s to load
+on each claim. A changed package body or pane binding invalidates recent
+loads. Replacing a model inside the same shell can be invisible to PanePals.
+Only SKILL.md loads automatically. Consult references as needed.
 
-`dist/skills/<name>/SKILL.md` contains the source frontmatter and the fixed
-one-line instruction to read the binary's matching entry. These Git-tracked
-files are the installable discovery entries for client Skill mechanisms;
-`dist/skill-lists/core.txt` and `dist/skill-lists/optional.txt` list the names
-of each tier, one per line. A
-consumer may install them with its supported client or declarative package
-method, alongside the **same revision** of the PanePals binary. An installed
-entry has no independent procedure body.
-
-Contributors edit `skills/<name>/SKILL.md` and its needed resources, then run
-`nix run .#generate-skills` and stage changed `dist/skills` files. The generator
-copies frontmatter without rewriting it and checks the exact generated set with
-`--check`. See
-[CONTRIBUTING](../docs/development/contributing.md#3-agent-skills).
-
-CLI contracts, configuration and communication specifications use
-`panepals help <topic>`. The complete built-in configuration is
-`panepals help config default`; a custom `panepals.md` replaces that
-configuration as one complete source.
+Skill selections confer no permission. The archive remains the durable mail
+record. Its path is presented after the loading steps, not access controlled.
+Upgrade all readers before using --skill because older archive decoders
+reject the added context field.

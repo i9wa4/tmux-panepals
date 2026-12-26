@@ -94,7 +94,7 @@ func TestAmbiguousPeerRoleBindingEscapesUntrustedMetadata(t *testing.T) {
 	text := ambiguousPeerRoleBinding(socket, session, candidates).Error()
 	first := strconv.Quote(session+":2.3") + " " + strconv.Quote(candidates[0].id) + " title=" + strconv.Quote(candidates[0].title)
 	second := strconv.Quote(session+":10.1") + " \"%123\" title=" + strconv.Quote("valid\x1b\r\ntitle")
-	if strings.Index(text, first) < 0 || strings.Index(text, second) <= strings.Index(text, first) ||
+	if !strings.Contains(text, first) || strings.Index(text, second) <= strings.Index(text, first) ||
 		strings.ContainsAny(text, "\x1b\r\t") || strings.Count(text, "\n") != 4 {
 		t.Fatalf("candidate metadata was unescaped or unsorted: %q", text)
 	}
