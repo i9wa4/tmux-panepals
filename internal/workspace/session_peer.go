@@ -10,6 +10,10 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/binding"
 )
 
+// ErrNamedPeerSessionAbsent means a complete native lookup found no session
+// with the requested name on the caller's tmux server.
+var ErrNamedPeerSessionAbsent = errors.New("peer session is absent")
+
 // NamedRuntime rechecks a native session name and interface role on every
 // Snapshot. A name is only a route selector; the server incarnation, session
 // ID, pane ID and role binding remain the authority for a file operation.
@@ -264,8 +268,11 @@ func (t Tmux) FindNamedPeer(ctx context.Context, sessionName, role string) (Name
 			selected = sessionID
 		}
 	}
-	if selected == "" || selected == caller.Caller.Owner.Session {
-		return NamedRuntime{}, errors.New("peer session is absent or is the caller session")
+	if selected == "" {
+		return NamedRuntime{}, ErrNamedPeerSessionAbsent
+	}
+	if selected == caller.Caller.Owner.Session {
+		return NamedRuntime{}, errors.New("peer session is the caller session")
 	}
 	out, err = tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", selected,
 		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}")

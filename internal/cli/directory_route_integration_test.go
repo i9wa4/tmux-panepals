@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -11,6 +12,15 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
+
+func TestMissingArchivedSenderSessionEscapesName(t *testing.T) {
+	reason := missingArchivedSenderSession("old\"\x1b\n", "caller\t\x07").Error()
+	if !strings.Contains(reason, "archived sender session \"old\\\"\\x1b\\n\"") ||
+		!strings.Contains(reason, "Caller session: \"caller\\t\\a\"") ||
+		strings.ContainsAny(reason, "\x1b\n\t\x07") {
+		t.Fatalf("archived sender name was not safely escaped: %q", reason)
+	}
+}
 
 func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	if _, err := exec.LookPath("tmux"); err != nil {
@@ -94,7 +104,7 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 		}
 		return result, callErr
 	}
-	claim := func(pane, body string) workspace.Message {
+	claimArchive := func(pane, body string) (workspace.Message, mailOutput) {
 		t.Helper()
 		result, err := invoke(pane, "", RunWorkspacePop)
 		if err != nil || result.MarkdownPath == nil || *result.MarkdownPath == nil {
@@ -122,6 +132,11 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 				strings.Contains(string(archive), "send-heredoc --to "+msg.ID)) {
 			t.Fatal("ordinary reply archive offers an invalid exact reply", string(archive))
 		}
+		return msg, result
+	}
+	claim := func(pane, body string) workspace.Message {
+		t.Helper()
+		msg, _ := claimArchive(pane, body)
 		return msg
 	}
 	// A local interface send must not wait for advisory whole-server discovery.
@@ -380,14 +395,54 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 			if result, err := invoke(direction.sourcePane, body, RunWorkspaceSendHeredoc, "--to", direction.target); err != nil || !result.Success {
 				t.Fatalf("CLI task send: %+v %v", result, err)
 			}
-			request := claim(direction.targetPane, body)
+			request, claimed := claimArchive(direction.targetPane, body)
 			if !request.NeedsReply || request.FromSession+":coordinator" == direction.target ||
 				request.ToSession+":coordinator" != direction.target {
 				t.Fatalf("task owner/route: %+v", request)
 			}
 			answerBody := "directory answer: " + direction.name + "\n"
-			if result, err := invoke(direction.targetPane, answerBody, RunWorkspaceSendHeredoc, "--to", request.ID); err != nil || !result.Success {
+			if direction.sourcePane == parentPane {
+				if request.FromSession != "parent" || claimed.Self.InboundCount == nil || *claimed.Self.InboundCount == 0 {
+					t.Fatalf("claimed request has no pending obligation at the archived route: %+v %+v", request, claimed.Self)
+				}
+				archivePath := **claimed.MarkdownPath
+				before, err := os.ReadFile(archivePath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				senderSessionID := runTmux("display-message", "-p", "-t", parentPane, "#{session_id}")
+				runTmux("rename-session", "-t", senderSessionID, "renamed-parent")
+				result, sendErr := invoke(direction.targetPane, answerBody, RunWorkspaceSendHeredoc, "--to", request.ID)
+				empty, popErr := invoke(direction.sourcePane, "", RunWorkspacePop)
+				runTmux("rename-session", "-t", senderSessionID, "parent")
+				if sendErr == nil || result.Success || result.RecoveryMessageID != "" {
+					t.Fatalf("exact reply admitted after sender rename: %+v %v", result, sendErr)
+				}
+				if result.Self.InboundCount == nil || *result.Self.InboundCount != *claimed.Self.InboundCount {
+					t.Fatalf("rename failure changed inbound count: before=%+v after=%+v", claimed.Self, result.Self)
+				}
+				after, err := os.ReadFile(archivePath)
+				if err != nil || !bytes.Equal(before, after) {
+					t.Fatalf("rename failure changed claimed archive: %v", err)
+				}
+				if popErr != nil || empty.MarkdownPath != nil && *empty.MarkdownPath != nil ||
+					empty.Self.UnreadCount == nil || *empty.Self.UnreadCount != 0 {
+					t.Fatalf("renamed sender received mail: %+v %v", empty, popErr)
+				}
+				if !strings.Contains(result.Reason, "archived sender session \"parent\"") ||
+					!strings.Contains(result.Reason, "It may have been renamed or ended.") ||
+					!strings.Contains(result.Reason, "Caller session: \"child\"") ||
+					!strings.Contains(result.Reason, "The archived request and its reply obligation are unchanged. No mail was sent") {
+					t.Errorf("missing archived sender diagnostic: %q", result.Reason)
+				}
+			}
+			result, err := invoke(direction.targetPane, answerBody, RunWorkspaceSendHeredoc, "--to", request.ID)
+			if err != nil || !result.Success {
 				t.Fatalf("CLI exact reply send: %+v %v", result, err)
+			}
+			if direction.sourcePane == parentPane &&
+				(result.Self.InboundCount == nil || *result.Self.InboundCount != *claimed.Self.InboundCount-1) {
+				t.Fatalf("recovered exact reply did not close obligation: before=%+v after=%+v", claimed.Self, result.Self)
 			}
 			answer := claim(direction.sourcePane, answerBody)
 			if len(answer.Replies) != 1 || answer.Replies[0].MessageID != request.ID ||
