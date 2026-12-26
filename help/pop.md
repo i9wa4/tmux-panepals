@@ -37,10 +37,10 @@ path and a durable matching .pop.json receipt. The path remains valid after
 claim; failed stdout cannot resurrect delivery. Known positive inbound
 obligations may still produce response guidance on empty or failed POP.
 
-A truncated view, summary, notification or metadata cannot replace the
-complete archive. Read through EOF before acting on the message. Each message includes
-the common recipient instructions so role, routing, and reply rules travel
-with the sender request.
+A truncated view, summary, notification or metadata cannot replace the complete
+archive. Read through EOF before acting on the message. Each message includes
+the common recipient instructions so role, routing, and reply rules travel with
+the sender request.
 
 Read that complete Markdown through EOF, including its generated reply
 instructions. The notification does not select the POP result.
