@@ -173,8 +173,8 @@ behavior. `docs/validation/` retains dated test evidence; historical designs and
 the agent-environment comparison
 (`docs/research/891-agent-environment-comparison.md` in the source repository)
 describe investigations, retired proposals or future experiments, not setup
-requirements. CONTRIBUTING (`docs/development/contributing.md` in the source
+requirements. CONTRIBUTING (`CONTRIBUTING.md` in the source
 repository) owns test procedures and limits; RELEASING
-(`docs/development/releasing.md` in the source repository) owns publication.
+(`RELEASING.md` in the source repository) owns publication.
 This repository's `AGENTS.md` guides development and is distinct from your
 runtime `panepals.md`.
