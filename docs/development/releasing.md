@@ -8,7 +8,7 @@ validation, Waza readiness, or review follow-up. In those cases, stop at normal
 branch publication plus validation commands such as `nix run '.#skill-check'`
 or `gh skill publish skills --dry-run`.
 
-1. Commit all changes to main branch
+1. Merge the reviewed PR and check out the updated main branch.
 
 2. Run local pre-release checks:
 
@@ -19,16 +19,25 @@ or `gh skill publish skills --dry-run`.
    nix develop .#cd --command goreleaser check
    ```
 
-3. From the reviewed release commit, create and push only its annotated tag
-   (must match `v[0-9]*`). Confirm `HEAD` and the freshly fetched
-   `FETCH_HEAD` both match that commit before tagging:
+3. Start from a clean checkout of the reviewed `main` commit after CI passes.
+   Set `tag` to the requested version (`vX.Y.Z`). Push only that annotated tag.
 
-   ```bash
-   git fetch origin main &&
-     test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" &&
-     git tag -a vX.Y.Z -m vX.Y.Z &&
-     git push --no-follow-tags origin refs/tags/vX.Y.Z:refs/tags/vX.Y.Z
+   ```sh
+   (
+     set -eu
+     tag=''
+     : "${tag:?Set tag to the requested version}"
+     test -z "$(git status --porcelain)"
+     git fetch --no-tags origin refs/heads/main
+     commit=$(git rev-parse HEAD)
+     test "$commit" = "$(git rev-parse FETCH_HEAD)"
+     git tag -a "$tag" -m "$tag" "$commit"
+     git push --no-follow-tags origin "refs/tags/$tag:refs/tags/$tag"
+   )
    ```
+
+   If the push fails, check the remote tag and workflow run before retrying.
+   Never move or delete a published tag.
 
 4. GitHub Actions validates the skills with `nix run '.#skill-check'`
 
@@ -69,8 +78,8 @@ step 3.
 
 The release workflow can be run manually from the
 [Actions tab](https://github.com/i9wa4/tmux-panepals/actions/workflows/release.yml).
-Manual runs validate skills and run GoReleaser, but they do not publish skills
-because no tag ref is present.
+Select the existing release tag. Branch runs skip publication. Tag runs
+validate skills and run GoReleaser.
 
 ## 5. Verify Release
 
