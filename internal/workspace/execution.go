@@ -421,7 +421,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 	}
 	reserveCancel()
 	if err != nil {
-		return fail("unavailable", err)
+		return fail("unavailable", fmt.Errorf("execution audit reservation: %w", err))
 	}
 	result.OperationID = id
 	trace.Note(diagnostic.Facts{OperationID: result.OperationID, Counterparty: role})
@@ -479,7 +479,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 				if ctx.Err() != nil {
 					return fail("cancelled", ctx.Err())
 				}
-				return fail("wait_timeout", context.DeadlineExceeded)
+				return fail("wait_timeout", fmt.Errorf("no approval decision observed before deadline: %w", context.DeadlineExceeded))
 			}
 			trace.Add("approval_observations", 1, 0)
 			answer, decision, err := e.claimDecision(waiting, pinned, req, command)
@@ -503,7 +503,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 				if ctx.Err() != nil {
 					return fail("cancelled", ctx.Err())
 				}
-				return fail("wait_timeout", err)
+				return fail("wait_timeout", fmt.Errorf("no approval decision observed before deadline: %w", err))
 			}
 		}
 	}
@@ -544,7 +544,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 	}
 	if role != "" && (!e.clock().Before(deadline) || dispatchCtx.Err() != nil) {
 		result.Executed = &no
-		return fail("wait_timeout", context.DeadlineExceeded)
+		return fail("wait_timeout", fmt.Errorf("approval expired before execution: %w", context.DeadlineExceeded))
 	}
 	stdout, stderr := e.Stdout, e.Stderr
 	if stdout == nil {

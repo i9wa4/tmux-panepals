@@ -62,7 +62,7 @@ agent consoles receive the actual pasted notification and `C-m`, then own POP,
 complete-file reading and exact replies. No model or runtime API is required.
 
 ```sh
-go test ./... -count=1
+go test ./... -count=1 -timeout=15m
 nix run .#notification-smoke -- --case all --output /tmp/panepals-report.json
 # Without Nix:
 python3 scripts/validation/notification-smoke.py \
@@ -226,6 +226,10 @@ Go version policy:
   nixpkgs supplies the patch. There is no override-coupled updater app.
 - A minor migration updates `go.mod` and the `go_1_26` selection together,
   then validates development, CI, package and release builds.
+
+Dependabot checks Go modules monthly with a seven-day cooldown. Review
+security updates separately. Dependency PRs can require a Nix hash update
+before CI passes.
 
 When changing Go dependencies, `go.mod`, `go.sum`, Go major.minor versions, or
 `vendorHash`:

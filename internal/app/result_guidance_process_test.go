@@ -20,8 +20,8 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 	sent, err := f.run(f.worker, "own request", "send-heredoc", "--config", f.config, "--to", "peer")
 	if err != nil || !sent.Success || sent.Self.UnreadCount == nil || *sent.Self.UnreadCount != 2 ||
 		sent.Self.InboundCount == nil || *sent.Self.InboundCount != 2 || sent.Self.OutboundCount == nil || *sent.Self.OutboundCount != 1 ||
-		!strings.Contains(sent.Instruction, "panepals pop") || !strings.Contains(sent.Instruction, "Own required responses remain") ||
-		strings.Contains(sent.Instruction, "Sent requests await responses") {
+		!strings.Contains(sent.Instruction, "panepals pop") || !strings.Contains(sent.Instruction, "Received requests lack exact reply references") ||
+		strings.Contains(sent.Instruction, "Sent requests lack exact reply references") {
 		t.Fatal("mixed post-send guidance", sent, err)
 	}
 	for remaining := 1; remaining >= 0; remaining-- {
@@ -39,7 +39,7 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 		if remaining == 0 {
 			empty, err := f.run(f.worker, "", "pop", "--config", f.config)
 			if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Self.InboundCount == nil || *empty.Self.InboundCount != 1 ||
-				!strings.Contains(empty.Instruction, "Own required responses remain") || strings.Contains(empty.Instruction, "panepals pop") {
+				!strings.Contains(empty.Instruction, "Received requests lack exact reply references") || strings.Contains(empty.Instruction, "panepals pop") {
 				t.Fatal("empty POP lost claimed reply obligation or suggested another POP", empty, err)
 			}
 		}
@@ -114,7 +114,7 @@ func TestPostOperationGuidanceTypedDecisions(t *testing.T) {
 			}
 			decision, err := f.decide(request, approve)
 			if err != nil || !decision.Success || decision.Self.UnreadCount == nil || *decision.Self.UnreadCount != 1 ||
-				!strings.Contains(decision.Instruction, "panepals pop") || strings.Contains(decision.Instruction, "Sent requests await responses") {
+				!strings.Contains(decision.Instruction, "panepals pop") || strings.Contains(decision.Instruction, "Sent requests lack exact reply references") {
 				t.Fatal("typed decision guidance", decision, err)
 			}
 			_ = cmd.Wait()
