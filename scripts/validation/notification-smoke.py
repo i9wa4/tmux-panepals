@@ -399,10 +399,16 @@ def run_case(case, terminal):
                 if len(visited) != 4:
                     raise RuntimeError("duplicate or missing notification claim")
                 report["claims"] = proofs
+                if not codex:
+                    # Both the four-hop rally and two concurrent exchanges
+                    # deliver two notices to each endpoint, even if one
+                    # terminal buffer contains both notices.
+                    for role in roles:
+                        lines = (evidence / (role + ".input.jsonl")).read_text().splitlines()
+                        received = sum(count_notices(json.loads(line)["text"]) for line in lines)
+                        if received != 2:
+                            raise RuntimeError(f"{role} received {received} notices, expected 2")
                 if case == "concurrent" and not codex:
-                    inputs = [json.loads(line)["text"] for line in (evidence / "builder.input.jsonl").read_text().splitlines()]
-                    if sum(count_notices(text) for text in inputs) != len(sends):
-                        raise RuntimeError("concurrent hints were incomplete, missing or pasted twice")
                     absorbed = json.loads((evidence / "builder.absorbed.json").read_text())
                     if absorbed["enter_count"] < 1:
                         raise RuntimeError("concurrent case did not exercise newline absorption")

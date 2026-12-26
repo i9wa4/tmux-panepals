@@ -38,6 +38,11 @@ Dispatch-audit lock admission waits up to ten seconds, also bounded by the
 original caller/approval deadline. It holds no workspace lock while waiting;
 failed admission or an audit write prevents execution.
 
+A `wait_timeout` reason distinguishes a missing decision at the deadline
+from approval expiring before execution. A dispatch audit failure prevents
+execution. A completion audit warning can accompany a successful command.
+Check the execution result before considering a retry.
+
 After authorization, a fresh interactive/login shell initializes normal
 startup files and first-prompt hooks in the approved cwd. A private PTY handles
 initialization and command stdin; there is no input forwarding. Separate pipes

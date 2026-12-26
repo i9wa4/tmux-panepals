@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from mail_fixture import read_archive, workspace_files
-from notice_evidence import count_notices, scope_summary
+from notice_evidence import NOTICE, count_notices, scope_summary
 from recursive_team.configuration import compile_config
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -394,6 +394,11 @@ def run_case(case):
             )
             role_evidence = evidence / session
             role_evidence.mkdir()
+            if fault_root and session == "team-root":
+                # Timeout zero can precede the first real delivery. Seed a
+                # separate trace so the diagnostic must count a known input.
+                control = {"text": "<!-- message start --> Hello, control! " + NOTICE + " <!-- end of message -->"}
+                (role_evidence / "control.input.jsonl").write_text(json.dumps(control) + "\n")
             if args.launch:
                 # Stub only model decisions/client execution. Production launch
                 # owns native panes/titles/env; submitted terminal input still

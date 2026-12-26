@@ -1,5 +1,11 @@
 # Review loop
 
+A parent coordinator sends an assignment to the child session's interface.
+The child coordinator matches it to an existing task on the shared board
+or records a new assignment if none exists. The child submits the result
+with its task ID and evidence. The parent checks the exact submission
+before accepting it or returning it for changes.
+
 The reviewer must see the original agreement and one task's changes without
 unrelated work on the same board. Local Git history provides the snapshots;
 there are no tags. The flow was run by hand in a throwaway folder (checked with
@@ -25,7 +31,8 @@ names contain spaces: quote every path.
 - Work: edit the task as often as useful. The board is shared, so it also shows
   unrelated tasks.
 - Submit: one edit writes the evidence and sets status In Review. That commit is
-  the submission. The submitter mails the acceptor two hashes: the previous
+  the submission. The submitter mails the acceptor the task ID and two hashes:
+  the previous
   decision commit (the last Return or Accept of this task, or the first
   assignment commit for a first submission) and the submitted commit. The mail
   is a notice, not the record.

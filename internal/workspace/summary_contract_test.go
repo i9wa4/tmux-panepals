@@ -227,6 +227,11 @@ func TestStatusSummaryEntryLimitBoundaryAndUnknown(t *testing.T) {
 	if err != nil || len(entries) != statusSummaryEntryLimit {
 		t.Fatalf("countable boundary: %d entries, %v", len(entries), err)
 	}
+	for i := 1; i < len(entries); i++ {
+		if previous, current := entries[i-1].Name(), entries[i].Name(); previous >= current {
+			t.Fatalf("status entry %d is out of filename order: %q before %q", i, previous, current)
+		}
+	}
 	name := fmt.Sprintf("m-%032x.md", statusSummaryEntryLimit)
 	if err := os.WriteFile(filepath.Join(box, name), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -261,6 +266,63 @@ func TestNodeSummaryPropagatesInvalidPopTime(t *testing.T) {
 	if node.Reason != "invalid POP receipt time" || node.LastPopAt != nil || node.InboundCount != nil || node.OutboundCount != nil ||
 		node.UnreadCount == nil || node.DraftCount == nil || node.FailedCount == nil {
 		t.Fatal(node)
+	}
+}
+
+func TestNodeSummaryUsesFilenameOrderWithinBoxes(t *testing.T) {
+	const lower = "Z-foreign-01.notice"
+	const higher = "a-receipt-01.pop.json"
+	for _, test := range []struct {
+		name  string
+		order []string
+	}{
+		{"lower filename created first", []string{lower, higher}},
+		{"higher filename created first", []string{higher, lower}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m := mailFixture(t)
+			request := sendMail(t, m)
+			claimStateMessage(t, m, "peer", request.ID)
+			read := filepath.Dir(mailPath(m, "peer", "read", request.ID))
+			for _, name := range test.order {
+				if err := os.WriteFile(filepath.Join(read, name), []byte("{}\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			summarize := func() NodeStatus {
+				t.Helper()
+				before := treeFacts(t, m.Store.StateRoot)
+				_, _, nodes, err := m.Summaries(context.Background(), mailRuntime("peer"), []string{"peer"})
+				if err != nil || len(nodes) != 1 {
+					t.Fatalf("mailbox summary: %+v, %v", nodes, err)
+				}
+				if after := treeFacts(t, m.Store.StateRoot); !reflect.DeepEqual(before, after) {
+					t.Fatal("mailbox summary modified saved files")
+				}
+				node := nodes[0]
+				if node.InboundCount != nil || node.OutboundCount != nil || node.LastPopAt != nil ||
+					node.UnreadCount == nil || *node.UnreadCount != 0 || node.DraftCount == nil || *node.DraftCount != 0 {
+					t.Fatalf("unexpected counts with an invalid read box: %+v", node)
+				}
+				return node
+			}
+			node := summarize()
+			if node.Reason != "unexpected mailbox entry" || node.FailedCount == nil || *node.FailedCount != 0 {
+				t.Fatalf("summary should report the lowest invalid filename in read: %+v", node)
+			}
+
+			failed := filepath.Dir(mailPath(m, "peer", "failed", request.ID))
+			if err := os.MkdirAll(failed, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(failed, "unusable.failure.json"), []byte("{}\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			node = summarize()
+			if node.Reason != "invalid failure evidence" || node.FailedCount != nil {
+				t.Fatalf("summary should report the later failing box: %+v", node)
+			}
+		})
 	}
 }
 
