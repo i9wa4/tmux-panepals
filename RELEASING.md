@@ -1,6 +1,6 @@
-# Release Process
+# Releasing
 
-## 1. Release Steps
+## 1. Release steps
 
 Release and skill-publish commands require an explicit release request from the
 user at the time of execution. Do not infer release intent from PR work, skill
@@ -8,7 +8,17 @@ validation, Waza readiness, or review follow-up. In those cases, stop at normal
 branch publication plus validation commands such as `nix run '.#skill-check'`
 or `gh skill publish skills --dry-run`.
 
-1. Commit all changes to main branch
+1. After the reviewed changes land on `main`, start with a clean working tree.
+
+   ```sh
+   git switch main
+   git pull --ff-only origin main
+   git status --short --branch
+   git log -1 --oneline
+   ```
+
+   Continue only if HEAD is the reviewed commit on origin/main, CI passed,
+   and there are no local changes.
 
 2. Run local pre-release checks:
 
@@ -19,16 +29,22 @@ or `gh skill publish skills --dry-run`.
    nix develop .#cd --command goreleaser check
    ```
 
-3. From the reviewed release commit, create and push only its annotated tag
-   (must match `v[0-9]*`). Confirm `HEAD` and the freshly fetched
-   `FETCH_HEAD` both match that commit before tagging:
+3. Check for local changes after the checks.
 
-   ```bash
-   git fetch origin main &&
-     test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" &&
-     git tag -a vX.Y.Z -m vX.Y.Z &&
-     git push --no-follow-tags origin refs/tags/vX.Y.Z:refs/tags/vX.Y.Z
+   ```sh
+   git status --short
    ```
+
+   If the output is empty, replace `vX.Y.Z` with the requested version.
+   Push only if tag creation succeeds.
+
+   ```sh
+   git tag vX.Y.Z
+   git push --no-follow-tags origin refs/tags/vX.Y.Z
+   ```
+
+   If the push fails, check the remote tag and workflow run before retrying.
+   Never move or delete a published tag.
 
 4. GitHub Actions validates the skills with `nix run '.#skill-check'`
 
@@ -42,14 +58,14 @@ exists. The tag-push release path validates the canonical
 the published Git tag and GitHub Release are
 enough for `gh skill install` to resolve versions.
 
-## 2. Version Behavior
+## 2. Version behavior
 
 - Tag must match `v[0-9]*` pattern (e.g., v0.2.0, v1.0.0)
 - Local builds: show `git-abc1234` (commit hash) - Nix limitation
 - GitHub Nix builds: show `vX.Y.Z` (semantic version) via `self.ref`
 - GitHub GoReleaser builds: show `vX.Y.Z` via `{{.Tag}}` ldflag
 
-## 3. Tag Ruleset
+## 3. Tag ruleset
 
 The active [release-tags](https://github.com/i9wa4/tmux-panepals/rules/15878339)
 ruleset protects `refs/tags/v*`. It allows new tags and keeps published tags
@@ -65,14 +81,14 @@ check the rulesets linked in the error. Once creation is allowed, verify the
 local tag still points to the reviewed commit and retry only the push in
 step 3.
 
-## 4. Manual Release Trigger
+## 4. Manual release trigger
 
 The release workflow can be run manually from the
 [Actions tab](https://github.com/i9wa4/tmux-panepals/actions/workflows/release.yml).
-Manual runs validate skills and run GoReleaser, but they do not publish skills
-because no tag ref is present.
+Select the existing release tag. Branch runs skip publication. Tag runs
+validate skills and run GoReleaser.
 
-## 5. Verify Release
+## 5. Verify release
 
 Check [Releases page](https://github.com/i9wa4/tmux-panepals/releases) for
 completion. A successful release has:

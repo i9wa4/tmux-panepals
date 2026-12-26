@@ -1,9 +1,9 @@
 # Contributing
 
-Follow the [design principles](../design/project-design-philosophy.md) when
+Follow the [design principles](docs/design/project-design-philosophy.md) when
 changing code, configuration, instructions or packaged assets.
 
-## 1. Local Checks
+## 1. Local checks
 
 After implementation work:
 
@@ -27,12 +27,12 @@ deterministic terminal drivers under `scripts/validation/`.
 
 For AI-led environment preparation, hypothesis selection, pane/log inspection
 and iterative debugging in a cloud environment, follow the
-[cloud development runbook](cloud-tmux-debugging.md).
+[cloud development runbook](docs/development/cloud-tmux-debugging.md).
 
 README is the product entry point;
-[quickstart](../../help/quickstart.md),
-[configuration reference](../../help/panepals-md.md)
-and [CLI specification](../../help/cli-spec.md) own current user contracts. Keep
+[quickstart](help/quickstart.md),
+[configuration reference](help/panepals-md.md)
+and [CLI specification](help/cli-spec.md) own current user contracts. Keep
 developer check commands, fixture matrices and evidence limits here or in the
 linked development/validation documents. Command HelpDocs live in `help/*.md`.
 Each canonical Skill package lives under `skills/<name>/`: `SKILL.md` owns
@@ -50,10 +50,10 @@ Validate maintained example configurations and their first exchange with
 These checks use the real parser, installed catalog metadata and isolated native
 mail flow. Mermaid presentation rendering is a separate check; explanatory
 README arrows are not valid routing configuration. See the dated
-[documentation validation note](../validation/982-documentation.md).
+[documentation validation note](docs/validation/982-documentation.md).
 
 Historical tracked task notes are indexed in the
-[retained evidence map](../validation/740-retired-task-artifacts.md).
+[retained evidence map](docs/validation/740-retired-task-artifacts.md).
 Record new public verification with its owning issue/PR or relevant document.
 
 Transport tests use isolated real tmux servers and private HOME/state. The
@@ -104,7 +104,7 @@ locally. The default policy, Skill metadata and test artifacts are
 PanePals-owned; no dotfiles checkout, installed Skill, client launcher or
 Logbook program is needed. These are fixed test actors, not a product task
 runtime or proof of model review. See the
-[recursive trial guide](../validation/recursive-sessions-trial-runbook.md) for
+[recursive trial guide](docs/validation/recursive-sessions-trial-runbook.md) for
 an explicit optional consumer-policy check. CLI commands and their flags do not
 change.
 
@@ -227,6 +227,10 @@ Go version policy:
 - A minor migration updates `go.mod` and the `go_1_26` selection together,
   then validates development, CI, package and release builds.
 
+Dependabot checks Go modules monthly with a seven-day cooldown. Review
+security updates separately. Dependency PRs can require a Nix hash update
+before CI passes.
+
 When changing Go dependencies, `go.mod`, `go.sum`, Go major.minor versions, or
 `vendorHash`:
 
@@ -310,7 +314,7 @@ Waza readiness and the publishing dry run. Run `nix fmt` after editing.
 Clients install complete directories directly from `skills/`.
 
 Do not use `gh skill publish --tag` in the tag-push release workflow. Release
-and tag procedures remain in [releasing.md](releasing.md), and require an
+and tag procedures remain in [Releasing](RELEASING.md), and require an
 explicit release request.
 
 ### 3.3. Deterministic trigger expectations
@@ -365,7 +369,7 @@ implicitly.
 
 ## 4. Invocation timing evidence
 
-Use the [diagnostic schema and procedure](../../help/invocation-diagnostics.md)
+Use the [diagnostic schema and procedure](help/invocation-diagnostics.md)
 to compare equivalent builds, configuration and workloads. The optional real-CLI
 benchmark owns its tmux socket, home, configuration and state; it needs no model
 service. Recorder/lock/failure tests run in Go, and process tests cover
@@ -375,7 +379,7 @@ Diagnostic failure never relaxes required execution audits.
 
 ## 5. Releases
 
-See [docs/development/releasing.md](releasing.md) for the release checklist and
+See [Releasing](RELEASING.md) for the release checklist and
 tag ruleset expectations.
 
 Current contract documents are distinct from dated validation reports and
@@ -384,9 +388,9 @@ compares wider workflows and proposes experiments; it is not a shipped task
 platform or an installation prerequisite. DeepWiki is supplementary, not the
 source of runtime contracts or test evidence.
 
-[agent-research]: ../research/891-agent-environment-comparison.md
+[agent-research]: docs/research/891-agent-environment-comparison.md
 
-Canonical agent instructions live in [AGENTS.md](../../AGENTS.md).
+Canonical agent instructions live in [AGENTS.md](AGENTS.md).
 
 The builtin standard-team case runs with no user configuration or installed
 personal Skills. It reuses the same deterministic terminal driver:
@@ -400,4 +404,4 @@ The actors' private state/scope files are fixture bookkeeping; this proves
 mail/editor mechanics and complete archived policy delivery, not autonomous
 role compliance or substantive model review. Canonical workflow ownership and
 migration boundaries are recorded in
-[the standard-team inventory](../design/standard-team-migration.md).
+[the standard-team inventory](docs/design/standard-team-migration.md).

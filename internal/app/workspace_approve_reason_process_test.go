@@ -251,7 +251,7 @@ func assertOneApprovalFixtureDecision(t *testing.T, f *publicApprovalFixture, id
 
 func assertDecisionTargets(t *testing.T, diagnostic, expected, rejected string) {
 	t.Helper()
-	prompt := regexp.MustCompile("panepals (?:approve|decline) --to ([^\\s]+)[^\\r\\n]*")
+	prompt := regexp.MustCompile(`panepals (?:approve|decline) --to ([^\s]+)[^\r\n]*`)
 	matches := prompt.FindAllStringSubmatch(diagnostic, -1)
 	count := strings.Count(diagnostic, "panepals approve ") + strings.Count(diagnostic, "panepals decline ")
 	if len(matches) != count || (expected == "" && count != 0) || (expected != "" && count == 0) {
