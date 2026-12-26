@@ -472,7 +472,7 @@ the archive and replies. Additional cases preserve the production-shaped
 numbered Markdown configuration. Optional real Codex TUI checks replace model
 decisions with a local fixed-response server; production never uses that API.
 
-Required integrated checks are `go test ./...`, `nix flake check`, `nix build`,
+Required integrated checks are `go test ./... -timeout=15m`, `nix flake check`, `nix build`,
 Go linting and skill validation. See the PR's validation results and CI for the
 exact tested revision and platform evidence. Claude model behavior is not
 asserted by terminal fixtures, and screen observations never prove
@@ -672,7 +672,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_screen_change_at": null
   },
   "markdown_absolute_path": "/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md",
-  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
+  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Received requests lack exact reply references (self.inbound_count), including unread requests. Answers sent separately may already cover the work. Check before acting. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
 }
 ```
 
@@ -718,7 +718,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_capture_at": null,
     "last_screen_change_at": null
   },
-  "instruction": "Sent requests await responses (self.outbound_count). Wait for a genuine reply while continuing any other work; do not resend, request status, or poll merely to clear this count.",
+  "instruction": "Sent requests lack exact reply references (self.outbound_count). A separate answer may already exist. Wait for a genuine reply only where still needed and continue independent work; do not resend, request status, or poll merely to clear this count.",
   "notification": {
     "status": "unknown",
     "pane": "%2",
