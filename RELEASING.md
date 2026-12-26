@@ -1,6 +1,6 @@
-# Release Process
+# Releasing
 
-## 1. Release Steps
+## 1. Release steps
 
 Release and skill-publish commands require an explicit release request from the
 user at the time of execution. Do not infer release intent from PR work, skill
@@ -51,14 +51,14 @@ exists. The tag-push release path validates the canonical
 the published Git tag and GitHub Release are
 enough for `gh skill install` to resolve versions.
 
-## 2. Version Behavior
+## 2. Version behavior
 
 - Tag must match `v[0-9]*` pattern (e.g., v0.2.0, v1.0.0)
 - Local builds: show `git-abc1234` (commit hash) - Nix limitation
 - GitHub Nix builds: show `vX.Y.Z` (semantic version) via `self.ref`
 - GitHub GoReleaser builds: show `vX.Y.Z` via `{{.Tag}}` ldflag
 
-## 3. Tag Ruleset
+## 3. Tag ruleset
 
 The active [release-tags](https://github.com/i9wa4/tmux-panepals/rules/15878339)
 ruleset protects `refs/tags/v*`. It allows new tags and keeps published tags
@@ -74,14 +74,14 @@ check the rulesets linked in the error. Once creation is allowed, verify the
 local tag still points to the reviewed commit and retry only the push in
 step 3.
 
-## 4. Manual Release Trigger
+## 4. Manual release trigger
 
 The release workflow can be run manually from the
 [Actions tab](https://github.com/i9wa4/tmux-panepals/actions/workflows/release.yml).
 Select the existing release tag. Branch runs skip publication. Tag runs
 validate skills and run GoReleaser.
 
-## 5. Verify Release
+## 5. Verify release
 
 Check [Releases page](https://github.com/i9wa4/tmux-panepals/releases) for
 completion. A successful release has:
