@@ -472,11 +472,11 @@ the archive and replies. Additional cases preserve the production-shaped
 numbered Markdown configuration. Optional real Codex TUI checks replace model
 decisions with a local fixed-response server; production never uses that API.
 
-Required integrated checks are `go test ./... -timeout=15m`, `nix flake check`, `nix build`,
-Go linting and skill validation. See the PR's validation results and CI for the
-exact tested revision and platform evidence. Claude model behavior is not
-asserted by terminal fixtures, and screen observations never prove
-comprehension.
+Required integrated checks are `go test ./... -timeout=15m`, `nix flake check`,
+`nix build`, Go linting and skill validation. See the PR's validation results
+and CI for the exact tested revision and platform evidence. Claude model
+behavior is not asserted by terminal fixtures, and screen observations never
+prove comprehension.
 
 ## 10. Complete interface and logging inventory
 
