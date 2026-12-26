@@ -164,7 +164,8 @@ resident collector, timer, per-client queue or implicit reader refresh exists.
 A supplemental refresh failure never changes committed message IDs, recovery
 IDs, claim paths, success/exit status or operation-local self. It emits a
 warning; it never puts delivered mail into failed, asks for resend, or
-re-executes effects.
+re-executes effects. A separate failure to collect `self` can leave counts
+unknown. Neither observation is a reason to repeat the operation.
 
 ## 6. Validation
 
