@@ -19,6 +19,7 @@ import (
 // workspaceCommand is deliberately limited to the file-first commands.
 // All identity and routing inputs are rechecked by the workspace operations.
 type workspaceCommand struct {
+	senderSkills []string
 	trace        *diagnostic.Recorder
 	topologyPath string
 	source       config.Source
@@ -238,7 +239,7 @@ func ValidateFlagDuplicates(fs *flag.FlagSet, args []string) error {
 		if option == nil {
 			continue
 		}
-		if seen[name] {
+		if seen[name] && name != "skill" {
 			return errors.New("duplicate option: --" + name)
 		}
 		seen[name] = true

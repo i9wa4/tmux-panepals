@@ -34,8 +34,6 @@ go.work.sum
 # Build output
 /tmux-a2a-postman
 /dist/*
-!/dist/skills/
-!/dist/skill-lists/
 
 # Nix
 .direnv/

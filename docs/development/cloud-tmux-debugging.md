@@ -7,7 +7,7 @@ decides what to change next. This procedure preserves those decisions; it does
 not make the whole investigation one fixed command or a new CI system.
 
 [AGENTS](../../AGENTS.md) owns development requirements.
-[Contributing](contributing.md) owns the full test matrix, flags and
+[Contributing](../../CONTRIBUTING.md) owns the full test matrix, flags and
 limitations. Use their current versions rather than copying an old session's
 tool paths, container names or checkout state.
 
@@ -171,6 +171,38 @@ use its explicit socket and pane IDs, never the user's default tmux server.
 Unknown delivery/input/execution outcomes remain unknown. Do not repair history,
 delete old mail, fabricate an acknowledgment or replay an uncertain side effect
 to make the experiment appear successful.
+
+### 3.1. Recover a stalled assignment
+
+Run
+`go test -v ./internal/app -run '^TestWorkspacePopAfterTreeMode$' -count=1`
+with tmux available. Check for a pass, since a skip supplies no runtime
+evidence. This fixture checks one delivery across two status reads and a claim
+after the fixture closes its own chooser. It cannot show that an agent notices a
+stall or decides correctly.
+
+For a separate coordinator exercise, use a disposable board, isolated team
+and local stand-ins for PRs and approvals. Give the coordinator only the
+objective, current records and ordinary mail. Keep expected answers out of
+its context. Send the output of `panepals help config heartbeat` as ordinary
+mail twice with no intervening change to the underlying assignment.
+
+1. Stop the coordinator after delegation, before receipt. Restart with
+   fresh context. Check that it finds the existing request and identifies
+   the recovery owner and action on the first review without resending.
+2. Record permission to test A, a hold on publishing A and independent
+   work B. Withhold the review notice for A. Check that the coordinator
+   finds the submission, retains the hold, reuses permission through
+   normal command review and advances B without asking the human again.
+3. Replace revision A1 with A2 and deliver a delayed approval for A1.
+   Verify that A2 stays pending. Supply a human-authored result for B
+   before the worker reports. Check that the coordinator verifies the
+   result, credits the human and avoids a second execution.
+
+Compare task history, mail IDs, approval requests and execution records
+before and after each pass. Count duplicate actions, reminders and human
+interventions. Report unknowns and distinguish a simulated restart from
+an interrupted process. Keep live model runs outside mandatory CI.
 
 ## 4. Optional real-client evidence
 

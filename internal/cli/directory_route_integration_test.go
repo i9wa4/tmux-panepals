@@ -284,8 +284,8 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	}
 	archive, err := os.ReadFile(**archiveResult.MarkdownPath)
 	if err != nil || !strings.Contains(string(archive), "re-registered builtin parent\n") ||
-		!strings.Contains(string(archive), "<!-- postman recipient context v1 -->") ||
-		!strings.Contains(string(archive), "### coordinator instructions") ||
+		!strings.Contains(string(archive), "<!-- postman recipient context v2 -->") ||
+		!strings.Contains(string(archive), "## coordinator instructions") ||
 		!strings.Contains(string(archive), "Team task coordinator; receives requests through the configured interface") {
 		t.Fatalf("CLI prior-built-in parent archive context: %v", err)
 	}
@@ -310,8 +310,8 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	}
 	secondArchive, err := os.ReadFile(**secondResult.MarkdownPath)
 	if err != nil || !strings.Contains(string(secondArchive), "mixed builtin parent second\n") ||
-		!strings.Contains(string(secondArchive), "<!-- postman recipient context v1 -->") ||
-		!strings.Contains(string(secondArchive), "### coordinator instructions") {
+		!strings.Contains(string(secondArchive), "<!-- postman recipient context v2 -->") ||
+		!strings.Contains(string(secondArchive), "## coordinator instructions") {
 		t.Fatalf("CLI mixed-built-in parent second archive context: %v", err)
 	}
 	bindingPath := filepath.Join(filepath.Dir(parentConfig), "binding.json")

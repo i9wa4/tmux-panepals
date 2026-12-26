@@ -4,6 +4,12 @@
 panepals pop [--config <absolute-path>]
 ```
 
+stdout is always JSON. A claim has a `message_id`. If `next_skill` is
+present, `markdown_absolute_path` is null. Run the command in `instruction`
+until it gives the archive path. A ready claim has the path directly.
+An empty POP has no message ID and a null path. After an error with an ID,
+resolve the reported problem and resume with `panepals skill load <id>`.
+
 No message ID, capture toggle or other positional argument is accepted. JSON:
 workspace, as_of, display_as_of, success, markdown_absolute_path, self; optional
 reason. A claimed message also has display_created_at from its validated
