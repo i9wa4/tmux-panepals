@@ -36,6 +36,13 @@ changes without claiming that they were saved.
    through the [review loop](review-loop.md). Keep a reply-only example out of
    the assigned queue.
 
+On delegation or restart, link the task to the verified source and the
+individual operation request ID when available. Check the latest decision
+and any narrower holds in the shared approval record. Reuse the decision
+within scope. If a reviewer cannot verify it, identify the missing evidence
+or governing requirement before retrying. Ask the human only for a decision
+the existing authorization does not cover.
+
 For example:
 
 - A verified request delegates a PR and tests for one repository. Proceed
