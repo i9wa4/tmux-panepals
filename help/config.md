@@ -92,8 +92,7 @@ This example refuses an existing destination. No command overwrites a user's
 configuration automatically.
 
 A complete custom file may explicitly direct a role/common section to read an
-embedded Skill such as `panepals skill subagent-review`, or explicitly
-select consumer-owned thin Skill metadata with the existing `skill_path` syntax.
+installed Skill selected by `skill_path`.
 The binary never silently adds builtin workflow policy/catalogs to a custom
 file.
 
