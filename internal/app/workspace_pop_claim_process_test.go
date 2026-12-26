@@ -253,7 +253,12 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 	if err != nil {
 		t.Skip("zsh unavailable")
 	}
-	output, err := exec.Command(shell, "-ic", command).Output()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, shell, "-ic", command)
+	cmd.Dir = f.home
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + f.home, "ZDOTDIR=" + f.home, "HISTFILE=" + filepath.Join(f.home, ".history")}
+	output, err := cmd.Output()
 	if err != nil {
 		t.Fatal("emitted command failed in an interactive shell", command, err)
 	}

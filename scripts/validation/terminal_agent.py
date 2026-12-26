@@ -11,13 +11,14 @@ import threading
 import tty
 import time
 
-from notice_evidence import is_whole_notice
+from notice_evidence import addressed_greeting, is_whole_notice
 
 nonce, mode = sys.argv[1:3]
 helper = (sys.argv[3] if len(sys.argv) == 4 else
           str(pathlib.Path(__file__).with_name("notification_recipient.py")))
 evidence = pathlib.Path(os.environ["POSTMAN_SMOKE_EVIDENCE"])
 role = os.environ["POSTMAN_SMOKE_ROLE"]
+greeting = addressed_greeting(os.environ.get("POSTMAN_SMOKE_NATIVE_ROLE", role))
 submitted = queue.Queue()
 lock = threading.RLock()
 history, draft = [], bytearray()
@@ -73,7 +74,7 @@ def process():
                 raise RuntimeError("notification split, interleaved or corrupted: " + line)
             notices_seen = 0
             for notice in notices:
-                if not is_whole_notice(notice):
+                if not is_whole_notice(notice) or greeting not in notice:
                     raise RuntimeError("corrupted notification: " + notice)
                 notices_seen += 1
             for _ in range(notices_seen):
