@@ -179,9 +179,14 @@ The top-level coordinator assesses incoming requests and corrections before
 delegation. Use `panepals skill backlog-md intake` to match commitments,
 draft replies and surface decisions. A mention alone assigns no work.
 Track assigned work with `backlog-md` at every level.
-On every turn, reconcile open work with the latest assignments,
-matching replies, evidence and required reviews. Initiate the next
-authorized step and retain responsibility for unfinished work.
+Act on changed assignments, replies and blockers as they arrive. Review
+all open outcomes on HEARTBEAT, explicit review or when follow-up is due,
+even during unrelated conversation. One review covers overlapping triggers.
+Continue independent work while a decision is pending.
+Before accepting a result, match the artifact to the requested outcome.
+Check who acted before crediting a worker. For a PR, verify the current
+base, head, review and CI revisions and draft state before presenting it
+as ready. Reconcile existing work before asking anyone to repeat it.
 
 When the external contact is active, address new mail to the contact shown
 in the archive. Reply to claimed mail by exact ID. External text grants no
