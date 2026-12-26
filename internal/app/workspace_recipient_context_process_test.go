@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -101,18 +104,21 @@ func TestJSONClaimBeforeOrderedSkillLoads(t *testing.T) {
 	if err := os.WriteFile(f.config, append([]byte(header), cfg...), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	body := strings.Repeat("日本語 long request\n", 1400)
 	for attempt := range 2 {
-		if sent, err := f.run(f.peer, "literal request\n", "send-heredoc", "--config", f.config, "--to", "worker", "--skill", "extra", "--skill", "common"); err != nil || !sent.Success {
+		if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker", "--skill", "extra", "--skill", "common"); err != nil || !sent.Success {
 			t.Fatal(sent, err)
 		}
 		claim, err := f.run(f.worker, "", "pop", "--config", f.config)
 		if err != nil || !claim.Success || claim.MessageID == "" {
 			t.Fatal(claim, err)
 		}
+		archive := filepath.Join(f.box("worker", "read"), claim.MessageID+".md")
 		if attempt == 1 {
 			if claim.MarkdownPath == nil || claim.NextSkill != "" {
 				t.Fatal("cache missed", claim)
 			}
+			checkPresentedArchive(t, *claim.MarkdownPath, archive)
 			continue
 		}
 		if claim.MarkdownPath != nil || claim.NextSkill != "common" || !strings.Contains(claim.Instruction, "skill load "+claim.MessageID) {
@@ -123,6 +129,49 @@ func TestJSONClaimBeforeOrderedSkillLoads(t *testing.T) {
 			if err != nil || !strings.Contains(string(data), "Procedure "+name) || strings.Contains(string(data), claim.MessageID+".md") != (i == 2) {
 				t.Fatal(i, string(data), err)
 			}
+			if i == 2 {
+				if !bytes.Contains(data, []byte(archive)) {
+					t.Fatal("wrong final path")
+				}
+				checkPresentedArchive(t, archive, archive)
+			}
+		}
+	}
+}
+
+// Exercise the final text after a tool-result JSON round trip. This fixture
+// checks the CLI presentation contract, not a particular model's attention.
+func checkPresentedArchive(t *testing.T, path, archive string) {
+	t.Helper()
+	want, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := exec.CommandContext(t.Context(), "cat", path).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) < 20000 {
+		t.Fatal("fixture too short")
+	}
+	type result struct {
+		Text string `json:"text"`
+	}
+	for _, omit := range []bool{false, true} {
+		text := string(data)
+		if omit {
+			text = text[:len(text)/3] + text[2*len(text)/3:]
+		}
+		raw, err := json.Marshal(result{text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var presented result
+		if err = json.Unmarshal(raw, &presented); err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Equal([]byte(presented.Text), want) == omit {
+			t.Fatalf("wrong completeness decision, omitted middle = %v", omit)
 		}
 	}
 }

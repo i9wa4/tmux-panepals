@@ -14,9 +14,9 @@ import (
 )
 
 type SkillPolicy struct {
-	Common   []string            `yaml:"common_skills"`
-	Roles    map[string][]string `yaml:"role_skills"`
-	Interval time.Duration       `yaml:"skill_reload_interval"`
+	Common   []string
+	Roles    map[string][]string
+	Interval time.Duration
 	roots    []skillCatalogSpec
 	path     string
 	builtin  bool
@@ -38,8 +38,20 @@ func (t WorkspaceTopology) Skills(path string) (SkillPolicy, error) {
 	if err != nil || !ok {
 		return p, err
 	}
-	if err = yaml.Unmarshal([]byte(strings.Join(lines[start+1:end], "\n")), &p); err != nil {
+	var settings struct {
+		Common   []string            `yaml:"common_skills"`
+		Roles    map[string][]string `yaml:"role_skills"`
+		Interval string              `yaml:"skill_reload_interval"`
+	}
+	if err = yaml.Unmarshal([]byte(strings.Join(lines[start+1:end], "\n")), &settings); err != nil {
 		return p, err
+	}
+	p.Common, p.Roles = settings.Common, settings.Roles
+	if settings.Interval != "" {
+		p.Interval, err = time.ParseDuration(settings.Interval)
+		if err != nil {
+			return p, fmt.Errorf("invalid skill_reload_interval: %w", err)
+		}
 	}
 	if p.Interval < 0 {
 		return p, errors.New("negative skill_reload_interval")

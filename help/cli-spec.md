@@ -238,7 +238,8 @@ produce no action based on an unknown fact. A pending external decision retains
 its channel-specific procedure and takes precedence over generic waiting. These
 instructions do not claim that the underlying human task is complete.
 
-A successful claim returns the absolute existing final Markdown path. Empty
+A ready claim returns the absolute Markdown path. While loads remain,
+`message_id` and `next_skill` accompany a null path and an instruction. Empty
 POP succeeds with a null path and unchanged last_pop_at. Read the complete
 Markdown through EOF: sender, identity and reply guidance come from that file,
 not repeated message bodies/receipt paths in JSON. Respond to the mail actually
@@ -500,7 +501,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | `--config`                                                                   | Keep one absolute override, before or after the command              | Operators/fixtures need explicit topology; defaults are cwd-independent                  |
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
 | `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
-| `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; thin Skills select installed topics         |
+| `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; Skills use configured roots                 |
 | `version`, top-level `--version`                                             | Keep compact name/version/commit JSON                                | Operators need the actual installed revision                                             |
 | Bare executable                                                              | Keep usage display, no mutation                                      | No implicit startup operation                                                            |
 | Duplicate/unknown flags and extra positionals                                | Reject before mail publication/execution                             | No last-value-wins decisions or hidden compatibility branches                            |

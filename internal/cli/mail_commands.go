@@ -99,6 +99,10 @@ func RunWorkspacePop(args []string) (retErr error) {
 	}
 	c = &opened
 	c.attachDiagnostic(ctx, trace)
+	policy, err := c.topology.Skills(c.topologyPath)
+	if err != nil {
+		return err
+	}
 	out.RefreshEligible = true
 	mailSpan := trace.Start("mail_operation")
 	var claim *workspace.Claimed
@@ -122,6 +126,15 @@ func RunWorkspacePop(args []string) (retErr error) {
 		out.Instruction = c.loadInstruction(out.MessageID)
 		if err != nil {
 			return err
+		}
+		names, loadErr := requiredSkills(policy, claim.Message)
+		if loadErr != nil {
+			return loadErr
+		}
+		if len(names) == 0 {
+			path = &claim.Path
+			out.Instruction = popReadInstruction(claim.Path, os.Getenv)
+			return nil
 		}
 		_, next, loadErr := c.advanceSkills(ctx, out.MessageID, nil)
 		out.NextSkill = next

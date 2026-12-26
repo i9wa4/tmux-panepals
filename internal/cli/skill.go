@@ -81,11 +81,7 @@ func (c workspaceCommand) advanceSkills(ctx context.Context, id string, out io.W
 	}
 	err = c.mail.WithSkillClaim(ctx, c.boundRuntime(), id, func(dir *os.Root, b workspace.Binding, claim workspace.Claimed) error {
 		path = claim.Path
-		var extra []string
-		if a := claim.Message.Context; a != nil && a.Skills != "" {
-			extra = strings.Split(a.Skills, ",")
-		}
-		names, err := policy.Required(b.Role, extra)
+		names, err := requiredSkills(policy, claim.Message)
 		if err != nil {
 			return err
 		}
@@ -104,4 +100,12 @@ func addSkill(names *[]string, name string) error {
 	}
 	*names = append(*names, name)
 	return nil
+}
+
+func requiredSkills(policy config.SkillPolicy, msg workspace.Message) ([]string, error) {
+	var extra []string
+	if a := msg.Context; a != nil && a.Skills != "" {
+		extra = strings.Split(a.Skills, ",")
+	}
+	return policy.Required(msg.To, extra)
 }
