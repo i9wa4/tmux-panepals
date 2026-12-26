@@ -172,6 +172,76 @@ Unknown delivery/input/execution outcomes remain unknown. Do not repair history,
 delete old mail, fabricate an acknowledgment or replay an uncertain side effect
 to make the experiment appear successful.
 
+### 3.1. Recover a stalled assignment
+
+Run `go test -v ./internal/app -run '^TestTreeModePreservesPendingRequest real-client evidence
+
+The deterministic terminal agents exercise actual tmux input, Enter handling and
+recipient CLI work. The optional `--agent codex` path instead runs a real Codex
+TUI with a local Responses server making fixed decisions. See Contributing for
+its command and supported cases. This checks the real editor/tool path without
+an account; it does not test the reasoning of a real model.
+
+Record the actual client version when using that optional path. Do not infer
+Claude Code behavior from a Codex result, or change generic transport to depend
+on one client's screen layout. Authenticated `--mode live` is a separate,
+explicitly selected experiment; it is not needed to validate the notification
+protocol and is never an automatic fallback.
+
+## 5. Turn a finding into a bounded change
+
+Keep the smallest probe that demonstrates the defect. Where it represents a
+stable product invariant, turn it into a focused regression that fails on the
+old behavior and passes on the fix. Exploratory captures, environment recovery
+and AI judgment can remain in this runbook/evidence record rather than becoming
+another test framework. Keep recipient-owned POP, full reading and exact replies
+mandatory when adjusting fixtures.
+
+Stage new files so Nix sees them, then run the required checks:
+
+```sh
+nix flake check --print-build-logs
+nix build --print-build-logs
+```
+
+Use Contributing for dependency-specific checks, formatting, lint, skills and
+publication dry-runs. Verify the latest pushed head's Linux/macOS CI; an older
+green run does not validate a follow-up commit. For downstream Nix consumers,
+also check the actual pinned source and integration suite. A source PR, merged
+upstream fix and installed binary are distinct states.
+
+Stop the investigation when the hypothesis is resolved and the required checks
+pass. Report the source/binary revisions, exercised fixture/client modes,
+observable result, meaningful limitations and any remaining adoption step.
+ -count=1`
+with tmux available. Check for a pass, since a skip supplies no runtime
+evidence. This fixture checks one delivery across two status reads and a
+claim after the fixture closes its own chooser. It cannot show that an
+agent notices a stall or decides correctly.
+
+For a separate coordinator exercise, use a disposable board, isolated team
+and local stand-ins for PRs and approvals. Give the coordinator only the
+objective, current records and ordinary mail. Keep expected answers out of
+its context. Send the output of `panepals help config heartbeat` as ordinary
+mail twice with no intervening change to the underlying assignment.
+
+1. Stop the coordinator after delegation, before receipt. Restart with
+   fresh context. Check that it finds the existing request and identifies
+   the recovery owner and action on the first review without resending.
+2. Record permission to test A, a hold on publishing A and independent
+   work B. Withhold the review notice for A. Check that the coordinator
+   finds the submission, retains the hold, reuses permission through
+   normal command review and advances B without asking the human again.
+3. Replace revision A1 with A2 and deliver a delayed approval for A1.
+   Verify that A2 stays pending. Supply a human-authored result for B
+   before the worker reports. Check that the coordinator verifies the
+   result, credits the human and avoids a second execution.
+
+Compare task history, mail IDs, approval requests and execution records
+before and after each pass. Count duplicate actions, reminders and human
+interventions. Report unknowns and distinguish a simulated restart from
+an interrupted process. Keep live model runs outside mandatory CI.
+
 ## 4. Optional real-client evidence
 
 The deterministic terminal agents exercise actual tmux input, Enter handling and
