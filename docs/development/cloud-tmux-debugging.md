@@ -174,11 +174,12 @@ to make the experiment appear successful.
 
 ### 3.1. Recover a stalled assignment
 
-Run `go test -v ./internal/app -run '^TestTreeModePreservesPendingRequest$' -count=1`
+Run
+`go test -v ./internal/app -run '^TestTreeModePreservesPendingRequest$' -count=1`
 with tmux available. Check for a pass, since a skip supplies no runtime
-evidence. This fixture checks one delivery across two status reads and a
-claim after the fixture closes its own chooser. It cannot show that an
-agent notices a stall or decides correctly.
+evidence. This fixture checks one delivery across two status reads and a claim
+after the fixture closes its own chooser. It cannot show that an agent notices a
+stall or decides correctly.
 
 For a separate coordinator exercise, use a disposable board, isolated team
 and local stand-ins for PRs and approvals. Give the coordinator only the
