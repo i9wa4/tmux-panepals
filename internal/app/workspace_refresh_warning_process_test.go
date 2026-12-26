@@ -23,10 +23,10 @@ func TestWorkspacePopAndOtherResultsSurviveRefreshTimeout(t *testing.T) {
 			switch op {
 			case "pop":
 				sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker")
-				if err != nil || sent.MessageID == "" {
+				if err != nil || !sent.Success {
 					t.Fatal(sent, err)
 				}
-				id = sent.MessageID
+				id = f.sent("peer", body).ID
 				args = []string{"pop", "--config", f.config}
 				body = ""
 			case "execute", "failed exit":
@@ -86,8 +86,15 @@ exec "$REAL_TMUX" "$@"
 				if got.MarkdownPath == nil || got.MessageID != id || readProtocolArchive(t, *got.MarkdownPath).ID != id || !strings.HasPrefix(got.Instruction, "Read the complete file") || strings.Contains(got.Instruction, "pop` again") {
 					t.Fatal(got)
 				}
-			} else if got.Instruction != "" || (op == "send" && got.MessageID != f.sent("worker", body).ID) {
+			} else if got.Instruction != "" {
 				t.Fatal(got)
+			}
+			if op == "send" {
+				sent := f.sent("worker", body)
+				delivered := readProtocolArchive(t, filepath.Join(f.box("peer", "inbox"), sent.ID+".md"))
+				if delivered.ID != sent.ID || delivered.Body != body {
+					t.Fatal("delivery changed during refresh", delivered)
+				}
 			}
 		})
 	}
