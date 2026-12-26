@@ -23,8 +23,8 @@ class RecursiveConfigurationTests(unittest.TestCase):
         self.assertIn("recursive-messenger-EOF", sections["messenger"])
 
     def test_policy_comparison_allows_heading_depth_but_not_lost_text_or_code(self):
-        source = "### Contract\nComplete instructions through EOF.\n````markdown\n# literal heading\n```\n## still literal\n````\n"
-        rendered = source.replace("### Contract", "#### Contract")
+        source = "### 6.2. Contract\nComplete instructions through EOF.\n````markdown\n# literal heading\n```\n## still literal\n````\n"
+        rendered = source.replace("### 6.2. Contract", "#### Contract")
         self.assertEqual(policy_text(source), policy_text(rendered))
         for broken in [rendered.replace("through EOF.", ""),
                        rendered.replace("# literal heading", "literal heading"),

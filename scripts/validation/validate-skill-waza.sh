@@ -44,7 +44,7 @@ append_skill_for_path() {
 
   path=${path#./}
   case "$path" in
-  skills/*/* | dist/skills/*/*)
+  skills/*/*)
     skill_root=${path%%/*}
     rest=${path#*/}
     skill_name=${rest%%/*}

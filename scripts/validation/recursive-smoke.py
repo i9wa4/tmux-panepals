@@ -423,7 +423,7 @@ def run_case(case):
                 (fixture_bin / "claude").symlink_to(stub.name)
                 # Avoid host login files resetting PATH to real installed AIs.
                 shell = fixture_bin / "bash"
-                shell.write_text("#!/bin/sh\ncase \"$1\" in -lic) shift; set -- -ic \"$@\" ;; -il) shift; set -- -i \"$@\" ;; esac\nexport PATH="
+                shell.write_text("#!/bin/sh\ncase \"$1\" in -il) shift; set -- -i \"$@\" ;; esac\nexport PATH="
                                  + shlex.quote(str(fixture_bin) + os.pathsep + env["PATH"])
                                  + "\nexec " + shlex.quote(env["SHELL"])
                                  + " --noprofile --norc \"$@\"\n")

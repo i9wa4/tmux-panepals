@@ -1,4 +1,14 @@
 ---
+skill_path: ["~/.agents/skills", "~/.claude/skills", "~/.codex/skills"]
+skill_reload_interval: 15m
+common_skills: [stay-lazy]
+role_skills:
+  coordinator: [backlog-md, development-workflow]
+  builder: [development-workflow, git-github-operations]
+  builder-alt: [development-workflow, git-github-operations]
+  review-lead: [subagent-review]
+  review-peer: [subagent-review]
+  approver: [panepals-records]
 presets:
   dev:
     columns:
@@ -6,43 +16,43 @@ presets:
           - {title: editor}
       - panes:
           - role: agent
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-sol --config model_reasoning_effort=medium
   env-a:
     columns:
       - panes:
           - role: messenger
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: coordinator
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
           - role: builder
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium
           - role: builder-alt
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium
       - panes:
           - role: approver
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: review-lead
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
           - role: review-peer
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
   env-b:
     columns:
       - panes:
           - role: messenger
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: coordinator
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
           - role: builder
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model sonnet --effort medium
           - role: builder-alt
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=medium
       - panes:
           - role: approver
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6-luna --config model_reasoning_effort=high
           - role: review-lead
-            command: "claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model \"opus[1m]\" --effort medium"
+            command: claude --allow-dangerously-skip-permissions --dangerously-skip-permissions --model "opus[1m]" --effort medium
           - role: review-peer
-            command: "codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high"
+            command: codex --yolo --no-alt-screen --no-daemon --model gpt-6.2-sol --config model_reasoning_effort=high
 ---
 
 # Standard PanePals team
@@ -77,7 +87,7 @@ graph LR
 
 ## 2. `common_template`
 
-Follow the `stay-lazy` skill throughout the work (`panepals skill stay-lazy`).
+Apply `stay-lazy` throughout the work.
 
 Respect existing user authorization, task scope, repository instructions and
 runtime permissions. Do not ask again for already authorized actions.
@@ -96,7 +106,7 @@ IDs; never wrap it in `execute-heredoc`. Execution requests use
 `approve` or `decline`. Follow the archive guidance for
 external mail. Use `send-heredoc` for exact-ID replies. Run other shell
 commands through `execute-heredoc`, except direct `cat` of the exact archive
-path returned by your own successful `pop`. If a local command rule blocks an
+path from your `pop` or `skill load`. If a local command rule blocks an
 ordinary direct send, report the rule and only the sanitized command name
 (`panepals send-heredoc`), omitting arguments, heredoc body, secrets
 and private paths. Do not switch to execution.
@@ -115,7 +125,7 @@ Peer review coordinator for cases shared by review-lead.
 
 ### 3.2. Contract
 
-Use the `subagent-review` skill (`panepals skill subagent-review`) as a peer
+Use the `subagent-review` skill as a peer
 coordinator with review-lead's review brief. Return your perspective reports and
 any gaps to review-lead.
 
@@ -127,7 +137,7 @@ Review coordinator for cases received from coordinator.
 
 ### 4.2. Contract
 
-Use the `subagent-review` skill (`panepals skill subagent-review`) as the case
+Use the `subagent-review` skill as the case
 coordinator.
 When review-peer is part of the active team, request an equivalent peer review
 using the same review brief.
@@ -168,7 +178,7 @@ coordinators own their detailed execution and tracking.
 The top-level coordinator assesses incoming requests and corrections before
 delegation. Use `panepals skill backlog-md intake` to match commitments,
 draft replies and surface decisions. A mention alone assigns no work.
-Track assigned work with `panepals skill backlog-md` at every level.
+Track assigned work with `backlog-md` at every level.
 On every turn, reconcile open work with the latest assignments,
 matching replies, evidence and required reviews. Initiate the next
 authorized step and retain responsibility for unfinished work.
@@ -182,14 +192,22 @@ original objective, criteria, constraints, decisions, authorization provenance
 and supporting references. The top-level coordinator is the single writer of
 the shared `approvals.md`; approvers consult it for current decisions.
 
-When planning parallel child work, apply `development-workflow`
-(`panepals skill development-workflow`). Before delegation, record the parallel
-purpose, required coverage or selection rule, accountable owner and expected
-final evidence in the existing plan or task record.
+When planning parallel child work, apply `development-workflow`. Before
+delegation, record the parallel purpose, required coverage or selection rule,
+accountable owner and expected final evidence in the existing plan or task
+record.
 
-Delegate implementation, investigation and verification to builder. Assign
-builder-alt independent read-only work or a separately owned primary scope.
-Keep editing scopes separate. Use the configured interface and immediate
+Delegate implementation, investigation, verification and repository or GitHub
+changes to builder. Limit direct Git and GitHub work to coordination records
+and read-only checks needed to manage or accept the assignment.
+
+Use `--skill` for additional installed procedures the recipient needs beyond
+their role defaults. For example, attach `technical-writing` for documentation
+or `external-references` for research when available. Consider verification
+and delivery as well as the initial task.
+
+Assign builder-alt independent read-only work or a separately owned primary
+scope. Keep editing scopes separate. Use the configured interface and immediate
 parent/child routes; preserve the correlated return route.
 
 Send reviews to the local review-lead when present in the active team.
@@ -218,7 +236,7 @@ Command approval owner for execute-heredoc and approval-policy questions.
 Follow `help approve` for execution decisions.
 Check the requester's configured role and assigned scope.
 
-Use `panepals-records` (`panepals skill panepals-records`) to consult the shared
+Use `panepals-records` to consult the shared
 approval record.
 Apply human authorization supplied with the request or recorded there
 within its stated scope and conditions.
