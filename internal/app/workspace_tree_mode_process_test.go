@@ -4,7 +4,7 @@ import "testing"
 
 // The fixture owns the pane and exits its own chooser. A real operator
 // must establish ownership before touching a blocked recipient.
-func TestTreeModePreservesPendingRequest(t *testing.T) {
+func TestWorkspacePopAfterTreeMode(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	f.tmux("choose-tree", "-t", f.worker)
 	mode := func() string {
