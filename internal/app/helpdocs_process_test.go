@@ -23,7 +23,10 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	custom := filepath.Join(project, "custom-panepals.md")
-	if err := os.WriteFile(custom, []byte("A different user configuration."), 0o600); err != nil {
+	if err := os.WriteFile(custom, []byte("---\nskill_path: catalog\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(project, "catalog"), os.DirFS("../../skills")); err != nil {
 		t.Fatal(err)
 	}
 	shadowDir := filepath.Join(project, "references")
@@ -78,27 +81,23 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	if _, diagnostic, err := run("help", "missing-installed-topic"); err == nil || !bytes.Contains(diagnostic, []byte("unknown help topic")) {
 		t.Fatal("missing topic lacked an actionable error", string(diagnostic), err)
 	}
-	intro, err := helpdocs.Read("skills")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tierList, err := helpdocs.SkillList()
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantCatalog := append(append(append([]byte{}, intro...), '\n'), tierList...)
 	catalog, diagnostic, err := run("skill")
-	if err != nil || !bytes.Equal(catalog, wantCatalog) || len(diagnostic) != 0 || !bytes.Contains(catalog, []byte("panepals skill panepals-send-message")) || !bytes.Contains(catalog, []byte("- `panepals-send-message` (core)")) {
-		t.Fatalf("bare skill did not show embedded catalog: %s %s (%v)", catalog, diagnostic, err)
+	if err != nil || !bytes.Contains(catalog, []byte("panepals-send-message")) {
+		t.Fatal(string(diagnostic), err)
 	}
-	for _, name := range helpdocs.SkillNames() {
-		want, err := helpdocs.ReadSkill(name)
+	packages, err := filepath.Glob("../../skills/*/SKILL.md")
+	if err != nil || len(packages) == 0 {
+		t.Fatal(packages, err)
+	}
+	for _, path := range packages {
+		name := filepath.Base(filepath.Dir(path))
+		want, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		out, diagnostic, err := run("skill", name)
 		if err != nil || !bytes.Equal(out, want) {
-			t.Fatalf("embedded Skill %s: %s (%v)", name, diagnostic, err)
+			t.Fatalf("installed Skill %s: %s (%v)", name, diagnostic, err)
 		}
 	}
 	for _, item := range []struct{ name, link string }{{"panepals-send-message", "references/sending.md"}, {"panepals-records", "references/records.md"}} {
@@ -108,14 +107,14 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 		}
 	}
 	for _, item := range []struct{ name, ref string }{{"panepals-records", "records"}, {"subagent-review", "reviewer-code"}, {"panepals-send-message", "sending"}, {"git-github-operations", "sharing"}} {
-		want, err := fs.ReadFile(helpdocs.Assets(), "skills/"+item.name+"/references/"+item.ref+".md")
+		want, err := os.ReadFile("../../skills/" + item.name + "/references/" + item.ref + ".md")
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, ref := range []string{item.ref, item.ref + ".md", "references/" + item.ref + ".md"} {
 			out, diagnostic, err := run("skill", item.name, ref)
 			if err != nil || !bytes.Equal(out, want) || len(diagnostic) != 0 {
-				t.Fatalf("embedded reference %s/%s: %s (%v)", item.name, ref, diagnostic, err)
+				t.Fatalf("installed reference %s/%s: %s (%v)", item.name, ref, diagnostic, err)
 			}
 		}
 	}
@@ -146,12 +145,12 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	for _, ref := range []string{"..", "/tmp/records.md", "references/records", "./references/records.md", "references/../records.md", "references/./records.md", "references\\records.md", "references/%2e%2e/records.md", "other/records.md", "references/other/records.md", "records.md.md", "missing.md", custom} {
 		_, diagnostic, err := run("skill", "panepals-records", ref)
 		if err == nil || !bytes.Contains(diagnostic, []byte("<stem>.md")) || !bytes.Contains(diagnostic, []byte("records")) {
-			t.Fatalf("invalid embedded reference %q lacked guidance: %s (%v)", ref, diagnostic, err)
+			t.Fatalf("invalid installed reference %q lacked guidance: %s (%v)", ref, diagnostic, err)
 		}
 	}
 	_, diagnostic, err = run("skill", "panepals-send-message", "missing.md")
 	if err == nil || !bytes.Contains(diagnostic, []byte("outcomes")) || !bytes.Contains(diagnostic, []byte("sending")) || !bytes.Contains(diagnostic, []byte("waiting")) || !bytes.Contains(diagnostic, []byte("references/<stem>.md")) {
-		t.Fatalf("selected package error did not list embedded references and forms: %s (%v)", diagnostic, err)
+		t.Fatalf("selected package error did not list installed references and forms: %s (%v)", diagnostic, err)
 	}
 	if !reflect.DeepEqual(before, statusTree(t, home)) {
 		t.Fatal("help/Skill reads or rejected operations created files")
@@ -278,7 +277,7 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 		t.Fatal("CLI specification source executed outside the request", err)
 	}
 
-	skill, err := helpdocs.ReadSkill("panepals-send-message")
+	skill, err := os.ReadFile("../../skills/panepals-send-message/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,9 +1,9 @@
 # CLI specification
 
 This is the canonical input/output contract for the file-first CLI established
-in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937). CLI help and
-Skill references each have one Markdown editing source embedded in the binary.
-Stable thin Skills select the relevant installed help topic.
+in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937). CLI Help ships with the binary. Procedures live in installed Skill packages.
+See `help pop` for JSON claims awaiting `skill load <message-id>` and
+`help send-heredoc` for repeatable `--skill` selections.
 
 ## 1. Commands and common rules
 
@@ -21,7 +21,7 @@ Stable thin Skills select the relevant installed help topic.
 | `decline`                  | Send rejection for one claimed execution request             |
 | `help [topic [reference]]` | Explain commands without initializing workspace state        |
 | `version`                  | Print name, version and commit as JSON                       |
-| `skill [name [reference]]` | Read an embedded Skill or reference                          |
+| `skill [name [reference]]` | Read an installed Skill or reference                          |
 
 `help` and command help read Markdown directly without configuration, tmux,
 credentials, extraction or runtime mutation. `help <name>` and
@@ -536,7 +536,7 @@ its archive. A notification never exposes the body.
 | Child stdout/stderr and exit                                              | Keep distinct streams; only final execution JSON/progress uses stderr                                                       |
 | `executed`, `exit_code`, `approval`                                       | Separate run/no-run/uncertain outcome and reviewer's reason from system failure                                             |
 | Emoji error prefix and repeated command error text                        | Remove after structured errors; retain a single diagnostic for global/unknown commands or broken output                     |
-| Help/error workflow dumps                                                 | Keep scoped command and workflow topics in embedded canonical Markdown; thin Skills point to them                           |
+| Help/error workflow dumps                                                 | Keep scoped command and workflow topics in embedded canonical Markdown; install complete workflow packages                           |
 
 ### 10.3. Every log and persisted record destination
 

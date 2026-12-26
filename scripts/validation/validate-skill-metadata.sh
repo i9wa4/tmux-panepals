@@ -126,7 +126,7 @@ while IFS= read -r skill; do
   if [ -z "$description" ]; then
     fail "$skill" "frontmatter missing description"
   else
-    case "$description" in
+    case "${description//DO NOT USE FOR:/}" in
     *"USE FOR:"*) ;;
     *)
       fail "$skill" "description must include USE FOR: discovery text"

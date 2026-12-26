@@ -37,9 +37,7 @@ developer check commands, fixture matrices and evidence limits here or in the
 linked development/validation documents. Command HelpDocs live in `help/*.md`.
 Each canonical Skill package lives under `skills/<name>/`: `SKILL.md` owns
 metadata and full workflow content; `references/`, `scripts/` and `evals/`
-contain needed package resources and fixtures. The binary embeds the authored
-packages. `dist/skills/<name>/SKILL.md` is the generated tracked discovery
-entry. Command HelpDocs live under `help/*.md`.
+contain needed package resources and fixtures. Install each directory intact. Command HelpDocs live under `help/*.md`.
 `config/` owns bundled
 configuration assets. `docs/` holds design, research, development, validation
 and license records. Test-only configurations live in `testdata/config/`.
@@ -296,7 +294,7 @@ on a developer's HOME. Ignored generated files such as
 
 ## 3. Agent Skills
 
-### 3.1. Edit, generate and read
+### 3.1. Edit and read
 
 Keep CLI/configuration specifications in `help/`, canonical full procedures in
 `skills/<name>/`, and the actual default configuration in `config/panepals.md`.
@@ -304,37 +302,12 @@ Edit source `skills/<name>/SKILL.md` and required package resources. Read an
 entry or Markdown reference with `panepals skill <name> [reference]`;
 command help remains `panepals help <topic>`.
 
-After a source header or inventory change, regenerate and stage distribution
-before Nix checks:
-
-```sh
-nix run .#generate-skills
-git add skills dist/skills
-nix run .#generate-skills -- --check
-nix run .#skill-check
-```
-
-The generator preserves source frontmatter and emits one fixed line:
-`Read and follow panepals skill <name>.` Body/reference/helper-only
-edits do not alter a thin entry. Normal generation removes obsolete generated
-entries; `--check` rejects stale, missing or extra entries. The commit hook
-regenerates changed entries; CI checks them. `skill-check` validates metadata,
-Waza readiness and a GitHub publishing dry-run. No publish or release is
-implied by checks.
-
-All Markdown, including source, distribution, references, configuration and
-fixtures, is covered by formatting checks. Run `nix fmt` after generation.
-Vale and Harper remain advisory.
+Stage the authored packages and run `nix run .#skill-check` for metadata,
+Waza readiness and the publishing dry run. Run `nix fmt` after editing.
 
 ### 3.2. Distribution
 
-A binary build embeds all seven complete canonical Skill packages. The same
-revision tracks seven thin `dist/skills` entries for installation by a client or
-declarative consumer. Pin the binary and distribution to one immutable revision.
-Each Skill's tier (core or optional) is set in `skills/tiers.json`; the
-generator writes one install list per tier under `dist/skill-lists/`, and
-`--check` rejects stale lists. A new Skill needs a tier before it builds.
-Builds and validation do not modify live client directories or user config.
+Clients install complete directories directly from `skills/`.
 
 Do not use `gh skill publish --tag` in the tag-push release workflow. Release
 and tag procedures remain in [releasing.md](releasing.md), and require an

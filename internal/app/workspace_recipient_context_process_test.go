@@ -80,3 +80,49 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 		t.Fatal("exact reply lost recipient policy or created a new obligation", reply)
 	}
 }
+
+func TestJSONClaimBeforeOrderedSkillLoads(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	root := filepath.Dir(f.config)
+	for _, name := range []string{"common", "role", "extra"} {
+		dir := filepath.Join(root, "installed", name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: "+name+"\ndescription: fixture\n---\nProcedure "+name+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := os.ReadFile(f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header := "---\nskill_path: installed\ncommon_skills: [common]\nrole_skills: {worker: [role]}\n---\n"
+	if err := os.WriteFile(f.config, append([]byte(header), cfg...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := range 2 {
+		if sent, err := f.run(f.peer, "literal request\n", "send-heredoc", "--config", f.config, "--to", "worker", "--skill", "extra", "--skill", "common"); err != nil || !sent.Success {
+			t.Fatal(sent, err)
+		}
+		claim, err := f.run(f.worker, "", "pop", "--config", f.config)
+		if err != nil || !claim.Success || claim.MessageID == "" {
+			t.Fatal(claim, err)
+		}
+		if attempt == 1 {
+			if claim.MarkdownPath == nil || claim.NextSkill != "" {
+				t.Fatal("cache missed", claim)
+			}
+			continue
+		}
+		if claim.MarkdownPath != nil || claim.NextSkill != "common" || !strings.Contains(claim.Instruction, "skill load "+claim.MessageID) {
+			t.Fatal(claim)
+		}
+		for i, name := range []string{"common", "role", "extra"} {
+			data, err := f.child(t.Context(), f.worker, "--config", f.config, "skill", "load", claim.MessageID).Output()
+			if err != nil || !strings.Contains(string(data), "Procedure "+name) || strings.Contains(string(data), claim.MessageID+".md") != (i == 2) {
+				t.Fatal(i, string(data), err)
+			}
+		}
+	}
+}

@@ -124,7 +124,9 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 				externalLabel = "external contact"
 			}
 		}
-		return renderRecipientContextDirectoryWithNoticeAtLocation(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice, externalLabel, time.Local), nil
+		archive := renderRecipientContextDirectoryWithNoticeAtLocation(recipientPolicy, topology, path, name, msg, currentInterfaces, directoryNotice, externalLabel, time.Local)
+		archive.Skills = strings.Join(c.senderSkills, ",")
+		return archive, nil
 	}
 	return nil
 }

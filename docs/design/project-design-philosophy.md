@@ -12,8 +12,7 @@ number of Skills at the expense of capability or safety.
 2. **Give each responsibility one canonical owner.** Go owns deterministic
    transport, identity and approval guarantees. `panepals.md` owns topology,
    authority and concise role contracts. Embedded HelpDocs own command
-   contracts; canonical `skills/<name>/` packages own full workflow procedures,
-   while generated `dist/skills/<name>/` entries provide thin discovery.
+   contracts; canonical `skills/<name>/` packages own the installed procedures and discovery metadata.
    Optional consumers own local environment policy. Reference these owners
    instead of copying them, and revisit boundaries as implementations evolve.
 3. **Count instructions and configuration as complexity.** Rules, prompts,

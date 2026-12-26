@@ -102,6 +102,17 @@ summary.
 
 ## 3. Skill catalogs
 
+```yaml
+skill_path: ["~/.agents/skills", "~/.claude/skills", "~/.codex/skills"]
+common_skills: [stay-lazy]
+role_skills:
+  builder: [development-workflow, git-github-operations]
+skill_reload_interval: 15m
+```
+
+Custom configurations select their own defaults. Use configured role names.
+See `help skills` for the reload rules and `help skill` for direct reads.
+
 `skill_path` accepts these alternatives in the document's YAML frontmatter:
 
 ```yaml
@@ -256,5 +267,5 @@ An absent automatic XDG/HOME path selects the embedded complete standard team. A
 custom file replaces it completely; there is no implicit role/catalog merge. Use
 `panepals help config` for precedence, error handling and explicit
 read-only inspection/export of the installed default.
-The seven complete portable Skills are read with `panepals skill`;
+Installed Skills are read with `panepals skill`;
 `help skills` describes source and distribution ownership.
