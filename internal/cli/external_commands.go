@@ -116,11 +116,17 @@ func (g externalSyncChannel) Intake(ctx context.Context) error {
 	if err := g.c.prepareRecipientContext(ctx, g.c.topology.InterfaceNode, false); err != nil {
 		return err
 	}
-	for scan := 0; scan < 8; scan++ {
+	return intakeExternalBatches(ctx, func() (workspace.ExternalSync, error) {
+		return g.c.mail.SyncExternal(ctx, g.rt, g.b)
+	})
+}
+
+func intakeExternalBatches(ctx context.Context, scan func() (workspace.ExternalSync, error)) error {
+	for pass := 0; pass < 8; pass++ {
 		var result workspace.ExternalSync
 		err := retryWorkspaceAdmission(ctx, func() (bool, error) {
 			var err error
-			result, err = g.c.mail.SyncExternal(ctx, g.rt, g.b)
+			result, err = scan()
 			return len(result.Accepted) == 0 && len(result.Published) == 0, err
 		})
 		if err != nil {
@@ -130,7 +136,7 @@ func (g externalSyncChannel) Intake(ctx context.Context) error {
 			return nil
 		}
 	}
-	return errors.New("channel intake still has more items; run the sync command again")
+	return errors.New("channel intake still has more items; run panepals external again with the same destination and {} on stdin")
 }
 
 var validDestination = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$`)
