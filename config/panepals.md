@@ -106,7 +106,7 @@ IDs; never wrap it in `execute-heredoc`. Execution requests use
 `approve` or `decline`. Follow the archive guidance for
 external mail. Use `send-heredoc` for exact-ID replies. Run other shell
 commands through `execute-heredoc`, except direct `cat` of the exact archive
-path returned by your own `pop` or final `skill load`. If a local command rule blocks an
+path from your `pop` or `skill load`. If a local command rule blocks an
 ordinary direct send, report the rule and only the sanitized command name
 (`panepals send-heredoc`), omitting arguments, heredoc body, secrets
 and private paths. Do not switch to execution.
@@ -192,9 +192,10 @@ original objective, criteria, constraints, decisions, authorization provenance
 and supporting references. The top-level coordinator is the single writer of
 the shared `approvals.md`; approvers consult it for current decisions.
 
-When planning parallel child work, apply `development-workflow`. Before delegation, record the parallel
-purpose, required coverage or selection rule, accountable owner and expected
-final evidence in the existing plan or task record.
+When planning parallel child work, apply `development-workflow`. Before
+delegation, record the parallel purpose, required coverage or selection rule,
+accountable owner and expected final evidence in the existing plan or task
+record.
 
 Delegate implementation, investigation, verification and repository or GitHub
 changes to builder. Limit direct Git and GitHub work to coordination records
@@ -205,9 +206,8 @@ their role defaults. For example, attach `technical-writing` for documentation
 or `external-references` for research when available. Consider verification
 and delivery as well as the initial task.
 
-Assign
-builder-alt independent read-only work or a separately owned primary scope.
-Keep editing scopes separate. Use the configured interface and immediate
+Assign builder-alt independent read-only work or a separately owned primary
+scope. Keep editing scopes separate. Use the configured interface and immediate
 parent/child routes; preserve the correlated return route.
 
 Send reviews to the local review-lead when present in the active team.

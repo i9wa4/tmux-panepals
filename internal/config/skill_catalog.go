@@ -257,6 +257,7 @@ func readSkillFile(path string) ([]byte, error) {
 	}
 	return raw, nil
 }
+
 func parseSkillCatalogEntry(path string) (skillCatalogEntry, error) {
 	raw, err := readSkillFile(path)
 	if err != nil {

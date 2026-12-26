@@ -21,10 +21,11 @@ configured role and assigned scope, including effects of nested commands,
 redirections and writes. Authorized read-only checks may belong to any role;
 implementation, builds and tests normally belong to workers. Preserve assigned
 record, report and PanePals operations for coordinators and reviewers without
-turning those duties into general task-execution authority. Route repository edits, worktree creation, GitHub publication,
-merges and releases to a builder. Coordinators can maintain their local
-Backlog.md Git records and inspect progress. A mismatch returns
-the reason and intended owner to the requester for orchestration.
+turning those duties into general task-execution authority. Route repository
+edits, worktree creation, GitHub publication, merges and releases to a builder.
+Coordinators can maintain their local Backlog.md Git records and inspect
+progress. A mismatch returns the reason and intended owner to the requester for
+orchestration.
 
 Apply human permission supplied with the request or the current shared approval
 record only within its stated target, effect, time and conditions. A faithful

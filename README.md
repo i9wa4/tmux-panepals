@@ -114,8 +114,8 @@ panepals version
 
 Client installation, authentication and sandbox settings remain yours.
 
-The binary includes CLI Help. Install complete [Skill packages](skills/)
-in a trusted Skill directory for guided workflows. See [Skill setup](help/skills.md).
+The binary includes CLI Help. Install complete [Skill packages](skills/) in a
+trusted Skill directory for guided workflows. See [Skill setup](help/skills.md).
 Native mail supports repeated `--skill <name>` options. Follow the JSON
 `instruction` from `pop` to load any outstanding Skills before reading the
 message. See [POP](help/pop.md) for the three possible results.

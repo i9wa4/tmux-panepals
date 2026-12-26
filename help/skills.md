@@ -6,10 +6,11 @@ same files. To update or uninstall a package, replace or remove its directory
 using the original installer. The CLI embeds Help, so basic mail works without
 a Skill installation. Run `panepals skill` to inspect the selected catalog.
 
-The builtin team looks in ~/.agents/skills, ~/.claude/skills and ~/.codex/skills.
-Later roots win. Only install trusted packages. Builtin defaults apply to
-installed packages. Explicitly configured and sender-requested names must
-resolve. Install the full team set before using its specialist workflows.
+The builtin team looks in ~/.agents/skills, ~/.claude/skills and
+~/.codex/skills. Later roots win. Only install trusted packages. Builtin
+defaults apply to installed packages. Explicitly configured and sender-requested
+names must resolve. Install the full team set before using its specialist
+workflows.
 
 Each POP combines common_skills, the receiving role's role_skills and ordered
 sender selections. First occurrence wins. A successful load suppresses the

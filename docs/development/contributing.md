@@ -37,13 +37,13 @@ developer check commands, fixture matrices and evidence limits here or in the
 linked development/validation documents. Command HelpDocs live in `help/*.md`.
 Each canonical Skill package lives under `skills/<name>/`: `SKILL.md` owns
 metadata and full workflow content; `references/`, `scripts/` and `evals/`
-contain needed package resources and fixtures. Install each directory intact. Command HelpDocs live under `help/*.md`.
-`config/` owns bundled
-configuration assets. `docs/` holds design, research, development, validation
-and license records. Test-only configurations live in `testdata/config/`.
-License notices ship with the explicit offline resource bundle. `CLAUDE.md`
-points to the one repository instruction owner, AGENTS; runtime `panepals.md` is
-a separate user configuration surface.
+contain needed package resources and fixtures. Install each directory intact.
+Command HelpDocs live under `help/*.md`. `config/` owns bundled configuration
+assets. `docs/` holds design, research, development, validation and license
+records. Test-only configurations live in `testdata/config/`. License notices
+ship with the explicit offline resource bundle. `CLAUDE.md` points to the one
+repository instruction owner, AGENTS; runtime `panepals.md` is a separate user
+configuration surface.
 
 Validate maintained example configurations and their first exchange with
 `go test ./internal/config ./internal/cli ./internal/app -run 'TestDocumented'`.

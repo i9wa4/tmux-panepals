@@ -222,7 +222,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		fmt.Fprintf(&text, "In reply to: `%s`\n", msg.ReplyTo)
 	}
 	text.WriteString("\n## Reading Instructions\n\nThese instructions describe the intended recipient above. An archived sent copy does not change its reader's role or grant additional authority.\n\n")
-	text.WriteString("Read this complete archived Markdown through EOF before processing, replying or deciding no action is needed. You may run `cat` directly only for the exact archive path returned by your own successful `pop`; use `execute-heredoc` for other shell commands.\n")
+	text.WriteString("Read this complete archived Markdown through EOF before processing, replying or deciding no action is needed. You may run `cat` directly only for the exact archive path returned by your own successful `pop` or final `skill load`; use `execute-heredoc` for other shell commands.\n")
 
 	addresses, labels := recipientDirectoryContacts(topology, session, msg.To, interfaces)
 	if externalLabel != "" {

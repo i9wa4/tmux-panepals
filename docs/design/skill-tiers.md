@@ -1,8 +1,9 @@
 # Skill tiers
 
 Install complete [packages](../../skills/) from the tiers recorded in
-[tiers.json](../../skills/tiers.json). The [default team](../../config/panepals.md)
-uses installed packages according to the receiving role.
+[tiers.json](../../skills/tiers.json). The
+[default team](../../config/panepals.md) uses installed packages according to
+the receiving role.
 
 ## 1. Core
 
