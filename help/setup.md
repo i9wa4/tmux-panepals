@@ -27,6 +27,4 @@ default `panepals.md`. `launch-agents --list` lists `dev`, `env-a` and `env-b`.
 original explicit Codex command. The seven-role presets retain their original
 model, effort and permission arguments; preview the exact commands with
 `launch-agents <preset> --dry-run`. No initial prompt is injected. `help config`
-explains inspecting/customizing a full copy. Thin entries in `dist/skills` are
-optional discovery aids; the binary-embedded Skill source is the complete
-workflow authority.
+explains inspecting/customizing a full copy. See `help skills` for installation.

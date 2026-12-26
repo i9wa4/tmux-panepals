@@ -80,19 +80,9 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               ./skills
-              ./dist
               ./scripts/validation/validate-skill-triggers.py
               ./scripts/validation/test-skill-triggers.py
-              ./scripts/generate-skills.py
-              ./scripts/validation/test-generated-skills.py
             ];
-          };
-          generateSkills = pkgs.writeShellApplication {
-            name = "generate-skills";
-            runtimeInputs = [ triggerPython ];
-            text = ''
-              exec python3 ${./scripts/generate-skills.py} --root "$PWD" "$@"
-            '';
           };
           skillTriggerCheck = pkgs.writeShellApplication {
             name = "skill-trigger-check";
@@ -199,11 +189,6 @@
         in
         {
           apps = {
-            generate-skills = {
-              type = "app";
-              program = "${generateSkills}/bin/generate-skills";
-              meta.description = "Generate thin installable Skills from canonical Skill metadata.";
-            };
             recursive-smoke = {
               type = "app";
               program = "${recursiveSmoke}/bin/recursive-smoke";
@@ -256,11 +241,9 @@
               type = "app";
               program = "${pkgs.writeShellScriptBin "skill-check" ''
                 set -euo pipefail
-                ${generateSkills}/bin/generate-skills --check
                 ${skillMetadataCheck} skills
-                ${skillMetadataCheck} dist/skills
-                ${skillWazaCheck} skills/*/SKILL.md dist/skills/*/SKILL.md
-                exec ${pkgs.gh}/bin/gh skill publish dist/skills --dry-run "$@"
+                ${skillWazaCheck} skills/*/SKILL.md
+                exec ${pkgs.gh}/bin/gh skill publish skills --dry-run "$@"
               ''}/bin/skill-check";
               meta.description = "Validate agent skill metadata and publish packaging without publishing.";
             };
@@ -269,7 +252,7 @@
               type = "app";
               program = "${pkgs.writeShellScriptBin "skill-publish" ''
                 set -euo pipefail
-                exec ${pkgs.gh}/bin/gh skill publish dist/skills "$@"
+                exec ${pkgs.gh}/bin/gh skill publish skills "$@"
               ''}/bin/skill-publish";
               meta.description = "Publish agent skills with GitHub CLI.";
             };
@@ -298,6 +281,13 @@
                 "-timeout=15m"
                 "-v"
               ];
+              # subPackages limits the default check to the command. Exercise
+              # recipient and launch behavior in the internal packages.
+              postCheck = ''
+                go test -count=1 -v -timeout=15m \
+                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop' \
+                  ./internal/config ./internal/cli ./internal/workspace ./internal/app
+              '';
               ldflags = [
                 "-s"
                 "-w"
@@ -367,8 +357,6 @@
                   export HOME="$TMPDIR/home"
                   mkdir -p "$HOME"
                   export WAZA_BIN=${waza}/bin/waza
-                  python3 ${triggerSource}/scripts/generate-skills.py --root ${triggerSource} --check
-                  python3 ${triggerSource}/scripts/validation/test-generated-skills.py
                   python3 ${triggerSource}/scripts/validation/test-skill-triggers.py
                   python3 ${triggerSource}/scripts/validation/validate-skill-triggers.py --root ${triggerSource}
                   touch "$out"
@@ -515,33 +503,25 @@
               };
 
               # === Agent skills ===
-              skill-generated = {
-                enable = true;
-                name = "generate thin Skills from canonical Skill metadata";
-                entry = "${generateSkills}/bin/generate-skills";
-                files = "^(skills/|dist/skills/|scripts/generate-skills\\.py$)";
-                pass_filenames = false;
-                require_serial = true;
-              };
               skill-metadata = {
                 enable = true;
                 name = "validate agent skill metadata";
-                entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills && ${skillMetadataCheck} dist/skills'";
-                files = "^(skills|dist/skills)/[^/]+/SKILL\\.md$";
+                entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills'";
+                files = "^(skills)/[^/]+/SKILL\\.md$";
                 pass_filenames = false;
               };
               skill-waza = {
                 enable = true;
                 name = "Waza skill readiness";
                 entry = "${skillWazaCheck}";
-                files = "^(skills/|dist/skills/)";
+                files = "^(skills/)";
                 require_serial = true;
               };
               skill-triggers = {
                 enable = true;
                 name = "deterministic skill triggers";
                 entry = "${skillTriggerCheck}/bin/skill-trigger-check";
-                files = "^(skills/|dist/skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
+                files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
                 pass_filenames = false;
                 require_serial = true;
               };

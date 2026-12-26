@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/i9wa4/tmux-panepals/internal/helpdocs"
-
 	"gopkg.in/yaml.v3"
 )
 
@@ -52,23 +50,9 @@ func (t WorkspaceTopology) RecipientPolicy(ctx context.Context, path string) (Re
 			return result, errors.New("at most 256 selected skills are supported per catalog")
 		}
 	}
-	if t.builtin {
-		var catalog strings.Builder
-		catalog.WriteString("### Available Skills\n\nThese complete Skill packages are embedded in the binary. Select relevant entries from their descriptions and read them with `panepals skill <name> [reference]`.\n\n")
-		for _, name := range helpdocs.SkillNames() {
-			raw, readErr := helpdocs.ReadSkill(name)
-			if readErr != nil {
-				return result, readErr
-			}
-			metadata, parseErr := parseSkillFrontmatter(string(raw))
-			if parseErr != nil {
-				return result, parseErr
-			}
-			catalog.WriteString("- `" + name + "`: " + escapeSkillListDescription(metadata["description"]) + "\n")
-		}
-		result.Catalog = catalog.String()
-	} else {
-		result.Catalog, err = renderSkillCatalogs(path, ordinary)
+	result.Catalog, err = renderSkillCatalogs(path, ordinary)
+	if t.builtin && result.Catalog == "" {
+		result.Catalog = "No installed Skills found. Use panepals help for CLI procedures."
 	}
 	if err != nil {
 		return result, err

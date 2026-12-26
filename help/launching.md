@@ -50,14 +50,22 @@ itself. Both status getters remain cache-only and ignore config selection.
 
 The existing server's `default-shell` is used; on a new server, `SHELL` or
 `/bin/sh` is used. Supported shell validation is shared with command execution.
-Each role command is passed intact as one argument to `shell -lic`: normal login
-and interactive initialization runs, including aliases and functions defined
-there. A title-only pane starts `shell -il` with no declared command.
-First-prompt-only hooks and a running shell's private state are not reproduced.
-For environment loading that needs a prompt hook, declare an explicit command,
-for example `direnv exec . codex`; PanePals never approves `.envrc` itself.
-Client/model/permission arguments are the exact declared preset commands. The
-launcher adds no credentials or provider flags.
+Every pane starts an interactive login shell (`shell -il`). A title-only pane
+stays at the prompt. In a role pane the shell runs the configured command
+once, after normal startup. When the agent exits or Ctrl-C stops it, the same
+shell is available for another command. Type `exit` to close the shell.
+Explicit `exec` or `exit` in a custom command still replaces or exits the
+shell. Omit those when you want to return to the prompt.
+
+Write simple commands as plain YAML scalars. Keep quotes needed by the shell,
+as in `command: claude --model "opus[1m]"`. Quoted YAML and multiline commands
+remain supported.
+
+The launcher passes the source through a temporary pane environment variable
+and queues one fixed line of shell input. The shell unsets
+`PANEPALS_LAUNCH_COMMAND` before running the source. Command text stays out
+of the simulated keystrokes. Startup scripts must leave terminal input for
+the shell. PanePals never approves a project's `.envrc` or adds provider flags.
 
 ## 3. Outcomes and ownership
 
@@ -66,9 +74,9 @@ inherited config and normal verified workspace ownership, and only then starts
 ordinary shells and declared role commands. It then refreshes registered
 configuration provenance against a live role's post-start pane PID. A title-only
 shell is not registered as a communication role. The first pane is focused. JSON
-reports actual server/session/window/pane IDs and accepted role command starts.
-This establishes neither authentication nor readiness; a configured command can
-exit immediately. Successful exit leaves the team alive.
+reports server, session, window and pane IDs. For roles, `started` means tmux
+accepted the shell launch and initial input. It does not confirm execution,
+authentication or readiness. A live role pane can be at a shell prompt.
 
 A nonblocking OS advisory lock serializes setup for one canonical workspace.
 Repeated targets, existing dedicated target sessions, live/unverified workspace

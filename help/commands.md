@@ -15,7 +15,7 @@ The external command exchanges one batch. See `panepals help external`.
 
 execute-heredoc --reason <why> takes heredoc stdin. Use approve or decline
 with --to `<claimed-execution-id>` and --reason <why> for execution decisions.
-skill [<name> [reference]] reads an embedded Skill or reference.
+skill [<name> [reference]] reads an installed Skill or reference.
 
 Common: --config <absolute-panepals.md>, --help. Duplicate options fail.
 Status commands accept --config for compatibility only; they never read it.

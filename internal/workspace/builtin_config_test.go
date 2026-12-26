@@ -70,7 +70,7 @@ func TestBuiltinStatusUsesRegisteredSourceAcrossCollectorEnvironment(t *testing.
 	}
 }
 
-func TestBuiltinLaunchOverridesStaleServerConfigWithoutPrompt(t *testing.T) {
+func TestBuiltinLaunchOverridesStaleServerConfigWithoutRoleMessage(t *testing.T) {
 	for _, preset := range []string{"env-a", "env-b"} {
 		t.Run(preset, func(t *testing.T) {
 			f := newTmuxFixture(t)
@@ -105,7 +105,7 @@ func TestBuiltinLaunchOverridesStaleServerConfigWithoutPrompt(t *testing.T) {
 				t.Fatal(err)
 			}
 			fixtureShell := filepath.Join(bin, "bash")
-			wrapper := "#!/bin/sh\nexport PATH=" + shellQuote(bin+":"+os.Getenv("PATH")) + "\nexec " + shellQuote(bash) + " --noprofile --norc -c \"$2\"\n"
+			wrapper := "#!/bin/sh\nexport PATH=" + shellQuote(bin+":"+os.Getenv("PATH")) + "\nexec " + shellQuote(bash) + " --noprofile --norc -i\n"
 			if err := os.WriteFile(fixtureShell, []byte(wrapper), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -139,8 +139,8 @@ func TestBuiltinLaunchOverridesStaleServerConfigWithoutPrompt(t *testing.T) {
 					t.Fatal(title, pane)
 				}
 				screen := f.run(t, "capture-pane", "-p", "-t", pane.Pane)
-				if strings.TrimSpace(screen) != "" {
-					t.Fatal("launcher injected startup content", screen)
+				if strings.Contains(screen, "panepals pop") || strings.Contains(screen, "--model") || strings.Contains(screen, "Common Instructions") {
+					t.Fatal("launcher typed a role message or command source", screen)
 				}
 			}
 			if _, err := os.Lstat(plan.Config); !os.IsNotExist(err) {
@@ -180,7 +180,7 @@ func TestBuiltinDevStartsEditorShellAndOnlyAgentCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixtureShell := filepath.Join(bin, "bash")
-	wrapper := "#!/bin/sh\nexport PATH=" + shellQuote(bin+":"+os.Getenv("PATH")) + "\nexport HISTFILE=/dev/null\ncase \"$1\" in\n  -il) exec " + shellQuote(actualBash) + " --noprofile --norc -i ;;\n  -lic) exec " + shellQuote(actualBash) + " --noprofile --norc -c \"$2\" ;;\nesac\nexit 70\n"
+	wrapper := "#!/bin/sh\nexport PATH=" + shellQuote(bin+":"+os.Getenv("PATH")) + "\nexport HISTFILE=/dev/null\nexec " + shellQuote(actualBash) + " --noprofile --norc -i\n"
 	if err := os.WriteFile(fixtureShell, []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}
