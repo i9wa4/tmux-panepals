@@ -11,7 +11,7 @@ For Issue sharing, select or summarize the intended artifact for review before
 publishing; do not automatically upload the full canonical work log.
 
 Do not put credentials, private machine paths or personal
-destination settings in the public embedded Skill package. If authorization for
+destination settings in the public Skill package. If authorization for
 publication or destination is missing, prepare the exact artifact and ask
 through the configured route. Preserve a failed or uncertain publication result;
 do not blindly repeat a possibly committed operation.

@@ -2,15 +2,22 @@ package config
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.CopyFS(filepath.Join(home, ".codex/skills"), os.DirFS("../../skills")); err != nil {
+		t.Fatal(err)
+	}
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "absent", "panepals.md")
 	source := Source{Path: path, Builtin: true}
@@ -173,5 +180,35 @@ func TestBuiltinSourceRejectsExistingEntriesAndCancellation(t *testing.T) {
 	cancel()
 	if _, err := (Source{Path: filepath.Join(t.TempDir(), "absent"), Builtin: true}).Load(ctx); err == nil {
 		t.Fatal("cancelled builtin accepted")
+	}
+}
+
+func TestRoleSkillSelection(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	topology, err := builtinWorkspaceTopology(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := topology.Skills("")
+	if err != nil || p.Interval != 15*time.Minute {
+		t.Fatal(p, err)
+	}
+	names, err := p.Required("builder", nil)
+	if err != nil || len(names) > 0 {
+		t.Fatal(names, err)
+	}
+	if err = os.CopyFS(filepath.Join(os.Getenv("HOME"), ".codex/skills"), os.DirFS("../../skills")); err != nil {
+		t.Fatal(err)
+	}
+	names, err = p.Required("builder", []string{"stay-lazy", "technical-writing"})
+	if err != nil || !slices.Equal(names, []string{"stay-lazy", "development-workflow", "git-github-operations", "technical-writing"}) {
+		t.Fatal(names, err)
+	}
+	if _, err = p.Read("technical-writing"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	names, err = p.Required("coordinator", nil)
+	if err != nil || !slices.Equal(names, []string{"stay-lazy", "backlog-md", "development-workflow"}) {
+		t.Fatal(names, err)
 	}
 }

@@ -10,7 +10,7 @@ description: |
 # Send a PanePals message
 
 An existing console can make first contact without an installed Skill tree or a
-prior PanePals message. Check `panepals version`, then read this embedded
+prior PanePals message. Check `panepals version`, then read this installed
 Skill with `panepals skill panepals-send-message`;
 `panepals help send-heredoc` gives the exact CLI contract. No launcher,
 daemon or initial prompt is required.
@@ -27,5 +27,5 @@ For a new request or an exact reply, read [sending](references/sending.md). To
 interpret a committed delivery or uncertain notification, read
 [outcomes](references/outcomes.md). For outstanding responses and passive
 waiting, read [waiting](references/waiting.md). Read each selected reference
-completely before using it. If this binary lacks a required reference, report
+completely before using it. If the package lacks a required reference, report
 the mismatch rather than substituting another checkout or personal Skill tree.

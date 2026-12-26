@@ -412,7 +412,8 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 		}
 		if role == "peer" {
 			requestID = proof.Message.ID
-			if !bytes.HasSuffix(archive, []byte("LAST_FULL_BODY_LINE\n")) {
+			decoded, err := workspace.DecodeArchive(archive)
+			if err != nil || !strings.HasSuffix(decoded.Body, "LAST_FULL_BODY_LINE\n") {
 				t.Fatal("literal body truncated")
 			}
 		} else if len(proof.Message.Replies) != 1 || proof.Message.Replies[0].MessageID != requestID {

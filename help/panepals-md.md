@@ -102,6 +102,17 @@ summary.
 
 ## 3. Skill catalogs
 
+```yaml
+skill_path: ["~/.agents/skills", "~/.claude/skills", "~/.codex/skills"]
+common_skills: [stay-lazy]
+role_skills:
+  builder: [development-workflow, git-github-operations]
+skill_reload_interval: 15m
+```
+
+Custom configurations select their own defaults. Use configured role names.
+See `help skills` for the reload rules and `help skill` for direct reads.
+
 `skill_path` accepts these alternatives in the document's YAML frontmatter:
 
 ```yaml
@@ -138,16 +149,11 @@ do not assume the repository remains at a private or fixed path.
 
 ## 4. Recipient Markdown and footer substitutions
 
-For a message to builder, the example becomes this sequence of regions:
-
-1. Immutable message metadata, including intended sender/recipient and ID.
-2. Complete common policy, selected ordinary catalog metadata, then
-   **builder's** full role contract. Manager/reviewer contracts are not
-   substituted for it.
-3. `You can talk to` recipient-specific contacts and role summaries, the
-   full-read requirement, and the exact config-aware reply or typed decision
-   commands.
-4. Applicable configured footer, then the sender's literal Markdown through EOF.
+A message to builder starts with metadata and reading instructions. The
+remaining sections vary in order by message ID. They include common policy,
+the selected catalog, builder's role contract, contacts, reply instructions
+and the literal sender body. Configured footer guidance stays with the reply
+instructions. Read through EOF regardless of the sender body's position.
 
 For example `{can_talk_to}` becomes builder's configured contacts. For a
 request, `{reply_command} {reply_arguments}` becomes the config-aware command
@@ -261,5 +267,5 @@ An absent automatic XDG/HOME path selects the embedded complete standard team. A
 custom file replaces it completely; there is no implicit role/catalog merge. Use
 `panepals help config` for precedence, error handling and explicit
 read-only inspection/export of the installed default.
-The seven complete portable Skills are read with `panepals skill`;
+Installed Skills are read with `panepals skill`;
 `help skills` describes source and distribution ownership.

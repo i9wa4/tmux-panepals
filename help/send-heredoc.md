@@ -1,5 +1,9 @@
 # send-heredoc — publish mail and attempt a bounded input notification
 
+For native messages, add `--skill <name>` once per additional procedure.
+Use names from the recipient's installed catalog. The receiver deduplicates
+them after common and role selections. No text in the body selects a Skill.
+
 Invoke this PanePals control command directly for ordinary native mail and
 exact-ID replies. The interface can start an external conversation with
 `send-heredoc --to owner` after the first exchange. Use the external name

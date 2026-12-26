@@ -19,6 +19,8 @@ import (
 )
 
 type mailOutput struct {
+	MessageID         string `json:"message_id,omitempty"`
+	NextSkill         string `json:"next_skill,omitempty"`
 	trace             *diagnostic.Recorder
 	facts             diagnostic.Facts
 	RefreshEligible   bool                    `json:"-"`
@@ -60,7 +62,7 @@ func finishMail(c *workspaceCommand, out *mailOutput, operationErr error) (retEr
 	claimed := false
 	if out.MarkdownPath != nil {
 		operation = "pop"
-		claimed = *out.MarkdownPath != nil
+		claimed = out.MessageID != ""
 	}
 	out.Instruction = resultGuidance(out.Self, operation, out.Success, claimed, out.Instruction, false, false)
 	outputSpan := trace.Start("result_output")
@@ -97,6 +99,10 @@ func RunWorkspacePop(args []string) (retErr error) {
 	}
 	c = &opened
 	c.attachDiagnostic(ctx, trace)
+	policy, err := c.topology.Skills(c.topologyPath)
+	if err != nil {
+		return err
+	}
 	out.RefreshEligible = true
 	mailSpan := trace.Start("mail_operation")
 	var claim *workspace.Claimed
@@ -113,11 +119,32 @@ func RunWorkspacePop(args []string) (retErr error) {
 	if claim != nil {
 		out.facts.Mail = "claimed"
 		noteMessage(trace, claim.Message, c.caller.Caller.Role)
-		path = &claim.Path
+		out.MessageID = claim.Message.ID
 		if display, err := displaytime.FromRFC3339(claim.Message.CreatedAt, time.Local); err == nil {
 			out.DisplayCreatedAt = display
 		}
-		out.Instruction = popReadInstruction(claim.Path, os.Getenv)
+		out.Instruction = c.loadInstruction(out.MessageID)
+		if err != nil {
+			return err
+		}
+		names, loadErr := requiredSkills(policy, claim.Message)
+		if loadErr != nil {
+			return loadErr
+		}
+		if len(names) == 0 {
+			path = &claim.Path
+			out.Instruction = popReadInstruction(claim.Path, os.Getenv)
+			return nil
+		}
+		_, next, loadErr := c.advanceSkills(ctx, out.MessageID, nil)
+		out.NextSkill = next
+		if loadErr != nil {
+			return loadErr
+		}
+		if next == "" {
+			path = &claim.Path
+			out.Instruction = popReadInstruction(claim.Path, os.Getenv)
+		}
 	}
 	return err
 }
@@ -163,6 +190,8 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	out := mailOutput{trace: trace, facts: diagnostic.Facts{Mail: "not_attempted", Capture: "not_attempted", Notification: "not_attempted"}}
 	defer func() { retErr = finishMail(c, &out, retErr) }()
 	f := newWorkspaceFlags("send-heredoc")
+	var skills []string
+	f.fs.Func("skill", "additional recipient Skill (repeatable)", func(name string) error { return addSkill(&skills, name) })
 	to := f.fs.String("to", "", "recipient node, interface route, or claimed message IDs")
 	configPath, err := f.source(args)
 	if err != nil {
@@ -188,6 +217,7 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 	}
 	c = &opened
 	c.attachDiagnostic(ctx, trace)
+	c.senderSkills = skills
 	var remoteReply *workspace.ExternalMessage
 	if isReply {
 		sources, err := c.mail.ReplySources(ctx, c.boundRuntime(), ids)
@@ -204,6 +234,9 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		}
 	}
 	if remoteReply != nil || (!isReply && *to == c.topology.ExternalNode) {
+		if len(skills) > 0 {
+			return errors.New("--skill requires a native recipient")
+		}
 		return c.sendRemote(ctx, trace, &out, remoteReply, ids, body)
 	}
 	recipient := *to
