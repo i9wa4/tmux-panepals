@@ -103,7 +103,7 @@ func (s Store) launchDir(root string) (*os.Root, error) {
 	if !filepath.IsAbs(s.StateRoot) {
 		return nil, errors.New("launch state root must be absolute")
 	}
-	name, err := Name(root)
+	name, err := legacyName(root)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +213,10 @@ func (s Store) checkLaunchOwner(ctx context.Context, server *StatusServer, root 
 		return err
 	}
 	defer func() { _ = base.Close() }()
+	name, err = storageName(base, root, name)
+	if err != nil {
+		return err
+	}
 	ws, err := privateDir(base, name, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

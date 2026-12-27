@@ -11,30 +11,23 @@ import (
 	"testing"
 )
 
-func TestReadableNamesDistinguishHyphensAndSeparators(t *testing.T) {
-	seen := map[string]string{}
-	for _, root := range []string{"~", "~/work/team-a", "~/work/team/a", "~/work/team%2Da", "~/Work/team-a", "~/work/チーム-a", "~/locks", "~/registry"} {
-		legacy, err := Name(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pretty, err := ReadableName(root)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if previous := seen[pretty]; previous != "" {
-			t.Fatalf("collision between %s and %s", previous, root)
-		}
-		seen[pretty] = root
-		if strings.Contains(legacy, "%2D") {
-			if strings.Contains(pretty, "%2D") || !strings.Contains(pretty, "--") || len(pretty) > 234 {
-				t.Fatalf("unreadable alias %q", pretty)
-			}
-		} else if pretty != legacy {
-			t.Fatalf("unnecessary alias for %q", root)
+func TestReadableNamesMatchSessionComponents(t *testing.T) {
+	for root, want := range map[string]string{
+		"~/path/to/dir":                                             "path--to--dir",
+		"~/a/b-c":                                                   "a--b-c",
+		"~/a-b/c":                                                   "a-b--c",
+		"~/ghq/github.com/PIVOT-media":                              "ghq--github_com--PIVOT-media",
+		"~/ghq/github.com/i9wa4/dotfiles/.worktrees/issue-500-test": "ghq--github_com--i9wa4--dotfiles--_worktrees--issue-500-test",
+		"~/a_b/%/-a-/a--b":                                          "a%5Fb--%25--%2Da%2D--a%2D%2Db",
+		"~/A/a":                                                     "A--a",
+		"~/チ":                                                       "%E3%83%81",
+		"~/LOCKS":                                                   "%4COCKS",
+	} {
+		if got, err := Name(root); err != nil || got != want {
+			t.Errorf("%s: got %q, want %q (%v)", root, got, want, err)
 		}
 	}
-	pretty, err := ReadableName("~/" + strings.Repeat("long-", 80))
+	pretty, err := Name("~/" + strings.Repeat("long-", 80))
 	if err != nil || len(pretty) > 234 {
 		t.Fatalf("unbounded display name %q: %v", pretty, err)
 	}
@@ -51,8 +44,19 @@ func TestReadableAliasPreservesHistoryOldPathsAndLocks(t *testing.T) {
 	}
 	rt := storageRuntime()
 	rt.snapshot.Root = "~/work/team-a"
-	legacy, _ := Name(rt.snapshot.Root)
-	pretty, _ := ReadableName(rt.snapshot.Root)
+	legacy, _ := legacyName(rt.snapshot.Root)
+	pretty, _ := Name(rt.snapshot.Root)
+	base, err := os.OpenRoot(store.StateRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = base.Close() }()
+	if err := store.createWorkspace(base, legacy, rt.snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.Symlink(legacy, legacyAlias(legacy)); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.WithVerified(ctx, rt, func(ws *os.Root, _ Snapshot) error {
 		if ws.Name() != filepath.Join(store.StateRoot, legacy) {
 			t.Fatal("internal access followed an alias")
@@ -145,7 +149,7 @@ func TestReadableAliasInterruptedAndConcurrentPublication(t *testing.T) {
 	if err := store.WithVerified(context.Background(), runtime(), noMutation); !errors.Is(err, failed) {
 		t.Fatal(err)
 	}
-	pretty, _ := ReadableName(runtime().snapshot.Root)
+	pretty, _ := Name(runtime().snapshot.Root)
 	if _, err := os.Lstat(filepath.Join(store.StateRoot, pretty)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("published alias before real workspace", err)
 	}
@@ -175,13 +179,12 @@ func TestReadableAliasInterruptedAndConcurrentPublication(t *testing.T) {
 		t.Fatal("no publisher admitted")
 	}
 	entries, err := os.ReadDir(store.StateRoot)
-	if err != nil || len(entries) != 3 {
+	if err != nil || len(entries) != 2 {
 		t.Fatalf("duplicate or interrupted workspace remains: %v %v", entries, err)
 	}
-	canonical, _ := Name(runtime().snapshot.Root)
-	link, err := os.Readlink(filepath.Join(store.StateRoot, pretty))
-	if err != nil || link != canonical {
-		t.Fatalf("concurrent publication: %q %v", link, err)
+	info, err := os.Lstat(filepath.Join(store.StateRoot, pretty))
+	if err != nil || !info.IsDir() {
+		t.Fatalf("new workspace must be a real directory: %v %v", info, err)
 	}
 }
 
@@ -191,8 +194,8 @@ func TestUnsafeReadableAliasesNeverInitializeOrMutateHistory(t *testing.T) {
 			store := Store{StateRoot: t.TempDir()}
 			rt := storageRuntime()
 			rt.snapshot.Root = "~/work/team-a"
-			legacy, _ := Name(rt.snapshot.Root)
-			pretty, _ := ReadableName(rt.snapshot.Root)
+			legacy, _ := legacyName(rt.snapshot.Root)
+			pretty, _ := Name(rt.snapshot.Root)
 			alias := filepath.Join(store.StateRoot, pretty)
 			var err error
 			switch kind {
@@ -228,6 +231,18 @@ func TestReadableClaimPathUsesTheOneCanonicalMailbox(t *testing.T) {
 	m := mailFixture(t)
 	worker, peer := mailRuntime("worker"), mailRuntime("peer")
 	worker.snapshot.Root, peer.snapshot.Root = "~/work/team-a", "~/work/team-a"
+	legacy, _ := legacyName(worker.snapshot.Root)
+	if err := os.Mkdir(m.Store.StateRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	base, err := os.OpenRoot(m.Store.StateRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = base.Close() }()
+	if err := m.Store.createWorkspace(base, legacy, worker.snapshot); err != nil {
+		t.Fatal(err)
+	}
 	msg, err := m.Send(context.Background(), worker, "peer", "original body", "", true)
 	if err != nil {
 		t.Fatal(err)
@@ -236,8 +251,7 @@ func TestReadableClaimPathUsesTheOneCanonicalMailbox(t *testing.T) {
 	if err != nil || claimed == nil {
 		t.Fatalf("claim: %v", err)
 	}
-	pretty, _ := ReadableName(worker.snapshot.Root)
-	legacy, _ := Name(worker.snapshot.Root)
+	pretty, _ := Name(worker.snapshot.Root)
 	want := filepath.Join(m.Store.StateRoot, pretty, "agents", "peer", "read", msg.ID+".md")
 	oldPath := filepath.Join(m.Store.StateRoot, legacy, "agents", "peer", "read", msg.ID+".md")
 	old, err := os.Stat(oldPath)
@@ -251,5 +265,24 @@ func TestReadableClaimPathUsesTheOneCanonicalMailbox(t *testing.T) {
 	again, err := m.Claim(context.Background(), peer, "")
 	if err != nil || again != nil {
 		t.Fatal("alias replayed claimed work", err)
+	}
+}
+
+func TestReadableOverlappingKeysStaySeparate(t *testing.T) {
+	store := Store{StateRoot: t.TempDir()}
+	for _, root := range []string{"~/a-b", "~/a/b", "~/a-b", "~/a/b"} {
+		rt := storageRuntime()
+		rt.snapshot.Root = root
+		if err := store.WithVerified(context.Background(), rt, func(ws *os.Root, _ Snapshot) error {
+			return ws.WriteFile("marker", []byte(root), 0o600)
+		}); err != nil {
+			t.Fatal(root, err)
+		}
+	}
+	for name, want := range map[string]string{"a-b": "~/a-b", "a--b": "~/a/b"} {
+		got, err := os.ReadFile(filepath.Join(store.StateRoot, name, "marker"))
+		if err != nil || string(got) != want {
+			t.Fatal(name, string(got), err)
+		}
 	}
 }

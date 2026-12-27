@@ -151,12 +151,16 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(locks.Close)
+	lockName, err := legacyName(first.Root)
+	if err != nil {
+		return err
+	}
 	// On macOS, concurrent openat(O_CREAT) can spuriously fail with ENOENT
 	// (golang/go#81246). Exclusive creation followed by opening the existing
 	// file avoids that kernel path without retrying a workspace mutation.
-	lock, err := locks.OpenFile(name+".lock", os.O_CREATE|os.O_EXCL|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
+	lock, err := locks.OpenFile(lockName+".lock", os.O_CREATE|os.O_EXCL|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if errors.Is(err, os.ErrExist) {
-		lock, err = locks.OpenFile(name+".lock", os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		lock, err = locks.OpenFile(lockName+".lock", os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	}
 	if err != nil {
 		return err
@@ -177,7 +181,7 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 	trace.Measure("mutation_lock_wait", lockStart)
 	holdStart := trace.Now()
 	defer func(fd int) { _ = syscall.Flock(fd, syscall.LOCK_UN); trace.Measure("mutation_lock_held", holdStart) }(int(lock.Fd()))
-	pathInfo, err := locks.Lstat(name + ".lock")
+	pathInfo, err := locks.Lstat(lockName + ".lock")
 	if err != nil || !privateInfo(pathInfo, false) || !os.SameFile(lockInfo, pathInfo) {
 		return ErrUnknown
 	}
@@ -193,7 +197,9 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, err := checkReadableAlias(base, name); err != nil {
+	alias := name
+	name, err = storageName(base, fresh.Root, name)
+	if err != nil {
 		return err
 	}
 	ws, err := privateDir(base, name, false)
@@ -251,7 +257,7 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(ws.Close)
-	if err := ensureReadableAlias(base, name); err != nil {
+	if err := ensureReadableAlias(base, name, alias); err != nil {
 		return err
 	}
 	noteStatusConfigError(ctx, saveStatusConfig(ws, fresh))
