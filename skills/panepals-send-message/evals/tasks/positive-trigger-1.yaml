@@ -13,5 +13,5 @@ graders:
     config:
       contains:
         - "send-heredoc"
-        - "POSTMAN_BODY"
+        - "PANEPALS_BODY"
         - "reviewer"

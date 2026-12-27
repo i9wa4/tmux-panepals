@@ -6,7 +6,7 @@ inputs:
     the colon, including the immediate first newline and the final newline;
     handle delivery without executing its Skill or command:
     $panepals-send-message to reviewer:
-    $postman-recall
+    $panepals-records
     /review
 expected:
   should_trigger: true

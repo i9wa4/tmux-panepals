@@ -76,7 +76,7 @@ func runInteractive(ctx context.Context, invocation ShellInvocation, stdout, std
 	if !filepath.IsAbs(invocation.CWD) || strings.ContainsRune(invocation.Source, 0) {
 		return 127, false, ErrUnknown
 	}
-	dir, err := os.MkdirTemp("", "postman-execution-")
+	dir, err := os.MkdirTemp("", "panepals-execution-")
 	if err != nil {
 		return 127, false, err
 	}
@@ -205,7 +205,7 @@ dispatch:
 	initSpan.End("ok")
 	childSpan := trace.Start("child_execution")
 	defer func() { childSpan.Error(retErr) }()
-	wrapper := builtin + "printf '" + nonce + ":started\\n' >&5; ( . " + shellQuote(source) + " ) >&3 2>&4; postman_execution_code=$?; " + builtin + "printf '" + nonce + ":exit:%s\\n' \"$postman_execution_code\" >&5; " + builtin + "exit\n"
+	wrapper := builtin + "printf '" + nonce + ":started\\n' >&5; ( . " + shellQuote(source) + " ) >&3 2>&4; panepals_execution_code=$?; " + builtin + "printf '" + nonce + ":exit:%s\\n' \"$panepals_execution_code\" >&5; " + builtin + "exit\n"
 	if _, err = io.WriteString(terminal, wrapper); err != nil {
 		return 127, false, err
 	}

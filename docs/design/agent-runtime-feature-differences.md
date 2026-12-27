@@ -1,6 +1,6 @@
 # Agent Runtime Feature Differences
 
-## 1. Shared Postman surface
+## 1. Shared PanePals surface
 
 Codex, Claude Code and local LLM consoles receive the same tmux text/paste/C-m
 notification in their existing input editor. Mail transport does not call model

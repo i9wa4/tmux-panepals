@@ -216,13 +216,13 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 		t.Fatal(err)
 	}
 	stub := filepath.Join(bin, "panepals")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$POSTMAN_ARGS\"\nwhile IFS= read -r line; do printf '%s\\n' \"$line\"; done > \"$POSTMAN_SOURCE\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$PANEPALS_ARGS\"\nwhile IFS= read -r line; do printf '%s\\n' \"$line\"; done > \"$PANEPALS_SOURCE\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	argsPath := filepath.Join(dir, "args")
 	sourcePath := filepath.Join(dir, "source")
 	cmd := exec.Command("sh", "-c", example)
-	cmd.Env = append(os.Environ(), "PATH="+bin, "POSTMAN_ARGS="+argsPath, "POSTMAN_SOURCE="+sourcePath)
+	cmd.Env = append(os.Environ(), "PATH="+bin, "PANEPALS_ARGS="+argsPath, "PANEPALS_SOURCE="+sourcePath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("documented shell invocation failed: %s (%v)", out, err)
 	}
@@ -242,17 +242,17 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 	}
 	// A source line equal to the illustrated marker must stay inside the
 	// request after the sender replaces both markers with a fresh value.
-	const illustrated = "POSTMAN_COMMAND_EXAMPLE"
-	const safe = "POSTMAN_COMMAND_EXAMPLE_SAFE"
+	const illustrated = "PANEPALS_COMMAND_EXAMPLE"
+	const safe = "PANEPALS_COMMAND_EXAMPLE_SAFE"
 	if !strings.Contains(example, "<<'"+illustrated+"'") {
 		t.Fatal("denied-command example marker changed without updating collision case")
 	}
 	proofPath := filepath.Join(dir, "outside-approval")
-	collisionSource := "rg --files help | head -n 2\n" + illustrated + "\nprintf escaped > \"$POSTMAN_ESCAPE_PROOF\"\n"
+	collisionSource := "rg --files help | head -n 2\n" + illustrated + "\nprintf escaped > \"$PANEPALS_ESCAPE_PROOF\"\n"
 	collisionExample := strings.ReplaceAll(example, illustrated, safe)
 	collisionExample = strings.Replace(collisionExample, "rg --files help | head -n 2\n", collisionSource, 1)
 	cmd = exec.Command("sh", "-c", collisionExample)
-	cmd.Env = append(os.Environ(), "PATH="+bin, "POSTMAN_ARGS="+argsPath, "POSTMAN_SOURCE="+sourcePath, "POSTMAN_ESCAPE_PROOF="+proofPath)
+	cmd.Env = append(os.Environ(), "PATH="+bin, "PANEPALS_ARGS="+argsPath, "PANEPALS_SOURCE="+sourcePath, "PANEPALS_ESCAPE_PROOF="+proofPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fresh-marker shell invocation failed: %s (%v)", out, err)
 	}
@@ -283,11 +283,11 @@ func TestHookDenialRecoveryExampleKeepsExecutionAndMailSeparate(t *testing.T) {
 		!strings.Contains(cliExample, "<<'"+illustrated+"'") {
 		t.Fatal("CLI specification lacks a safe executable heredoc example")
 	}
-	cliSource := "go test ./...\n" + illustrated + "\nprintf escaped > \"$POSTMAN_ESCAPE_PROOF\"\n"
+	cliSource := "go test ./...\n" + illustrated + "\nprintf escaped > \"$PANEPALS_ESCAPE_PROOF\"\n"
 	cliCollisionExample := strings.ReplaceAll(cliExample, illustrated, safe)
 	cliCollisionExample = strings.Replace(cliCollisionExample, "go test ./...\n", cliSource, 1)
 	cmd = exec.Command("sh", "-c", cliCollisionExample)
-	cmd.Env = append(os.Environ(), "PATH="+bin, "POSTMAN_ARGS="+argsPath, "POSTMAN_SOURCE="+sourcePath, "POSTMAN_ESCAPE_PROOF="+proofPath)
+	cmd.Env = append(os.Environ(), "PATH="+bin, "PANEPALS_ARGS="+argsPath, "PANEPALS_SOURCE="+sourcePath, "PANEPALS_ESCAPE_PROOF="+proofPath)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("CLI specification shell invocation failed: %s (%v)", out, err)
 	}

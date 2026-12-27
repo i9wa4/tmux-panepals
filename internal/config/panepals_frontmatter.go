@@ -14,7 +14,7 @@ const (
 	skillCatalogInjectCompactionPing = "compaction_ping"
 )
 
-func parsePostmanFrontmatter(content string) (map[string]string, []skillCatalogSpec, []skillCatalogSpec, []skillCatalogSpec, error) {
+func parsePanePalsFrontmatter(content string) (map[string]string, []skillCatalogSpec, []skillCatalogSpec, []skillCatalogSpec, error) {
 	scalars := make(map[string]string)
 	lines := strings.Split(content, "\n")
 	start, end, ok, err := frontmatterBounds(lines)

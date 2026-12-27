@@ -6,17 +6,17 @@ Choose a fresh delimiter absent as a complete body line for each send; see
 `panepals help send-heredoc`.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Literal Markdown body.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 Reply to an original reply-required request after POP and a full archive read:
 
 ```sh
-panepals send-heredoc --to <actual-POP-request-id> <<'POSTMAN_BODY_a9d2e806'
+panepals send-heredoc --to <actual-POP-request-id> <<'PANEPALS_BODY_a9d2e806'
 Response.
-POSTMAN_BODY_a9d2e806
+PANEPALS_BODY_a9d2e806
 ```
 
 An exact reply derives its return route and creates no new obligation. An

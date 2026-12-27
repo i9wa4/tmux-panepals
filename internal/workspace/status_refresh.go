@@ -374,7 +374,7 @@ func sameStatusNative(a, b ServerStatus) bool {
 // aggregateStatus can attach saved agent/config/mail facts to those native rows.
 func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (ServerStatus, error) {
 	result := ServerStatus{Version: 1, Sessions: []StatusSession{}}
-	prefix := "postman-status-server\t"
+	prefix := "panepals-status-server\t"
 	format := prefix + "#{socket_path}\t#{pid}\t#{start_time}"
 	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{@panepals_role}\t#{pane_current_path}", ";", "display-message", "-p", format)
 	if err != nil {

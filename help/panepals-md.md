@@ -89,7 +89,7 @@ The strict Mermaid subset accepts `graph`/`flowchart` directions, `---` edges,
 simple labels/classes, `class` and `classDef`. It rejects other edge operators
 and malformed or duplicate sections. Role names start alphanumeric, contain only
 alphanumeric characters/hyphens, are at most 64 characters, and cannot be
-`panepals` or the legacy reserved name `postman`. A class cannot invent an
+`panepals` or `postman`. Both names are reserved. A class cannot invent an
 unknown node. There is at most one designated reviewer and one local interface.
 Legacy frontmatter `command_approver_node` is rejected; put that designation in
 Mermaid. Explanatory README diagrams use broader Mermaid syntax and are not

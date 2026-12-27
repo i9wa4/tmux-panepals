@@ -18,7 +18,7 @@ Native tmux evidence must still verify both endpoints. See the canonical
 ## 2. Agent runtime differences
 
 [Agent Runtime Feature Differences](agent-runtime-feature-differences.md)
-records which behavior belongs to Postman and which belongs to the agent.
+records which behavior belongs to PanePals and which belongs to the agent.
 Recipient setup and an executable handler supply activation; role prose and
 skills alone cannot wake an idle process. Native sandbox policies stay with
 the agent runtime.

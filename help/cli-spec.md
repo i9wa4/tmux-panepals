@@ -270,9 +270,9 @@ most 256 entries/32 KiB, durable intents at most 60 KiB and complete archives at
 most 64 KiB. Exceeding a bound fails rather than truncating role instructions.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Please check the change and reply with the result.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 For every send, choose a fresh quoted delimiter absent as a complete body
@@ -296,9 +296,9 @@ An exact reply creates no new obligation. Mid-task questions are new
 node-addressed requests and leave the original obligation open.
 
 ```sh
-panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'POSTMAN_BODY_a9d2e806'
+panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'PANEPALS_BODY_a9d2e806'
 The check is complete.
-POSTMAN_BODY_a9d2e806
+PANEPALS_BODY_a9d2e806
 ```
 
 Comma-separated claimed original reply-required request IDs create one combined
@@ -394,9 +394,9 @@ matching source line ends the heredoc early and can execute following lines
 in your shell outside PanePals' approval boundary.
 
 ```sh
-panepals execute-heredoc --reason 'Check the change for regressions' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --reason 'Check the change for regressions' <<'PANEPALS_COMMAND_EXAMPLE'
 go test ./...
-POSTMAN_COMMAND_EXAMPLE
+PANEPALS_COMMAND_EXAMPLE
 ```
 
 Source is literal quoted heredoc stdin; --command is removed. The source,
