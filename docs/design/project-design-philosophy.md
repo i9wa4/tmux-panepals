@@ -78,3 +78,16 @@ Keep short workspace locks and exact reply/approval correlation. Remove dead
 runtime paths and redundant policy matrices. Do not add compatibility wrappers,
 background delivery workers or model-side polling to solve recipient activation.
 See [architecture](file-first-architecture.md) for the operative contracts.
+
+## 3. Breaking changes
+
+Support only the current contract. Backward compatibility requires an
+explicit user request. When a command, configuration key, protocol or
+stored format changes, update its producers, consumers, examples and tests
+together. Remove superseded aliases, fallback readers, version branches
+and migration procedures. Git history records previous behavior.
+
+Report the impact on existing deployments and data. Reject unsupported
+records explicitly. Never treat an unreadable message as an empty inbox,
+a completed task or an approval. Dropping support does not authorize
+deleting or rewriting user data.
