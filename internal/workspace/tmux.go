@@ -449,8 +449,13 @@ func (t Tmux) Probe(ctx context.Context, old Owner) (Liveness, error) {
 		return Unknown, err
 	}
 	if server != old.Server || incarnation != old.Incarnation {
-		// A different start time with the same PID proves PID reuse. With a
-		// different PID, require proof that the old process actually exited.
+		// A different tmux now serves the caller's verified socket. The old
+		// binding is gone even if another process has reused its PID.
+		if server == old.Server && fields[1] != parts[0] {
+			if current, err := filepath.EvalSymlinks(t.Socket); err == nil && current == server {
+				return Dead, nil
+			}
+		}
 		if fields[1] == parts[0] && fields[2] != parts[1] || processLiveness(pid) == Dead {
 			return Dead, nil
 		}
