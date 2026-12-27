@@ -196,48 +196,23 @@ Containers must reap orphan processes (for example Docker `--init`). Remove
 only owned fixtures; never kill unrelated tmux servers. Stage new files before
 Nix checks so the flake source includes the complete runtime tests.
 
-Go version policy:
-
-- Keep `go.mod` at the intended language major.minor (`go 1.26`).
-- `goToolchain = pkgs.go_1_26` is the single selection for development,
-  CI, the Nix package builder and GoReleaser's release shell. Release targets
-  use that compiler with CGO disabled. Tools such as the linter may themselves
-  be compiled by another Go version; that is not this program's compiler.
-- Use the patch supplied by the pinned nixpkgs revision. Update normally with
-  `nix flake update nixpkgs`, inspect the selected patch, then run the normal
-  flake/build/skill and vulnerability checks. A lock update can change other
-  Nix packages, so review and validate the complete result.
-- `nix develop .#ci --command bash scripts/validation/check-go-toolchain.sh`
-  checks the actual selected compiler against `go.mod`, with automatic
-  toolchain downloading disabled for the probe. CI, pre-commit/Nix checks and
-  the release workflow use the same check. Do not infer the compiler from an
-  override-rewriting regex or the runner's preinstalled Go.
-- Check current Go support and security at update time using the
-  [release policy](https://go.dev/doc/devel/release#policy),
-  [official stable downloads](https://go.dev/dl/?mode=json) and `govulncheck`
-  against the actual selected build. The implementation-time check found
-  Go 1.26.10 and 1.27.3 as the two current stable release lines; this repository
-  intentionally retains language/compiler minor 1.26 and selects 1.26.10.
-- For an urgent patch missing from the usual nixpkgs branch, first pin a
-  reviewed public nixpkgs commit that supplies it. If none exists yet, use
-  one temporary source override at `goToolchain`, with the official source
-  hash, so all consumers stay aligned. Run tidy, the no-substitution package
-  build, vulnerability checks and CI; remove the temporary override when
-  nixpkgs supplies the patch. There is no override-coupled updater app.
-- A minor migration updates `go.mod` and the `go_1_26` selection together,
-  then validates development, CI, package and release builds.
+Go builds, development shells, CI and releases use the default Go compiler
+from the nixpkgs revision in `flake.lock`. Update it with
+`nix flake update nixpkgs`. The `go` directive in `go.mod` sets the minimum
+supported version. Nix shells disable automatic toolchain downloads.
 
 Dependabot checks Go modules monthly with a seven-day cooldown. Review
-security updates separately. Dependency PRs can require a Nix hash update
-before CI passes.
+security updates separately. After changing dependencies or imports, run:
 
-When changing Go dependencies, `go.mod`, `go.sum`, Go major.minor versions, or
-`vendorHash`:
+```sh
+go mod tidy
+go mod vendor
+git add go.mod go.sum vendor
+nix build --option substitute false --print-build-logs
+```
 
-- Run `go mod tidy`
-- Run `nix build --option substitute false --print-build-logs`
-- If Nix reports a `vendorHash` mismatch, copy the reported `got:` hash into
-  `flake.nix` and rerun the build
+Commit the module files and `vendor/` together. CI regenerates the directory
+and checks for differences. Nix builds use the committed sources.
 
 ### 1.1. GitHub Actions dependency locks
 

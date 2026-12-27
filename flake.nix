@@ -65,8 +65,6 @@
         }:
         let
           ghWorkflowFiles = "^\\.github/workflows/.*\\.(yml|yaml)$";
-          goToolchain = pkgs.go_1_26;
-          buildGoModuleWithToolchain = pkgs.buildGoModule.override { go = goToolchain; };
           # Fixture checks need the binary, but not the package's test result.
           # Build it independently so those checks can run alongside the full
           # checked package in checks.notification.
@@ -124,7 +122,7 @@
             with pkgs;
             [
               gh
-              goToolchain
+              go
               rumdl
               vale
               harper
@@ -262,12 +260,12 @@
           packages = {
             inherit waza;
             gh-actions-lock = actionsLock;
-            default = buildGoModuleWithToolchain {
+            default = pkgs.buildGoModule {
               pname = "panepals";
               subPackages = [ "cmd/panepals" ];
               inherit version;
               src = ./.;
-              vendorHash = "sha256-T0KmN00q6lGo8LHKiBdmSveSMSLykCWi1pxCqkqE1Rs=";
+              vendorHash = null;
               nativeCheckInputs = [
                 pkgs.tmux
                 pkgs.bash
@@ -364,15 +362,18 @@
           };
           devShells = {
             default = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ goDevPackages;
               shellHook = ''
                 ${config.pre-commit.installationScript}
               '';
             };
             ci = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ ciPackages;
             };
             cd = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ cdPackages;
             };
           };
@@ -414,6 +415,7 @@
                 ".direnv"
                 ".git"
                 "*.lock"
+                "vendor/**"
               ];
             };
           };
@@ -421,6 +423,7 @@
           # nix flake check (pre-commit hooks)
           pre-commit = {
             check.enable = true;
+            settings.excludes = [ "^vendor/" ];
             settings.package = pkgs.pre-commit;
             settings.hooks = {
               # === General file checks ===
@@ -492,16 +495,6 @@
                 types = [ "markdown" ];
               };
 
-              go-toolchain = {
-                enable = true;
-                name = "check selected Go toolchain";
-                entry = "${pkgs.coreutils}/bin/env PATH=${
-                  pkgs.lib.makeBinPath [ goToolchain ]
-                } ${pkgs.bash}/bin/bash scripts/validation/check-go-toolchain.sh";
-                files = "^(go\\.mod|flake\\.(nix|lock)|scripts/validation/check-go-toolchain\\.sh)$";
-                pass_filenames = false;
-              };
-
               # === Agent skills ===
               skill-metadata = {
                 enable = true;
@@ -542,7 +535,7 @@
               # Go
               govet = {
                 enable = true;
-                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${goToolchain}/bin/go vet ./...'";
+                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.go}/bin/go vet ./...'";
                 pass_filenames = false;
                 types = [ "go" ];
               };
