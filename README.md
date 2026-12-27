@@ -171,11 +171,32 @@ When live panes share a role in one session and workspace, the lowest numeric
 pane ID wins (`%2` before `%10`). Assigning a role does not grant a route or
 transfer an approval. Keep role options local to individual panes.
 
-To keep roles across a tmux restart, add the two
-[tmux-resurrect hooks](help/save-roles.md) to your tmux configuration.
-Use the regular save and restore keys. Start the restore on a fresh server
-with one bootstrap pane. The hooks preserve manual and launched roles while
-tmux-resurrect restores titles, layouts and processes.
+### 3.2. Restore pane roles after a restart
+
+If you use [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect),
+add these hooks to your tmux configuration. Make sure the tmux server can
+find `panepals` on PATH. Keep the single quotes.
+
+```tmux
+set -g @resurrect-hook-post-save-layout 'panepals save-roles'
+set -g @resurrect-hook-pre-restore-pane-processes 'is_restoring_from_scratch && panepals restore-roles "$(last_resurrect_file)"'
+```
+
+1. Reload your configuration. Press the tmux prefix, then `Ctrl-s` to save.
+   Earlier snapshots have no role data.
+2. After restarting tmux, start with one pane. Press the prefix, then
+   `Ctrl-r` to restore using the default bindings.
+3. Check the restored roles and display titles:
+
+   ```sh
+   tmux list-panes -a -F '#{pane_id} #{@panepals_role} #{pane_title}'
+   ```
+
+The hooks work for both manual and launched roles. tmux-resurrect restores
+the layout and titles. PanePals sets roles before the clients start, even
+when pane IDs change. See the [matching rules](help/restore-roles.md).
+
+### 3.3. Repository layout
 
 The repository mirrors the installed interface:
 

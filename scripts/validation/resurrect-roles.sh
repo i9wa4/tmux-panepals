@@ -14,6 +14,8 @@ export HOME="$root/home" XDG_STATE_HOME="$root/home/state" XDG_CONFIG_HOME="$roo
 export SHELL TERM=xterm-256color
 SHELL=$(command -v bash)
 mkdir -p "$HOME/repo"
+# Exercise the published configuration verbatim, including tmux quoting.
+sed -n '/^set -g @resurrect-hook-/p' "$2" >"$root/hooks.conf"
 cd "$HOME/repo"
 cat >"$HOME/team.md" <<'CONFIG'
 ---
@@ -46,8 +48,7 @@ start_server() {
   export TMUX
   tmux set-option -g @resurrect-dir "$root/snapshots"
   tmux set-option -g @resurrect-processes false
-  tmux set-option -g @resurrect-hook-post-save-layout 'panepals save-roles'
-  tmux set-option -g @resurrect-hook-pre-restore-pane-processes 'is_restoring_from_scratch && panepals restore-roles "$(last_resurrect_file)"'
+  tmux source-file "$root/hooks.conf"
 }
 
 view() {
@@ -84,10 +85,12 @@ test "$(tmux show-options -pqv -t team:1.1 @panepals_role)" = peer
 echo "Restored manual and launched roles, independent titles and an unassigned pane"
 
 # A terminal stub stands in for the restored client.
-tmux send-keys -t team:1.1 'exec sleep 90' Enter
+tmux send-keys -t team:1.1 "exec awk '{ for (i=1; i<=8; i++) print \"Received message\", i; fflush() }'" Enter
 worker=$(tmux display-message -p -t team:1.0 '#{pane_id}')
 peer=$(tmux display-message -p -t team:1.1 '#{pane_id}')
-TMUX_PANE="$worker" panepals send-heredoc --config "$HOME/team.md" --to peer <<<'restored delivery'
+TMUX_PANE="$worker" panepals send-heredoc --config "$HOME/team.md" --to peer <<<'restored delivery' >"$root/send"
+cat "$root/send"
+jq -e --arg peer "$peer" '.success and .notification.pane == $peer and .notification.status == "accepted"' "$root/send"
 TMUX_PANE="$peer" panepals pop --config "$HOME/team.md" >"$root/claim"
 grep -q 'restored delivery' "$(jq -er '.markdown_absolute_path' "$root/claim")"
 echo "Delivered and claimed mail using restored roles"

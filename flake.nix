@@ -335,6 +335,7 @@
                     pkgs.bash
                     pkgs.tmux
                     pkgs.jq
+                    pkgs.inetutils
                   ]
                   ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.procps;
                 }
@@ -342,7 +343,7 @@
                   cp -R ${resurrect} "$TMPDIR/plugin"
                   chmod -R u+w "$TMPDIR/plugin"
                   patchShebangs "$TMPDIR/plugin"
-                  bash ${./scripts/validation/resurrect-roles.sh} "$TMPDIR/plugin"
+                  bash ${./scripts/validation/resurrect-roles.sh} "$TMPDIR/plugin" ${./README.md}
                   touch "$out"
                 '';
             status-benchmark =
