@@ -659,3 +659,15 @@ func TestServerRefreshBusyMailboxKeepsVerifiedScopeWithUnknownCounts(t *testing.
 		t.Fatal("busy mail erased verified scope or invented counts", pane)
 	}
 }
+
+func TestStatusKeepsDisplayTitleSeparateFromRole(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	configuredStatusFixture(t, f, m)
+	f.run(t, "set-option", "-p", "-t", f.pane, "@panepals_role", "worker")
+	f.run(t, "select-pane", "-t", f.pane, "-T", "writing docs")
+	p := firstStatusPane(t, refreshFixture(t, m, f, time.Now().UTC()))
+	if p.Title != "writing docs" || p.role() != "worker" || p.Status == nil || p.Status.Node != "worker" || p.Scope == nil {
+		t.Fatal(p)
+	}
+}

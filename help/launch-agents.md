@@ -12,6 +12,11 @@ validated before tmux mutation. --list and --dry-run are inert: no commands,
 tmux creation, state registration or persistent logs. Commands are explicit
 user shell source, not words to split or message policy.
 
+Each agent pane gets a pane-local `@panepals_role` from the preset's `role`.
+A display title change preserves that role. Title-only panes get no option.
+Without an option, discovery uses the pane title. Within a session and
+workspace, the lowest numeric live pane ID for each role wins.
+
 Launch uses the current working directory and the server in `TMUX`. The
 directory must resolve within `HOME`. From a verified `TMUX_PANE`, it creates a
 new window in that pane's session. With a valid `TMUX` context and no pane, it

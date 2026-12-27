@@ -147,6 +147,30 @@ Read `help config` to export a custom copy and select it.
 Follow the [first exchange](help/quickstart.md) and
 the [configuration reference](help/panepals-md.md) to choose roles and routes.
 
+### 3.1. Assign a pane role manually
+
+`launch-agents` sets the pane-local tmux option `@panepals_role` from each
+preset's `role` in `panepals.md`. No extra configuration is needed. To assign
+a configured role to a manually started pane, find its ID, set the option
+and check it. Replace `%3` and `builder` with your pane and role.
+
+```sh
+tmux list-panes -s -F '#{pane_id} #{@panepals_role} #{pane_title}'
+tmux set-option -p -t %3 @panepals_role builder
+tmux show-options -p -v -t %3 @panepals_role
+```
+
+You can now change the display title without changing the role. To return to
+title-based discovery, remove the option.
+
+```sh
+tmux set-option -p -u -t %3 @panepals_role
+```
+
+When live panes share a role in one session and workspace, the lowest numeric
+pane ID wins (`%2` before `%10`). Assigning a role does not grant a route or
+transfer an approval. Keep role options local to individual panes.
+
 The repository mirrors the installed interface:
 
 ```text
