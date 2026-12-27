@@ -1,58 +1,60 @@
 ---
 name: tmux-operations
 license: MIT
-metadata:
-  version: "1.0.0"
 description: |
-  USE FOR: Inspect or monitor live tmux panes, verify targets, or send authorized terminal input. DO NOT USE FOR: Messaging agents, starting tmux, restoring sessions or changing personal settings.
+  USE FOR: Inspect a running tmux pane, monitor a long command or send
+  approved terminal input to a verified pane.
+  DO NOT USE FOR: Agent messages, session startup or recovery.
 ---
 
-# Live tmux panes
+# Operate a running tmux pane
 
-Use PanePals messaging for agent communication. Only inspect or control a
-terminal within the authorized task. Never use direct input or a buffer to
-bypass approval. Leave server startup and session recovery to the user.
+## 1. Identify the target
 
-## 1. Verify the target
-
-Run each command separately. Use the same server socket throughout. Replace
-`%33` with the requested pane ID.
+Confirm the intended server socket, session, window and pane. Replace
+`%17` below with the verified ID. On a named server, use the same
+`-L name` or `-S /absolute/socket` after `tmux` throughout.
 
 ```sh
-tmux list-sessions -F '#{socket_path} #{session_id} #{session_name}'
-tmux list-windows -F '#{window_id} #{window_name}'
-tmux list-panes -s -F '#{session_id} #{window_id} #{pane_id} #{pane_current_command}'
-tmux display-message -p -t %33 '#{socket_path} #{session_id} #{window_id} #{pane_id} #{pane_pid} #{pane_current_command}'
+tmux list-sessions
+tmux list-windows -a
+tmux list-panes -a -F '#{socket_path} #{session_name}:#{window_index}.#{pane_index} #{pane_id} #{pane_current_command}'
+tmux display-message -p -t %17 '#{socket_path} #{session_name} #{window_id} #{pane_id} #{pane_pid} #{pane_current_command} #{pane_in_mode}'
 ```
 
-For another session, give both list commands its exact ID with `-t '$2'`.
-Check the server, session, window, pane and foreground process before reading
-or sending. Recheck after changes. Stop on a missing or ambiguous target.
-Titles and working directories alone cannot identify a replacement.
+Recheck before reading or typing and after a change. Stop if the server,
+ID or foreground process is unexpected or ambiguous. A matching title
+or working directory cannot identify a replacement pane.
 
-## 2. Monitor without sending input
+## 2. Monitor without input
+
+Read up to 20 history lines plus the visible screen. Keep private terminal
+output local.
 
 ```sh
-tmux capture-pane -p -t %33 -S -20
+tmux capture-pane -p -t %17 -S -20
 ```
 
-This reads up to 20 history lines plus the visible screen. Limit captures to
-what you need and redact secrets. Sample again at intervals appropriate to
-the job. Leave the foreground process alone. Verify completion with an exit
-status, final test report or expected artifact. A quiet screen or prompt
-alone is inconclusive.
+For a long build, wait between checks and compare the latest output.
+Confirm completion from the command's result or artifact. Silence, a
+prompt or a process change alone cannot establish success. Leave a
+chooser, approval prompt or busy process alone.
 
-## 3. Send authorized input
+## 3. Send authorized terminal input
 
-Confirm the target is an idle shell with an empty prompt and the command
-itself is authorized. Send literal text, inspect the pending line and recheck
-the target. Submit only if the target and text still match.
+Use PanePals for agent messages. Never type into a pane to bypass
+approval. For an authorized shell interaction, confirm an idle shell
+with an empty input line and no active mode. Send literal text first.
 
 ```sh
-tmux send-keys -t %33 -l -- 'pwd'
-tmux capture-pane -p -t %33
-tmux send-keys -t %33 Enter
+tmux send-keys -t %17 -l 'pwd'
 ```
 
-Verify the result before sending anything else. Stop if the process changes
-or the outcome is unclear.
+Check the target and pending text again. Submit only when authorized.
+
+```sh
+tmux send-keys -t %17 Enter
+```
+
+Read back the result. If delivery is uncertain, inspect before retrying.
+Leave startup, restoration and session recovery to the human.

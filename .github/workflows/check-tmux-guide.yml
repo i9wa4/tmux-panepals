@@ -45,6 +45,12 @@ jobs:
           tmux capture-pane -p -t "$observer" -S -20 | grep -Fx done
           tmux kill-pane -t "$observer"
           if tmux list-panes -s -F '#{pane_id}' | grep -Fx "$observer"; then exit 1; fi
+          if tmux capture-pane -p -t "$observer" 2>/dev/null; then exit 1; fi
           ./panepals skill tmux-operations >readback
-          grep -F 'Live tmux panes' readback
+          grep -F 'Operate a running tmux pane' readback
           SCRIPT
+      - name: Check the two dotfiles launchd definitions without activation
+        run: |
+          for host in macos-p macos-w; do
+            SUDO_USER=flake-check nix eval --impure --json "github:i9wa4/dotfiles/0fbda342237578d79e2276a86e30b3488285a05d#darwinConfigurations.$host.config.launchd.daemons.tailscaled.serviceConfig" --apply 'v: { inherit (v) Label KeepAlive RunAtLoad ProgramArguments; }'
+          done
