@@ -13,15 +13,15 @@ import (
 
 func TestReadableNamesMatchSessionComponents(t *testing.T) {
 	for root, want := range map[string]string{
-		"~/path/to/dir":                                             "path--to--dir",
-		"~/a/b-c":                                                   "a--b-c",
-		"~/a-b/c":                                                   "a-b--c",
-		"~/ghq/github.com/PIVOT-media":                              "ghq--github_com--PIVOT-media",
+		"~/path/to/dir":                "path--to--dir",
+		"~/a/b-c":                      "a--b-c",
+		"~/a-b/c":                      "a-b--c",
+		"~/ghq/github.com/PIVOT-media": "ghq--github_com--PIVOT-media",
 		"~/ghq/github.com/i9wa4/dotfiles/.worktrees/issue-500-test": "ghq--github_com--i9wa4--dotfiles--_worktrees--issue-500-test",
-		"~/a_b/%/-a-/a--b":                                          "a%5Fb--%25--%2Da%2D--a%2D%2Db",
-		"~/A/a":                                                     "A--a",
-		"~/チ":                                                       "%E3%83%81",
-		"~/LOCKS":                                                   "%4COCKS",
+		"~/a_b/%/-a-/a--b": "a%5Fb--%25--%2Da%2D--a%2D%2Db",
+		"~/A/a":            "A--a",
+		"~/チ":              "%E3%83%81",
+		"~/LOCKS":          "%4COCKS",
 	} {
 		if got, err := Name(root); err != nil || got != want {
 			t.Errorf("%s: got %q, want %q (%v)", root, got, want, err)
