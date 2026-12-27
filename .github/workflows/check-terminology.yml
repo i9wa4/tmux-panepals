@@ -1,4 +1,4 @@
-name: Check compatibility references
+name: Check current examples and legacy replies
 on:
   push:
     branches: [docs/panepals-heredoc-examples]
@@ -13,7 +13,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Inventory tracked references
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          github_access_token: ${{ github.token }}
+      - name: Exercise documented examples and archived replies
         run: |
-          git grep -in postman -- README.md help skills config docs/design docs/development internal cmd scripts flake.nix | cut -c1-200
-          git grep -nE 'GuidanceVersion|guidanceVersion' -- internal | cut -c1-160
+          nix shell github:NixOS/nixpkgs/dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0#go github:NixOS/nixpkgs/dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0#tmux github:NixOS/nixpkgs/dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0#zsh github:NixOS/nixpkgs/dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0#direnv -c bash -eu <<'SCRIPT'
+          export HOME=$(mktemp -d)
+          go test -mod=vendor -v -count=1 -timeout=5m -run 'Test(HookDenialRecovery|QuotedHeredoc|GeneratedReplyDelimiter|ReplyGuidance|WorkspacePopAndOtherResults|InteractiveShell|InstalledHelpNeedNoRuntime)' ./internal/workspace ./internal/app
+          SCRIPT

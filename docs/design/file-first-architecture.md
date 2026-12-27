@@ -34,7 +34,7 @@ stale ownership permits takeover without erasing history. Unknown ownership
 fails explicitly. No legacy daemon lock or configuration gate is involved.
 
 An existing application state root may remain 0755. It must be an owned real
-directory without group/other write access; Postman does not chmod it.
+directory without group/other write access; PanePals does not chmod it.
 First mutation creates only needed private child directories (0700) and files
 (0600). `get-status` reads saved facts without initialization or capture.
 
@@ -94,7 +94,7 @@ Each workspace retains independent ownership, inbox/read and sent files.
 After durable publication, the same CLI makes a bounded attempt through the
 common [tmux input transport](notification.md). Sending never waits for POP,
 response, or work completion. The existing agent console receives the hint;
-no persistent Postman worker or model API adapter is introduced.
+no persistent PanePals worker or model API adapter is introduced.
 
 ## 4. Commands and observations
 

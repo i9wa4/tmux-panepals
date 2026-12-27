@@ -60,7 +60,7 @@ drive a finite POP batch; an empty inbox never becomes a polling loop.
 
 ## 3. Limits and verification
 
-Postman does not exclude human drafts or unrelated terminal writers, and native
+PanePals does not exclude human drafts or unrelated terminal writers, and native
 pane text cannot authenticate a model or conversation history. Session snapshots
 remain separate from target-only submission observations. There is no daemon,
 retry worker or continuous production recorder.

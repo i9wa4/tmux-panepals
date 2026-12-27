@@ -13,9 +13,9 @@ Shell commands use `execute-heredoc`. Execution requests use
 `approve` or `decline`.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Literal Markdown, including $HOME and `code`.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 The marker is illustrative. Before constructing any send command, choose a

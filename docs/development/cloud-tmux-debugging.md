@@ -1,6 +1,6 @@
 # AI-led cloud development and tmux investigation
 
-Use this runbook when developing Postman in Codex Cloud or a similar Linux
+Use this runbook when developing PanePals in Codex Cloud or a similar Linux
 environment. Existing regression fixtures are automated. The AI still chooses
 a hypothesis, prepares the environment, selects a probe, inspects evidence and
 decides what to change next. This procedure preserves those decisions; it does
@@ -107,7 +107,7 @@ docker exec --user <uid>:<gid> -e NIX_REMOTE=daemon \
 
 Supply the pinned Nix PATH and the existing CA/proxy configuration. This avoids
 repeated root ownership changes to shared Git metadata and allows host Git while
-Nix checks run. The Nix builder daemon is build infrastructure; no Postman
+Nix checks run. The Nix builder daemon is build infrastructure; no PanePals
 runtime daemon is introduced. Hook setup/commits must still run the actual
 configured hooks as that workspace user. Wait for pushes to finish before
 mutating shared Git metadata.
@@ -115,9 +115,9 @@ mutating shared Git metadata.
 After preparing an owned builder, invoke the same repository commands there:
 
 ```sh
-docker exec --workdir "$postman_worktree" "$postman_builder" \
+docker exec --workdir "$panepals_worktree" "$panepals_builder" \
   nix flake check --print-build-logs
-docker exec --workdir "$postman_worktree" "$postman_builder" \
+docker exec --workdir "$panepals_worktree" "$panepals_builder" \
   nix build --print-build-logs
 ```
 
@@ -131,7 +131,7 @@ Prefer an existing deterministic scenario that tests the hypothesis:
 
 ```sh
 nix run .#notification-smoke -- --case rally \
-  --output /tmp/postman-rally.json
+  --output /tmp/panepals-rally.json
 nix run .#notification-smoke -- --case absorbed-enter
 nix run .#notification-smoke -- --case concurrent
 nix run .#notification-smoke -- --case approval-burst

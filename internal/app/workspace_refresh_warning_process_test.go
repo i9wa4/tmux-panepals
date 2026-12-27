@@ -46,7 +46,7 @@ func TestWorkspacePopAndOtherResultsSurviveRefreshTimeout(t *testing.T) {
 			bin := t.TempDir()
 			shim := `#!/bin/sh
 case "$*" in
-  *postman-status-server*) : > "$HOME/refresh-started"; exec sleep 30 ;;
+  *panepals-status-server*) : > "$HOME/refresh-started"; exec sleep 30 ;;
 esac
 if test -f "$HOME/refresh-started"; then exit 1; fi
 exec "$REAL_TMUX" "$@"

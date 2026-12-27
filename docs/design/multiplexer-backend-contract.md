@@ -51,8 +51,8 @@ tmux backend.
 Current identity is represented by `multiplexer.CurrentIdentity`:
 
 - `Backend`: the source backend, currently `tmux`.
-- `SessionName`: the logical postman session scope.
-- `NodeName`: the logical postman node name.
+- `SessionName`: the logical PanePals session scope.
+- `NodeName`: the logical PanePals node name.
 - `Pane`: the backend-neutral pane resource ID.
 - `NativeIDs`: backend-native evidence, such as tmux pane ID, session name, and
   pane title.

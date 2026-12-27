@@ -9,9 +9,9 @@ following lines in your shell outside PanePals' approval boundary.
 Usage:
 
 ```sh
-panepals execute-heredoc --reason 'why' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --reason 'why' <<'PANEPALS_COMMAND_EXAMPLE'
 go test ./...
-POSTMAN_COMMAND_EXAMPLE
+PANEPALS_COMMAND_EXAMPLE
 ```
 
 If a client shell hook denies a direct command, put that command's exact source
@@ -19,9 +19,9 @@ between the quoted heredoc markers and give a concrete reason. For example,
 after a direct `rg --files help | head -n 2` is denied:
 
 ```sh
-panepals execute-heredoc --reason 'Inspect help file names' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --reason 'Inspect help file names' <<'PANEPALS_COMMAND_EXAMPLE'
 rg --files help | head -n 2
-POSTMAN_COMMAND_EXAMPLE
+PANEPALS_COMMAND_EXAMPLE
 ```
 
 The denied direct command did not run. The `--reason` text explains this new

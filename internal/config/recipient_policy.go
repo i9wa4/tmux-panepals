@@ -38,7 +38,7 @@ func (t WorkspaceTopology) RecipientPolicy(ctx context.Context, path string) (Re
 		}
 		result.Nodes[name] = RecipientRole{Role: role, Instructions: body}
 	}
-	_, ordinary, _, _, err := parsePostmanFrontmatter(t.messageSource)
+	_, ordinary, _, _, err := parsePanePalsFrontmatter(t.messageSource)
 	if err != nil {
 		return result, err
 	}
