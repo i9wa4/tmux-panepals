@@ -11,6 +11,8 @@ ships with the binary. Procedures live in installed Skill packages. See
 | Command                    | Purpose                                                      |
 | -------------------------- | ------------------------------------------------------------ |
 | `launch-agents`            | Explicitly create one preset team in a new window or session |
+| `save-roles FILE`          | Append pane roles to a fresh tmux-resurrect snapshot         |
+| `restore-roles FILE`       | Apply roles to matching panes before process restore         |
 | `get-status --refresh`     | Collect one finite shared server snapshot                    |
 | `get-status`               | Read the saved explicit-server JSON snapshot                 |
 | `get-status --oneline`     | Render the same saved server snapshot as one human line      |

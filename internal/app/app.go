@@ -68,6 +68,8 @@ func Main() {
 	result := cli.Dispatch(command, args, cli.Config{ConfigPath: *configPath, ConfigProvided: configProvided}, cli.Handlers{
 		Skill:        cli.RunSkill,
 		LaunchAgents: cli.RunLaunchAgents,
+		SaveRoles:    cli.RunSaveRoles,
+		RestoreRoles: cli.RunRestoreRoles,
 		Pop:          cli.RunWorkspacePop, GetSessionStatus: cli.RunWorkspaceGetStatus,
 		GetStatusOneline: cli.RunWorkspaceGetStatusOneline, RefreshStatus: cli.RunWorkspaceRefreshStatus,
 		ExecuteHeredoc: cli.RunWorkspaceExecuteHeredoc, SendHeredoc: cli.RunWorkspaceSendHeredoc,
