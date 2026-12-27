@@ -330,14 +330,13 @@
             resurrect-roles =
               pkgs.runCommand "resurrect-roles"
                 {
-                  nativeBuildInputs =
-                    [
-                      fixtureBinary
-                      pkgs.bash
-                      pkgs.tmux
-                      pkgs.jq
-                    ]
-                    ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.procps;
+                  nativeBuildInputs = [
+                    fixtureBinary
+                    pkgs.bash
+                    pkgs.tmux
+                    pkgs.jq
+                  ]
+                  ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.procps;
                 }
                 ''
                   cp -R ${resurrect} "$TMPDIR/plugin"
