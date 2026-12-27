@@ -184,8 +184,10 @@ set -g @resurrect-hook-pre-restore-pane-processes 'is_restoring_from_scratch && 
 
 1. Reload your configuration. Press the tmux prefix, then `Ctrl-s` to save.
    Earlier snapshots have no role data.
+
 2. After restarting tmux, start with one pane. Press the prefix, then
    `Ctrl-r` to restore using the default bindings.
+
 3. Check the restored roles and display titles:
 
    ```sh
