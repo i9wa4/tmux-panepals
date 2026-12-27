@@ -19,7 +19,8 @@ alone, an unregistered pane title, or a same-named local role as a verified
 route. Missing/ambiguous peer binding must fail explicitly. Clean up only owned
 fixtures. `TestNotificationDrivenTerminalAgents` automates both directions
 without a model or daemon. Run either direction with
-`nix run '.#notification-smoke' -- --case parent-child` or `--case child-parent`.
+`nix run '.#notification-smoke' -- --case parent-child` or
+`--case child-parent`.
 
 ## 1. Recursive team fixture
 

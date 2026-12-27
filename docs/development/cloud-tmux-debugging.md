@@ -62,10 +62,10 @@ cloud environment on 2026-11-02. The full Nix package/check paths separately
 provide their native test dependencies. Do not infer those dependencies from
 the host's preinstalled tools.
 
-`nix develop` installs actual repository Git hooks; `nix develop '.#ci'` does not.
-Install hooks for the owned worktree before committing. Linked worktrees share
-Git hooks/configuration, so serialize hook setup and use each worktree's own
-generated configuration. Run hooks in the environment containing their Nix
+`nix develop` installs actual repository Git hooks; `nix develop '.#ci'` does
+not. Install hooks for the owned worktree before committing. Linked worktrees
+share Git hooks/configuration, so serialize hook setup and use each worktree's
+own generated configuration. Run hooks in the environment containing their Nix
 interpreters; a container's `/nix/store` paths may not exist on the host.
 
 ### 2.1. When the cloud host cannot run Nix builds
