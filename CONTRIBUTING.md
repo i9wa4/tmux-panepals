@@ -63,7 +63,7 @@ complete-file reading and exact replies. No model or runtime API is required.
 
 ```sh
 go test ./... -count=1 -timeout=15m
-nix run .#notification-smoke -- --case all --output /tmp/panepals-report.json
+nix run '.#notification-smoke' -- --case all --output /tmp/panepals-report.json
 # Without Nix:
 python3 scripts/validation/notification-smoke.py \
   --postman "$(command -v panepals)" --agent fixture --terminal both
@@ -89,8 +89,8 @@ claims/replies and complete-file digests remain mandatory.
 Recursive team validation is also owned here:
 
 ```sh
-nix run .#recursive-smoke
-nix run .#recursive-smoke -- --case chain
+nix run '.#recursive-smoke'
+nix run '.#recursive-smoke' -- --case chain
 ```
 
 The `recursive-teams` flake check runs the same development fixture: a root,
@@ -123,7 +123,7 @@ after the complete rally.
 To test an existing configuration unchanged in private fixture panes:
 
 ```sh
-nix run .#notification-smoke -- --case rally \
+nix run '.#notification-smoke' -- --case rally \
   --postman-md "$HOME/.config/panepals/panepals.md"
 ```
 
@@ -281,7 +281,7 @@ Edit source `skills/<name>/SKILL.md` and required package resources. Read an
 entry or Markdown reference with `panepals skill <name> [reference]`;
 command help remains `panepals help <topic>`.
 
-Stage the authored packages and run `nix run .#skill-check` for metadata,
+Stage the authored packages and run `nix run '.#skill-check'` for metadata,
 Waza readiness and the publishing dry run. Run `nix fmt` after editing.
 
 ### 3.2. Distribution
@@ -301,7 +301,7 @@ check across its package and fixture lanes; the local hook responds to both
 skill and trigger-fixture changes.
 
 ```sh
-nix run .#skill-trigger-check
+nix run '.#skill-trigger-check'
 # In nix develop, inspect metadata without starting an evaluator:
 python3 scripts/validation/validate-skill-triggers.py --preflight-only
 python3 scripts/validation/test-skill-triggers.py
@@ -371,7 +371,7 @@ The builtin standard-team case runs with no user configuration or installed
 personal Skills. It reuses the same deterministic terminal driver:
 
 ```sh
-nix run .#recursive-smoke -- --builtin --case root
+nix run '.#recursive-smoke' -- --builtin --case root
 ```
 
 `recursive-teams` checks it alongside the explicit-config recursive matrix.

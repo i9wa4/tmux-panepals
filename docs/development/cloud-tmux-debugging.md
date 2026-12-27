@@ -42,7 +42,7 @@ native tools from this checkout's pinned nixpkgs:
 ```sh
 nix shell --inputs-from . \
   nixpkgs#tmux nixpkgs#bash nixpkgs#zsh nixpkgs#direnv \
-  --command nix develop .#ci
+  --command nix develop '.#ci'
 
 go version
 tmux -V
@@ -62,7 +62,7 @@ cloud environment on 2026-11-02. The full Nix package/check paths separately
 provide their native test dependencies. Do not infer those dependencies from
 the host's preinstalled tools.
 
-`nix develop` installs actual repository Git hooks; `nix develop .#ci` does not.
+`nix develop` installs actual repository Git hooks; `nix develop '.#ci'` does not.
 Install hooks for the owned worktree before committing. Linked worktrees share
 Git hooks/configuration, so serialize hook setup and use each worktree's own
 generated configuration. Run hooks in the environment containing their Nix
@@ -130,11 +130,11 @@ convention. Remove only this investigation's own containers and fixtures.
 Prefer an existing deterministic scenario that tests the hypothesis:
 
 ```sh
-nix run .#notification-smoke -- --case rally \
+nix run '.#notification-smoke' -- --case rally \
   --output /tmp/panepals-rally.json
-nix run .#notification-smoke -- --case absorbed-enter
-nix run .#notification-smoke -- --case concurrent
-nix run .#notification-smoke -- --case approval-burst
+nix run '.#notification-smoke' -- --case absorbed-enter
+nix run '.#notification-smoke' -- --case concurrent
+nix run '.#notification-smoke' -- --case approval-burst
 ```
 
 Run the relevant case, not every example above on every iteration. Parent/child,
