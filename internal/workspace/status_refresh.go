@@ -376,7 +376,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 	result := ServerStatus{Version: 1, Sessions: []StatusSession{}}
 	prefix := "postman-status-server\t"
 	format := prefix + "#{socket_path}\t#{pid}\t#{start_time}"
-	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{pane_current_path}\t#{@panepals_role}", ";", "display-message", "-p", format)
+	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{@panepals_role}\t#{pane_current_path}", ";", "display-message", "-p", format)
 	if err != nil {
 		return result, fmt.Errorf("enumerate native server: %w", err)
 	}
@@ -448,12 +448,12 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 			if e != nil || le != nil || top < 0 || left < 0 {
 				return result, ErrUnknown
 			}
-			root, re := CanonicalRoot(f[10], t.Home)
+			root, re := CanonicalRoot(f[11], t.Home)
 			reason := ""
 			if re != nil {
 				reason = "workspace attribution: " + re.Error()
 			}
-			p := StatusPane{ID: f[3], PID: f[4], Title: f[5], RoleOption: f[11], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
+			p := StatusPane{ID: f[3], PID: f[4], Title: f[5], RoleOption: f[10], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
 			w := &result.Sessions[where[0]].Windows[where[1]]
 			w.Panes = append(w.Panes, p)
 			result.Coverage.Enumerated++

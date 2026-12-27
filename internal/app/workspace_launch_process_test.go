@@ -445,7 +445,7 @@ func TestBuiltinPresetsInInvokingSession(t *testing.T) {
 			// The fixture shell skips login files so only these stubs can run.
 			write := func(name, source string) {
 				t.Helper()
-				if err := os.WriteFile(filepath.Join(f.home, name), []byte("#!/bin/sh\n"+source+"\n"), 0700); err != nil {
+				if err := os.WriteFile(filepath.Join(f.home, name), []byte("#!/bin/sh\n"+source+"\n"), 0o700); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -174,10 +174,8 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 		root := snapshot.Sessions[first.session].Windows[first.window].Panes[first.pane].Workspace
 		owner := Owner{Server: snapshot.Server.CanonicalSocket, Incarnation: snapshot.Server.Incarnation, Session: snapshot.Sessions[first.session].ID}
 		provenance := []Binding{}
-
 		for _, l := range locations {
 			p := snapshot.Sessions[l.session].Windows[l.window].Panes[l.pane]
-
 			if !p.Dead && !p.Linked {
 				provenance = append(provenance, Binding{Role: p.role(), Owner: Owner{owner.Server, owner.Incarnation, owner.Session, p.ID}, PanePID: p.PID})
 			}
