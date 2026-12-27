@@ -341,7 +341,7 @@
                   import json, sys
                   result = json.load(open(sys.argv[1]))["candidate"]
                   assert result["supports_refresh"] and result["incomplete_logs"] == 0
-                  assert result["raw_capture_files"] > 0
+                  assert result["raw_capture_files"] == 0 and result["raw_capture_bytes"] == 0
                   print(json.dumps(result, indent=2))
                   PYTHON
                 '';
