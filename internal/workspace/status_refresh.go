@@ -3,7 +3,6 @@ package workspace
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -195,6 +194,8 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 					}
 				}
 				if old != nil {
+					// Reuse the baseline without republishing a legacy history reference.
+					old.File = ""
 					at, e := time.Parse(time.RFC3339Nano, old.At)
 					if e != nil || at.After(started) {
 						old = nil
@@ -231,11 +232,6 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 	if err := phase("capture"); err != nil {
 		return result, err
 	}
-	history, err := privateDir(dir, "history", true)
-	if err != nil {
-		return result, err
-	}
-	defer func() { _ = history.Close() }()
 	// Leave time to attribute registered panes before final native verification.
 	// Captures are optional; an incomplete sweep is reported as partial coverage.
 	workDeadline, _ := workCtx.Deadline()
@@ -258,28 +254,23 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 			if e != nil {
 				reason = "capture: " + e.Error()
 			} else {
-				text, truncated := snapshotText(frame)
-				digest := sha256.Sum256([]byte(text))
-				at := refreshNow(options).Format(time.RFC3339Nano)
-				observation := savedPane{Version: 1, Owner: native.Owner, PanePID: pane.PID, Window: window.ID, CapturedAt: at, Fingerprint: "sha256:" + hex.EncodeToString(digest[:]), Text: text, Truncated: truncated}
-				file := owner.Invocation + "-p" + pane.ID[1:] + ".json"
-				if e := createObservation(history, file, observation); e != nil {
-					reason = "save capture: " + e.Error()
-				} else {
-					clock := &StatusCapture{At: at, Fingerprint: observation.Fingerprint, File: file}
-					oldAt := time.Time{}
-					if task.old != nil {
-						oldAt, _ = time.Parse(time.RFC3339Nano, task.old.At)
-					}
-					if task.old != nil && !refreshNow(options).Before(oldAt) {
+				text := snapshotText(frame)
+				now := refreshNow(options)
+				clock := &StatusCapture{
+					At:          now.Format(time.RFC3339Nano),
+					Fingerprint: fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(text))),
+				}
+				if task.old != nil {
+					oldAt, _ := time.Parse(time.RFC3339Nano, task.old.At)
+					if !now.Before(oldAt) {
 						clock.ChangedAt = task.old.ChangedAt
 						if task.old.Fingerprint != clock.Fingerprint {
 							clock.ChangedAt = &clock.At
 						}
 					}
-					pane.Capture = clock
-					snapshot.Coverage.Captured++
 				}
+				pane.Capture = clock
+				snapshot.Coverage.Captured++
 			}
 		}
 		if reason != "" {

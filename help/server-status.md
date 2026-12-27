@@ -31,10 +31,10 @@ The version 1 document contains:
 - Each pane: native `id` (`%N`), process `pid`, title, canonical HOME-relative
   `workspace` when available, top/left, dead/linked flags, `capture`, `status`,
   `scope` and optional reason. All sessions and ordinary panes remain visible.
-- `capture`: actual `at`, nullable `changed_at`, fingerprint and immutable
-  history filename; null if never captured. A failed due capture can retain the
-  earlier observation with its original time plus a reason. This never makes it
-  fresh.
+- `capture`: actual `at`, nullable `changed_at` and a SHA-256 `fingerprint`.
+  The value is null until the first capture. A failed capture can retain the
+  earlier fingerprint and time with a reason. Older snapshots may also contain
+  a `file` field. The next refresh omits it, even on reuse.
 - `status`: existing node summary (same fields as operation `self`), or null.
   Unknown counts stay null. Aggregate mail corruption is not fabricated zeroes.
 - `scope`: registered configuration path/fingerprint, outgoing `edges` and
@@ -107,9 +107,9 @@ checks.
 Unavailable/due panes remain due. Partial publication contains actual coverage,
 old individual times and reasons; it never advances a whole-server capture
 clock. Screen change is an observation, not task state, accepted input or proof
-that an AI followed instructions. Raw text is bounded to 30 lines/8 KiB per
-capture, stored separately with native ownership and hash. No retained history
-is rescanned to build status. There is no expiry, pruning or rotation.
+that an AI followed instructions. The collector hashes up to 30 lines (8 KiB) per
+pane in memory. It saves only the fingerprint and timestamps in the latest
+snapshot. It never reads, appends to or removes old screen history.
 
 The lock is `refresh.lock`, an owned private regular file with one stable inode.
 An OS advisory exclusive nonblocking flock is attempted once. Busy returns
@@ -134,10 +134,8 @@ migration.
 same-directory exclusive private temporary file, file sync, rename, then
 directory sync. A reader sees old or new complete JSON. Failures before rename
 preserve the old snapshot; failures after rename explicitly report uncertain
-durability. Owner metadata/history can exist after a failed publication; neither
-replaces status. History is immutable and left for the user to delete. Old
-workspace observation files are also retained but no longer written/read as the
-current status index.
+durability. Owner metadata can survive a failed publication. Only `status.json`
+serves as the current status index. Older workspace observations are untouched.
 
 Standalone output is compact `updated`, `skipped_busy`, `partial` or `error`.
 Partial/error is nonzero with stderr; busy is successful. Normal busy contention
@@ -170,7 +168,7 @@ unknown. Neither observation is a reason to repeat the operation.
 ## 6. Validation
 
 Native Go regressions use private tmux sockets/HOME/state, never live sessions:
-getters with a failing tmux proxy and unchanged filesystem, cadence/history,
+getters with a failing tmux proxy and unchanged filesystem, cadence,
 config conflicts, partial capture and recovery, clock rollback, replacement,
 separate sockets, native number gaps and two-digit labels, lock contention,
 close-on-exec, atomic failure boundaries and existing mail/input/approval
