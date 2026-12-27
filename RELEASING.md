@@ -103,8 +103,5 @@ After release, confirm install discovery works:
 gh skill preview i9wa4/tmux-panepals panepals-send-message@vX.Y.Z
 ```
 
-For the latest stable release, the workflow opens a draft PR updating
-`nix/prebuilt-release.json` on main. Compare each digest with `checksums.txt`
-and run `nix run '.#prebuilt' -- version` before merging. If PR creation is
-disabled, open the PR from the generated `automation/prebuilt-vX.Y.Z` branch.
-The release tag itself predates these pins.
+[nix-overlay](https://github.com/i9wa4/nix-overlay) checks stable releases
+daily. Its update PR pins the binaries and the same tag's commit for Skills.

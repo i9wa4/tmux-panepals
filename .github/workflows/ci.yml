@@ -108,12 +108,6 @@ jobs:
         if: matrix.lane == 'package'
         run: nix build --print-build-logs
 
-      - name: Verify the pinned release binary
-        if: matrix.lane == 'package'
-        run: |
-          expected=$(jq -r '.version' nix/prebuilt-release.json)
-          nix run '.#prebuilt' -- version | jq -e --arg tag "v$expected" '.version == $tag'
-
       - name: Run Go linters
         if: matrix.lane == 'package'
         run: nix develop .#ci --command golangci-lint run ./...

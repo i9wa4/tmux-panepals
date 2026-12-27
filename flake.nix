@@ -23,12 +23,8 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    waza-overlay = {
-      url = "github:i9wa4/waza-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    markdown-formatter = {
-      url = "github:i9wa4/markdown-formatter";
+    nix-overlay = {
+      url = "github:i9wa4/nix-overlay";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";
@@ -77,7 +73,8 @@
             rev = "cff343cf9e81983d3da0c8562b01616f12e8d548";
             hash = "sha256-FcSjYyWjXM1B+WmiK2bqUNJYtH7sJBUsY2IjSur5TjY=";
           };
-          waza = inputs.waza-overlay.packages.${system}.waza;
+          tools = inputs.nix-overlay.packages.${system};
+          inherit (tools) waza;
           actionsLock = pkgs.callPackage ./nix/packages/gh-actions-lock.nix { };
           triggerPython = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
           triggerSource = pkgs.lib.fileset.toSource {
@@ -136,7 +133,7 @@
             ++ [
               waza
               triggerPython
-              inputs.markdown-formatter.packages.${system}.prebuilt
+              tools.markdown-formatter
             ];
           goDevPackages = with pkgs; [
             gopls
@@ -151,7 +148,7 @@
           cdPackages = with pkgs; [
             goreleaser
           ];
-          markdownFormatter = "${inputs.markdown-formatter.packages.${system}.prebuilt}/bin/mdfmt";
+          markdownFormatter = "${tools.markdown-formatter}/bin/mdfmt";
           skillMetadataCheck = "${pkgs.coreutils}/bin/env PATH=${
             pkgs.lib.makeBinPath [
               pkgs.gawk
@@ -264,7 +261,6 @@
 
           # nix build
           packages = {
-            prebuilt = pkgs.callPackage ./nix/prebuilt.nix { };
             inherit waza;
             gh-actions-lock = actionsLock;
             default = pkgs.buildGoModule {
