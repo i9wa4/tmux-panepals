@@ -272,10 +272,6 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 // rechecks full native identity before publication. Mail reads separately recheck
 // their binding while holding the shared workspace lock.
 func (s Store) readStatusAttribution(ctx context.Context, root string, owner Owner, provenance []Binding) (runtimeRecord, *StatusScope, []string, error) {
-	return s.readAttribution(ctx, root, owner, provenance, false)
-}
-
-func (s Store) readAttribution(ctx context.Context, root string, owner Owner, provenance []Binding, directory bool) (runtimeRecord, *StatusScope, []string, error) {
 	var saved runtimeRecord
 	if err := ctx.Err(); err != nil {
 		return saved, nil, nil, err
@@ -312,17 +308,9 @@ func (s Store) readAttribution(ctx context.Context, root string, owner Owner, pr
 	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{1, root, name}) {
 		return saved, nil, nil, ErrUnknown
 	}
-	saved, err = readSavedRuntime(ws)
+	saved, err = readOperatorRuntime(ws, owner)
 	if err != nil {
 		return saved, nil, nil, err
-	}
-	if !sameRuntime(saved.Owner, owner) {
-		if !directory || sameServer(saved.Owner, owner) {
-			return saved, nil, nil, ErrUnknown
-		}
-		// A restored route can reuse the workspace's verified configuration.
-		// The caller must verify the new interface pane independently.
-		provenance = saved.Bindings
 	}
 	scope, nodes, err := readStatusScope(ctx, ws, provenance)
 	return saved, scope, nodes, err

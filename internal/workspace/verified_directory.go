@@ -11,10 +11,8 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/binding"
 )
 
-// VerifiedDirectoryInterfaces uses the caller's loaded configuration for its
-// own interface and each peer workspace's current registered configuration for
-// its interface. A pane title or the caller's interface role cannot designate
-// a peer interface on its own.
+// Explicit pane roles use the caller's shared configuration and current tmux
+// identities. A title alone still needs a verified live registration.
 func (s Store) VerifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRole string) ([]DirectoryInterface, error) {
 	return s.verifiedDirectoryInterfaces(ctx, t, sourceRole, "")
 }
@@ -48,6 +46,7 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 	type nativeGroup struct {
 		sessionID, root string
 		bindings        []Binding
+		explicit        bool
 	}
 	var groupsToVerify []nativeGroup
 	for _, sessionID := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
@@ -55,24 +54,26 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			return nil, ErrUnknown
 		}
 		panes, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", sessionID,
-			"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
+			"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}\t#{?@panepals_role,1,0}\t#{pane_current_path}")
 		if err != nil {
 			return nil, err
 		}
 		groups := map[string][]Binding{}
+		explicit := map[string]bool{}
 		for _, line := range strings.Split(strings.TrimSuffix(panes, "\n"), "\n") {
 			parts := strings.Split(line, "\t")
-			if len(parts) != 6 || parts[0] != sessionID || !nativeID(parts[1], '%') ||
+			if len(parts) != 7 || parts[0] != sessionID || !nativeID(parts[1], '%') ||
 				!positivePID(parts[4]) || (parts[3] != "0" && parts[3] != "1") {
 				return nil, ErrUnknown
 			}
 			if parts[3] == "1" || !binding.ValidateNodeName(parts[2]) {
 				continue
 			}
-			root, err := CanonicalRoot(parts[5], t.Home)
+			root, err := CanonicalRoot(parts[6], t.Home)
 			if err != nil {
 				continue
 			}
+			explicit[parts[1]] = parts[5] == "1"
 			owner := origin.Caller.Owner
 			owner.Session, owner.Pane = sessionID, parts[1]
 			groups[root] = append(groups[root], Binding{Role: parts[2], Owner: owner, PanePID: parts[4]})
@@ -90,7 +91,13 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 					continue
 				}
 			}
-			groupsToVerify = append(groupsToVerify, nativeGroup{sessionID, root, firstRoleBindings(native)})
+			group := nativeGroup{sessionID: sessionID, root: root, bindings: firstRoleBindings(native)}
+			for _, b := range group.bindings {
+				if b.Role == sourceRole {
+					group.explicit = explicit[b.Owner.Pane]
+				}
+			}
+			groupsToVerify = append(groupsToVerify, group)
 		}
 	}
 	if targetRoot == "" {
@@ -150,12 +157,13 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			peer.HeartbeatTarget = Binding{}
 			peer.HeartbeatCaller = CallerIdentity{}
 		}
+		legacyPeer := !group.explicit && (sessionID != origin.Caller.Owner.Session || root != origin.Root)
 		var saved runtimeRecord
-		if sessionID != origin.Caller.Owner.Session || root != origin.Root {
+		if legacyPeer {
 			var scope *StatusScope
 			var roles []string
-			saved, scope, roles, err = s.readAttribution(ctx, root,
-				Owner{Server: origin.Caller.Owner.Server, Incarnation: origin.Caller.Owner.Incarnation, Session: sessionID}, native, true)
+			saved, scope, roles, err = s.readStatusAttribution(ctx, root,
+				Owner{Server: origin.Caller.Owner.Server, Incarnation: origin.Caller.Owner.Incarnation, Session: sessionID}, native)
 			if errors.Is(err, errUnregisteredWorkspace) {
 				if root == targetRoot {
 					return nil, ErrUnknown // An addressed interface must be registered.
@@ -194,16 +202,8 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 		if !selected.Owner.valid() {
 			continue
 		}
-		if sessionID != origin.Caller.Owner.Session || root != origin.Root {
-			if !sameServer(saved.Owner, selected.Owner) {
-				// After restart a matching title alone cannot register a new endpoint.
-				explicit, err := tmuxOutput(ctx, t.Socket, "show-options", "-pqv", "-t", selected.Owner.Pane, "@panepals_role")
-				if err != nil || strings.TrimSuffix(explicit, "\n") != role {
-					return nil, ErrUnknown
-				}
-			} else if !slices.Contains(saved.Bindings, selected) {
-				return nil, ErrUnknown
-			}
+		if legacyPeer && !slices.Contains(saved.Bindings, selected) {
+			return nil, ErrUnknown
 		}
 		name, err := nativeSessionName(ctx, t.Socket, sessionID)
 		if err != nil || seenNames[name] || seenRoots[root] {

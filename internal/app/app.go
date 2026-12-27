@@ -26,7 +26,6 @@ func Main() {
 	fs := flag.NewFlagSet("panepals", flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "show version")
 	showHelp := fs.Bool("help", false, "show help")
-	configPath := fs.String("config", "", "path to config file (auto-detect from XDG_CONFIG_HOME if not specified)")
 
 	fs.Usage = func() {
 		printUsage(os.Stderr)
@@ -59,13 +58,7 @@ func Main() {
 		return
 	}
 
-	configProvided := false
-	fs.Visit(func(option *flag.Flag) {
-		if option.Name == "config" {
-			configProvided = true
-		}
-	})
-	result := cli.Dispatch(command, args, cli.Config{ConfigPath: *configPath, ConfigProvided: configProvided}, cli.Handlers{
+	result := cli.Dispatch(command, args, cli.Handlers{
 		Skill:        cli.RunSkill,
 		LaunchAgents: cli.RunLaunchAgents,
 		SaveRoles:    cli.RunSaveRoles,

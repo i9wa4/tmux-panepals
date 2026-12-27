@@ -27,7 +27,7 @@ func TestQuotedHeredocOpaqueBodyPreservesReviewerRouteAndArchiveBytes(t *testing
 	if len(body) != 27 || body[0] != '\n' || fmt.Sprintf("%x", sha256.Sum256([]byte(body))) != wantSHA {
 		t.Fatal("literal post-colon body including first LF changed")
 	}
-	sentOutput, err := f.run(f.worker, body, "send-heredoc", "--config", f.config, "--to", "reviewer")
+	sentOutput, err := f.run(f.worker, body, "send-heredoc", "--to", "reviewer")
 	if err != nil || !sentOutput.Success {
 		t.Fatal("production send failed", sentOutput, err)
 	}
@@ -39,7 +39,7 @@ func TestQuotedHeredocOpaqueBodyPreservesReviewerRouteAndArchiveBytes(t *testing
 	if err != nil || bytes.Count(sentArchive, []byte(body)) != 1 {
 		t.Fatal("sent archive did not contain the exact body once", err)
 	}
-	claimed, err := f.run(f.peer, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.peer, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("reviewer could not POP body", claimed, err)
 	}
@@ -70,7 +70,7 @@ func TestQuotedHeredocBodyDelimiterDoesNotExecuteSenderText(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	base := f.child(ctx, f.worker, "send-heredoc", "--config", f.config, "--to", "reviewer")
+	base := f.child(ctx, f.worker, "send-heredoc", "--to", "reviewer")
 	sideEffect := filepath.Join(f.home, "sender-side-effect")
 	script := "\"$PANEPALS_TEST_SELF\" -test.run=^TestIssue937PublicCLIChild$ <<'" + delimiter + "'\n" + body + delimiter + "\n"
 	cmd := exec.CommandContext(ctx, "bash", "-c", script)
@@ -88,7 +88,7 @@ func TestQuotedHeredocBodyDelimiterDoesNotExecuteSenderText(t *testing.T) {
 	if sent.To != "reviewer" || sent.Body != body {
 		t.Fatal("shell changed recipient or body", sent)
 	}
-	claimed, err := f.run(f.peer, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.peer, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("reviewer could not POP shell-constructed body", claimed, err)
 	}
@@ -106,12 +106,12 @@ func TestGeneratedReplyDelimiterCollisionPreservesBodyAndSenderShell(t *testing.
 	}
 	f.tmux("select-pane", "-t", f.peer, "-T", "reviewer")
 	requestBody := "review request\n"
-	requestOutput, err := f.run(f.peer, requestBody, "send-heredoc", "--config", f.config, "--to", "worker")
+	requestOutput, err := f.run(f.peer, requestBody, "send-heredoc", "--to", "worker")
 	if err != nil || !requestOutput.Success {
 		t.Fatal("request send failed", requestOutput, err)
 	}
 	request := f.sent("reviewer", requestBody)
-	claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("worker could not POP request", claimed, err)
 	}
@@ -133,7 +133,7 @@ func TestGeneratedReplyDelimiterCollisionPreservesBodyAndSenderShell(t *testing.
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	base := f.child(ctx, f.worker, "send-heredoc", "--config", f.config, "--to", request.ID)
+	base := f.child(ctx, f.worker, "send-heredoc", "--to", request.ID)
 	sideEffect := filepath.Join(f.home, "generated-reply-side-effect")
 	script := "\"$PANEPALS_TEST_SELF\" -test.run=^TestIssue937PublicCLIChild$ <<'" + marker + "'\n" + body + marker + "\n"
 	cmd := exec.CommandContext(ctx, "bash", "-c", script)
@@ -151,7 +151,7 @@ func TestGeneratedReplyDelimiterCollisionPreservesBodyAndSenderShell(t *testing.
 	if reply.To != "reviewer" || reply.Body != body || len(reply.Replies) != 1 || reply.Replies[0].MessageID != request.ID {
 		t.Fatal("reply route, correlation or body changed", reply)
 	}
-	read, err := f.run(f.peer, "", "pop", "--config", f.config)
+	read, err := f.run(f.peer, "", "pop")
 	if err != nil || !read.Success || read.MarkdownPath == nil {
 		t.Fatal("reviewer could not POP reply", read, err)
 	}

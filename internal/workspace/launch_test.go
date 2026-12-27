@@ -443,11 +443,11 @@ printf x >> "$TMUX_PANE.starts"
 				if !pane.Started || pane.PID == "" || f.run(t, "display-message", "-p", "-t", id, "#{pane_title}") != pane.Role {
 					t.Fatal("lost role pane", pane)
 				}
-				f.run(t, "send-keys", "-t", id, "-l", `printf '%s' "$proof|${PANEPALS_LAUNCH_COMMAND-unset}|$PANEPALS_CONFIG" > "$TMUX_PANE.proof"`)
+				f.run(t, "send-keys", "-t", id, "-l", `printf '%s' "$proof|${PANEPALS_LAUNCH_COMMAND-unset}" > "$TMUX_PANE.proof"`)
 				f.run(t, "send-keys", "-t", id, "Enter")
 				wait(id, func() bool {
 					raw, err := os.ReadFile(filepath.Join(plan.CWD, id+".proof"))
-					return err == nil && string(raw) == "opus[1m] = "+pane.PID+"|unset|"+plan.Config
+					return err == nil && string(raw) == "opus[1m] = "+pane.PID+"|unset"
 				})
 				if raw, err := os.ReadFile(filepath.Join(plan.CWD, id+".starts")); err != nil || string(raw) != "x" {
 					t.Fatal("initial command did not run exactly once", err, string(raw))

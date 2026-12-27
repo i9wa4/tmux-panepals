@@ -35,11 +35,11 @@ func TestWorkspaceCLIStatusShowsOnlyDirectInterfaceRelatives(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pane := range []string{f.worker, child, grand} {
-		if got, err := f.run(pane, "", "pop", "--config", f.config); err != nil || !got.Success {
+		if got, err := f.run(pane, "", "pop"); err != nil || !got.Success {
 			t.Fatal(got, err)
 		}
 	}
-	status, err := f.run(f.worker, "", "get-status", "--config", f.config)
+	status, err := f.run(f.worker, "", "get-status")
 	if err != nil || len(status.Sessions) != 3 {
 		t.Fatal(status, err)
 	}
@@ -51,17 +51,17 @@ func TestWorkspaceCLIStatusShowsOnlyDirectInterfaceRelatives(t *testing.T) {
 	if childStatus.Workspace != "~/work/child" || childStatus.Status == nil || childStatus.Status.UnreadCount == nil {
 		t.Fatal(childStatus)
 	}
-	failed, sendErr := f.run(f.worker, "must not publish", "send-heredoc", "--config", f.config, "--to", "missing:worker")
+	failed, sendErr := f.run(f.worker, "must not publish", "send-heredoc", "--to", "missing:worker")
 	if sendErr == nil || failed.Success {
 		t.Fatal("unavailable directory peer was accepted", failed, sendErr)
 	}
-	nested, err := f.run(child, "", "get-status", "--config", f.config)
+	nested, err := f.run(child, "", "get-status")
 	if err != nil || len(nested.Sessions) != 3 || nested.AsOf != status.AsOf { // Failed send may publish another snapshot.
 		if err != nil || len(nested.Sessions) != 3 {
 			t.Fatal(nested, err)
 		}
 	}
-	normal, err := f.run(f.peer, "", "get-status", "--config", f.config)
+	normal, err := f.run(f.peer, "", "get-status")
 	if err != nil || normal.AsOf != nested.AsOf || len(normal.Sessions) != 3 {
 		t.Fatal(normal, err)
 	}
@@ -85,23 +85,23 @@ func TestDirectoryRouteUsesEachPeersRegisteredInterface(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if result, err := f.run(f.worker, "", "pop", "--config", parentConfig); err != nil || !result.Success {
+	if result, err := f.withXDG(parentConfig).run(f.worker, "", "pop"); err != nil || !result.Success {
 		t.Fatal("parent registration", result, err)
 	}
-	if result, err := f.run(f.worker, "unregistered peer", "send-heredoc", "--config", parentConfig, "--to", "child:messenger"); err == nil || result.Success {
+	if result, err := f.withXDG(parentConfig).run(f.worker, "unregistered peer", "send-heredoc", "--to", "child:messenger"); err == nil || result.Success {
 		t.Fatal("unregistered title became a route", result, err)
 	}
-	if result, err := f.run(child, "", "pop", "--config", childConfig); err != nil || !result.Success {
+	if result, err := f.withXDG(childConfig).run(child, "", "pop"); err != nil || !result.Success {
 		t.Fatal("child registration", result, err)
 	}
-	if result, err := f.run(f.worker, "wrong role", "send-heredoc", "--config", parentConfig, "--to", "child:worker"); err == nil || result.Success {
+	if result, err := f.withXDG(parentConfig).run(f.worker, "wrong role", "send-heredoc", "--to", "child:worker"); err == nil || result.Success {
 		t.Fatal("caller-selected peer role became a route", result, err)
 	}
 	requestBody := "registered cross-config task\n"
-	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", parentConfig, "--to", "child:messenger"); err != nil || !result.Success {
+	if result, err := f.withXDG(parentConfig).run(f.worker, requestBody, "send-heredoc", "--to", "child:messenger"); err != nil || !result.Success {
 		t.Fatal("cross-config task", result, err)
 	}
-	pop, err := f.run(child, "", "pop", "--config", childConfig)
+	pop, err := f.withXDG(childConfig).run(child, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("child POP", pop, err)
 	}
@@ -114,10 +114,10 @@ func TestDirectoryRouteUsesEachPeersRegisteredInterface(t *testing.T) {
 		t.Fatal("registered route or contact", request)
 	}
 	answerBody := "registered cross-config answer\n"
-	if result, err := f.run(child, answerBody, "send-heredoc", "--config", childConfig, "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.withXDG(childConfig).run(child, answerBody, "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("exact child reply", result, err)
 	}
-	pop, err = f.run(f.worker, "", "pop", "--config", parentConfig)
+	pop, err = f.withXDG(parentConfig).run(f.worker, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("parent POP", pop, err)
 	}
@@ -141,17 +141,17 @@ func TestLocalInterfaceReplySurvivesStaleParentRegistration(t *testing.T) {
 	if err := os.WriteFile(f.config, []byte(oldPolicy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(reviewer, "", "pop", "--config", f.config); err != nil || !result.Success {
+	if result, err := f.run(reviewer, "", "pop"); err != nil || !result.Success {
 		t.Fatal("old reviewer registration", result, err)
 	}
-	if result, err := f.run(parent, "", "pop", "--config", f.config); err != nil || !result.Success {
+	if result, err := f.run(parent, "", "pop"); err != nil || !result.Success {
 		t.Fatal("old parent registration", result, err)
 	}
 	currentPolicy := strings.Replace(oldPolicy, "interface_node: worker", "interface_node: peer", 1)
 	if err := os.WriteFile(f.config, []byte(currentPolicy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(f.peer, "", "pop", "--config", f.config); err != nil || !result.Success {
+	if result, err := f.run(f.peer, "", "pop"); err != nil || !result.Success {
 		t.Fatal("current interface registration", result, err)
 	}
 	name, err := workspace.Name("~/work")
@@ -175,10 +175,10 @@ func TestLocalInterfaceReplySurvivesStaleParentRegistration(t *testing.T) {
 		t.Fatal("reviewer was not left on the prior topology")
 	}
 	requestBody := "local reply across interface upgrade"
-	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", f.config, "--to", "peer"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--to", "peer"); err != nil || !result.Success {
 		t.Fatal("stale parent registration vetoed local mail", result, err)
 	}
-	claimed, err := f.run(f.peer, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.peer, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("current interface POP", claimed, err)
 	}
@@ -192,10 +192,10 @@ func TestLocalInterfaceReplySurvivesStaleParentRegistration(t *testing.T) {
 		strings.Contains(request.Context.Markdown, "- parent:worker") {
 		t.Fatal("local recipient context", request)
 	}
-	if result, err := f.run(f.peer, "answer", "send-heredoc", "--config", f.config, "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.run(f.peer, "answer", "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("exact interface reply", result, err)
 	}
-	claimed, err = f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err = f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("worker POP", claimed, err)
 	}
@@ -232,15 +232,15 @@ func TestCrossDirectoryArchiveListsRecipientParentOtherChild(t *testing.T) {
 		children[item.session] = struct{ pane, config, role string }{pane, path, item.role}
 	}
 	for _, item := range []struct{ pane, config string }{{f.worker, parentConfig}, {children["alpha"].pane, children["alpha"].config}, {children["beta"].pane, children["beta"].config}} {
-		if result, err := f.run(item.pane, "", "pop", "--config", item.config); err != nil || !result.Success {
+		if result, err := f.withXDG(item.config).run(item.pane, "", "pop"); err != nil || !result.Success {
 			t.Fatal("interface registration", result, err)
 		}
 	}
 	alpha := children["alpha"]
-	if result, err := f.run(alpha.pane, "from alpha", "send-heredoc", "--config", alpha.config, "--to", "work:worker"); err != nil || !result.Success {
+	if result, err := f.withXDG(alpha.config).run(alpha.pane, "from alpha", "send-heredoc", "--to", "work:worker"); err != nil || !result.Success {
 		t.Fatal("alpha to parent", result, err)
 	}
-	claimed, err := f.run(f.worker, "", "pop", "--config", parentConfig)
+	claimed, err := f.withXDG(parentConfig).run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent POP", claimed, err)
 	}
@@ -282,7 +282,7 @@ func TestCrossDirectoryArchiveKeepsRecipientContactsWithUnknownOffRouteSibling(t
 		children[item.session] = child{pane, path, item.role, root}
 	}
 	for _, item := range []child{{pane: f.worker, config: parentConfig}, children["alpha"], children["beta"]} {
-		if result, err := f.run(item.pane, "", "pop", "--config", item.config); err != nil || !result.Success {
+		if result, err := f.withXDG(item.config).run(item.pane, "", "pop"); err != nil || !result.Success {
 			t.Fatal("interface registration", result, err)
 		}
 	}
@@ -300,10 +300,10 @@ func TestCrossDirectoryArchiveKeepsRecipientContactsWithUnknownOffRouteSibling(t
 		t.Fatal(err)
 	}
 	alpha := children["alpha"]
-	if result, err := f.run(f.worker, "task", "send-heredoc", "--config", parentConfig, "--to", "alpha:messenger"); err != nil || !result.Success {
+	if result, err := f.withXDG(parentConfig).run(f.worker, "task", "send-heredoc", "--to", "alpha:messenger"); err != nil || !result.Success {
 		t.Fatal("parent to alpha", result, err)
 	}
-	claimed, err := f.run(alpha.pane, "", "pop", "--config", alpha.config)
+	claimed, err := f.withXDG(alpha.config).run(alpha.pane, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("alpha POP", claimed, err)
 	}
@@ -311,10 +311,10 @@ func TestCrossDirectoryArchiveKeepsRecipientContactsWithUnknownOffRouteSibling(t
 	if request.Context == nil || !strings.Contains(request.Context.Markdown, "- work:worker") {
 		t.Fatal("alpha archive lost its verified parent contact", request.Context)
 	}
-	if result, err := f.run(alpha.pane, "answer", "send-heredoc", "--config", alpha.config, "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.withXDG(alpha.config).run(alpha.pane, "answer", "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("alpha exact reply", result, err)
 	}
-	claimed, err = f.run(f.worker, "", "pop", "--config", parentConfig)
+	claimed, err = f.withXDG(parentConfig).run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent POP", claimed, err)
 	}
@@ -348,7 +348,7 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 		children[name] = child{pane, configPath}
 	}
 	for _, item := range []child{{f.worker, f.config}, children["alpha"], children["beta"]} {
-		if result, err := f.run(item.pane, "", "pop", "--config", item.config); err != nil || !result.Success {
+		if result, err := f.withXDG(item.config).run(item.pane, "", "pop"); err != nil || !result.Success {
 			t.Fatal("interface registration", result, err)
 		}
 	}
@@ -378,15 +378,15 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err := os.WriteFile(statusConfig, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if rejected, err := f.run(f.worker, "blocked stale beta", "send-heredoc", "--config", f.config, "--to", "beta:messenger"); err == nil || rejected.Success || !strings.Contains(rejected.Reason, "panepals pop") || !strings.Contains(rejected.Reason, beta.pane) {
+	if rejected, err := f.run(f.worker, "blocked stale beta", "send-heredoc", "--to", "beta:messenger"); err == nil || rejected.Success || !strings.Contains(rejected.Reason, "panepals pop") || !strings.Contains(rejected.Reason, beta.pane) {
 		t.Fatalf("addressed stale pane needs exact fail-closed POP remedy: %+v %v", rejected, err)
 	}
 	alpha := children["alpha"]
-	result, err := f.run(alpha.pane, "incomplete parent contacts", "send-heredoc", "--config", alpha.config, "--to", "work:worker")
+	result, err := f.withXDG(alpha.config).run(alpha.pane, "incomplete parent contacts", "send-heredoc", "--to", "work:worker")
 	if err != nil || !result.Success {
 		t.Fatal("unverified sibling blocked exact parent route", result, err)
 	}
-	partialClaim, err := f.run(f.worker, "", "pop", "--config", f.config)
+	partialClaim, err := f.run(f.worker, "", "pop")
 	if err != nil || !partialClaim.Success || partialClaim.MarkdownPath == nil {
 		t.Fatal("parent POP with unavailable contacts", partialClaim, err)
 	}
@@ -395,10 +395,10 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 		strings.Contains(partialArchive.Context.Markdown, "- beta:messenger") {
 		t.Fatal("parent archive advertised unverified child", partialArchive.Context)
 	}
-	if result, err := f.run(f.peer, "incomplete local contacts", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !result.Success {
+	if result, err := f.run(f.peer, "incomplete local contacts", "send-heredoc", "--to", "worker"); err != nil || !result.Success {
 		t.Fatal("local send failed despite verified local recipient", result, err)
 	}
-	localClaim, err := f.run(f.worker, "", "pop", "--config", f.config)
+	localClaim, err := f.run(f.worker, "", "pop")
 	if err != nil || !localClaim.Success || localClaim.MarkdownPath == nil {
 		t.Fatal("local recipient POP", localClaim, err)
 	}
@@ -407,13 +407,13 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 		strings.Contains(localArchive.Context.Markdown, "- beta:messenger") {
 		t.Fatal("local archive advertised unverified child", localArchive.Context)
 	}
-	if result, err := f.run(beta.pane, "", "pop", "--config", beta.config); err != nil || !result.Success {
+	if result, err := f.withXDG(beta.config).run(beta.pane, "", "pop"); err != nil || !result.Success {
 		t.Fatal("beta re-registration", result, err)
 	}
-	if result, err := f.run(alpha.pane, "complete parent contacts", "send-heredoc", "--config", alpha.config, "--to", "work:worker"); err != nil || !result.Success {
+	if result, err := f.withXDG(alpha.config).run(alpha.pane, "complete parent contacts", "send-heredoc", "--to", "work:worker"); err != nil || !result.Success {
 		t.Fatal("alpha to re-registered parent", result, err)
 	}
-	claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent POP", claimed, err)
 	}
@@ -425,10 +425,10 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if request.Context == nil || !strings.Contains(request.Context.Markdown, "- alpha:messenger") || !strings.Contains(request.Context.Markdown, "- beta:messenger") {
 		t.Fatal("parent archive omitted a verified child", request.Context)
 	}
-	if result, err := f.run(f.worker, "complete answer", "send-heredoc", "--config", f.config, "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.run(f.worker, "complete answer", "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("parent exact reply", result, err)
 	}
-	claimed, err = f.run(alpha.pane, "", "pop", "--config", alpha.config)
+	claimed, err = f.withXDG(alpha.config).run(alpha.pane, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("alpha reply POP", claimed, err)
 	}
@@ -451,16 +451,16 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err := os.WriteFile(grandConfig, []byte(grandPolicy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(grandPane, "", "pop", "--config", grandConfig); err != nil || !result.Success {
+	if result, err := f.withXDG(grandConfig).run(grandPane, "", "pop"); err != nil || !result.Success {
 		t.Fatal("grandchild registration", result, err)
 	}
 	if err := os.Remove(statusConfig); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(alpha.pane, "missing intermediate", "send-heredoc", "--config", alpha.config, "--to", "work:worker"); err != nil || !result.Success {
+	if result, err := f.withXDG(alpha.config).run(alpha.pane, "missing intermediate", "send-heredoc", "--to", "work:worker"); err != nil || !result.Success {
 		t.Fatal("alpha to parent with missing beta provenance", result, err)
 	}
-	claimed, err = f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err = f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent POP with missing intermediate", claimed, err)
 	}
@@ -468,15 +468,15 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if frontier.Context == nil || !strings.Contains(frontier.Context.Markdown, "- alpha:messenger") || strings.Contains(frontier.Context.Markdown, "- beta:messenger") || strings.Contains(frontier.Context.Markdown, "- gamma:messenger") {
 		t.Fatal("missing intermediate exposed a grandchild as direct contact", frontier.Context)
 	}
-	if result, err := f.run(f.worker, "blocked shortcut", "send-heredoc", "--config", f.config, "--to", "gamma:messenger"); err == nil || result.Success {
+	if result, err := f.run(f.worker, "blocked shortcut", "send-heredoc", "--to", "gamma:messenger"); err == nil || result.Success {
 		t.Fatal("missing intermediate admitted grandchild shortcut", result, err)
 	}
 	grandHelper := f.tmux("new-window", "-d", "-t", "gamma", "-c", grandRoot, "-P", "-F", "#{pane_id}", "exec sleep 120")
 	f.tmux("select-pane", "-t", grandHelper, "-T", "helper")
-	if result, err := f.run(grandHelper, "missing immediate parent", "send-heredoc", "--config", grandConfig, "--to", "messenger"); err != nil || !result.Success {
+	if result, err := f.withXDG(grandConfig).run(grandHelper, "missing immediate parent", "send-heredoc", "--to", "messenger"); err != nil || !result.Success {
 		t.Fatal("grandchild local send with unavailable parent", result, err)
 	}
-	claimed, err = f.run(grandPane, "", "pop", "--config", grandConfig)
+	claimed, err = f.withXDG(grandConfig).run(grandPane, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("grandchild POP with unavailable parent", claimed, err)
 	}
@@ -484,13 +484,13 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if grandArchive.Context == nil || strings.Contains(grandArchive.Context.Markdown, "- work:worker") || strings.Contains(grandArchive.Context.Markdown, "- beta:messenger") {
 		t.Fatal("missing immediate parent promoted a grandparent contact", grandArchive.Context)
 	}
-	if result, err := f.run(beta.pane, "", "pop", "--config", beta.config); err != nil || !result.Success {
+	if result, err := f.withXDG(beta.config).run(beta.pane, "", "pop"); err != nil || !result.Success {
 		t.Fatal("beta re-registration before stale grandchild", result, err)
 	}
-	if result, err := f.run(f.worker, "recovered beta task", "send-heredoc", "--config", f.config, "--to", "beta:messenger"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, "recovered beta task", "send-heredoc", "--to", "beta:messenger"); err != nil || !result.Success {
 		t.Fatal("parent to recovered direct child beta", result, err)
 	}
-	claimed, err = f.run(beta.pane, "", "pop", "--config", beta.config)
+	claimed, err = f.withXDG(beta.config).run(beta.pane, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("beta task POP", claimed, err)
 	}
@@ -502,10 +502,10 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if betaRequest.Context == nil || !strings.Contains(betaRequest.Context.Markdown, "- work:worker") || !strings.Contains(betaRequest.Context.Markdown, "- gamma:messenger") || strings.Contains(betaRequest.Context.Markdown, "- alpha:messenger") {
 		t.Fatal("beta did not see its immediate parent and direct child", betaRequest.Context)
 	}
-	if result, err := f.run(beta.pane, "recovered beta answer", "send-heredoc", "--config", beta.config, "--to", betaRequest.ID); err != nil || !result.Success {
+	if result, err := f.withXDG(beta.config).run(beta.pane, "recovered beta answer", "send-heredoc", "--to", betaRequest.ID); err != nil || !result.Success {
 		t.Fatal("beta exact reply", result, err)
 	}
-	claimed, err = f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err = f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent beta-answer POP", claimed, err)
 	}
@@ -541,10 +541,10 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err := os.WriteFile(grandStatus, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(f.peer, "stale grandchild is not direct", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !result.Success {
+	if result, err := f.run(f.peer, "stale grandchild is not direct", "send-heredoc", "--to", "worker"); err != nil || !result.Success {
 		t.Fatal("parent local send was vetoed by stale grandchild", result, err)
 	}
-	claimed, err = f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err = f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("parent POP with stale grandchild", claimed, err)
 	}
@@ -560,7 +560,7 @@ func TestLocalInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	if err := os.WriteFile(f.config, []byte(policy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil || !result.Success {
+	if result, err := f.run(f.worker, "", "pop"); err != nil || !result.Success {
 		t.Fatal("parent registration", result, err)
 	}
 	realTmux, err := exec.LookPath("tmux")
@@ -574,7 +574,7 @@ func TestLocalInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.peer, "send-heredoc", "--config", f.config, "--to", "worker")
+	cmd := f.child(ctx, f.peer, "send-heredoc", "--to", "worker")
 	cmd.Env = append(cmd.Env,
 		"PATH="+shimDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"POSTMAN_TEST_MARKER="+filepath.Join(shimDir, "delayed"),
@@ -588,7 +588,7 @@ func TestLocalInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	if json.Unmarshal(raw, &result) != nil || err != nil || !result.Success {
 		t.Fatal("directory timeout blocked local mail", string(raw), err)
 	}
-	claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("local recipient POP after directory timeout", claimed, err)
 	}
@@ -612,7 +612,7 @@ func TestLocalInterfaceDiscoveryRejectsRetitledBinding(t *testing.T) {
 				if err := os.WriteFile(f.config, []byte(policy), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if result, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil || !result.Success {
+				if result, err := f.run(f.worker, "", "pop"); err != nil || !result.Success {
 					t.Fatal("interface registration", result, err)
 				}
 				pane, role := f.peer, "peer"
@@ -635,7 +635,7 @@ func TestLocalInterfaceDiscoveryRejectsRetitledBinding(t *testing.T) {
 				marker := filepath.Join(shimDir, "retitled")
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
-				cmd := f.child(ctx, f.peer, "send-heredoc", "--config", f.config, "--to", "worker")
+				cmd := f.child(ctx, f.peer, "send-heredoc", "--to", "worker")
 				cmd.Env = append(cmd.Env,
 					"PATH="+shimDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 					"POSTMAN_TEST_MARKER="+marker,
@@ -656,10 +656,10 @@ func TestLocalInterfaceDiscoveryRejectsRetitledBinding(t *testing.T) {
 					!strings.Contains(result.Reason, "verify local recipient after directory discovery") {
 					t.Fatal("changed binding was downgraded to directory guidance", string(raw), err)
 				}
-				if claimed, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil || !claimed.Success || claimed.MarkdownPath != nil {
+				if claimed, err := f.run(f.worker, "", "pop"); err != nil || !claimed.Success || claimed.MarkdownPath != nil {
 					t.Fatal("changed binding published local mail", claimed, err)
 				}
-				if claimed, err := f.run(f.peer, "", "pop", "--config", f.config); err != nil || !claimed.Success || claimed.MarkdownPath != nil {
+				if claimed, err := f.run(f.peer, "", "pop"); err != nil || !claimed.Success || claimed.MarkdownPath != nil {
 					t.Fatal("changed binding published sent mail", claimed, err)
 				}
 			})
@@ -685,7 +685,7 @@ func TestCrossInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range []struct{ pane, config string }{{f.worker, f.config}, {childPane, childConfig}} {
-		if result, err := f.run(item.pane, "", "pop", "--config", item.config); err != nil || !result.Success {
+		if result, err := f.withXDG(item.config).run(item.pane, "", "pop"); err != nil || !result.Success {
 			t.Fatal("interface registration", result, err)
 		}
 	}
@@ -700,7 +700,7 @@ func TestCrossInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, childPane, "send-heredoc", "--config", childConfig, "--to", "work:worker")
+	cmd := f.withXDG(childConfig).child(ctx, childPane, "send-heredoc", "--to", "work:worker")
 	cmd.Env = append(cmd.Env,
 		"PATH="+shimDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"POSTMAN_TEST_MARKER="+filepath.Join(shimDir, "list-sessions-count"),
@@ -714,7 +714,7 @@ func TestCrossInterfaceContactDiscoveryTimeoutKeepsMailAvailable(t *testing.T) {
 	if json.Unmarshal(raw, &result) != nil || err != nil || !result.Success {
 		t.Fatal("advisory contact timeout blocked cross-session mail", string(raw), err)
 	}
-	claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal("cross-session mail was not delivered", claimed, err)
 	}
@@ -752,14 +752,14 @@ func TestWorkspaceCLILocalArchiveListsNearestDirectoryContacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pane := range directoryPanes {
-		if result, err := f.run(pane, "", "pop", "--config", f.config); err != nil || !result.Success {
+		if result, err := f.run(pane, "", "pop"); err != nil || !result.Success {
 			t.Fatal("register directory interface", result, err)
 		}
 	}
-	if sent, err := f.run(childPeer, "local directory contacts", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(childPeer, "local directory contacts", "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
-	claimed, err := f.run(childPane, "", "pop", "--config", f.config)
+	claimed, err := f.run(childPane, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal(claimed, err)
 	}
@@ -805,7 +805,7 @@ exit "$result"
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.worker, "send-heredoc", "--config", f.config, "--to", "peer")
+	cmd := f.child(ctx, f.worker, "send-heredoc", "--to", "peer")
 	cmd.Env = append(cmd.Env, "PATH="+proxyDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.Stdin = strings.NewReader("old caller must not publish")
 	raw, err := cmd.Output()
@@ -865,7 +865,11 @@ func TestWorkspaceCLIRetitleBeforeSendFailsClosed(t *testing.T) {
 			child := runTmux("new-session", "-d", "-s", "child", "-c", filepath.Join(home, "parent", "child"), "-P", "-F", "#{pane_id}", "exec sleep 120")
 			runTmux("select-pane", "-t", child, "-T", "worker")
 
-			config := filepath.Join(t.TempDir(), "panepals.md")
+			config := filepath.Join(t.TempDir(), "panepals", "panepals.md")
+			if err := os.MkdirAll(filepath.Dir(config), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("XDG_CONFIG_HOME", filepath.Dir(filepath.Dir(config)))
 			content := "---\ninterface_node: worker\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- local\nalt --- worker\n```\n## `worker`\nWorker\n## `local`\nLocal\n## `alt`\nAlt\n"
 			if err := os.WriteFile(config, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
@@ -920,7 +924,7 @@ exit "$status"
 			}
 			previousOut := os.Stdout
 			os.Stdout = writeOut
-			sendErr := cli.RunWorkspaceSendHeredoc([]string{"--config", config, "--to", tc.to})
+			sendErr := cli.RunWorkspaceSendHeredoc([]string{"--to", tc.to})
 			os.Stdout = previousOut
 			_ = writeOut.Close()
 			out, readErr := io.ReadAll(readOut)

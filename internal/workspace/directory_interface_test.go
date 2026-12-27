@@ -592,6 +592,11 @@ func TestDirectoryInterfacesVerifyFirstSendAfterRestart(t *testing.T) {
 	}
 	next.run(t, "set-option", "-p", "-t", pane, "@panepals_role", "worker")
 	next.run(t, "select-pane", "-t", pane, "-T", "unrelated title")
+	if _, err := route(); err != nil {
+		t.Fatal("stale registration blocked the restored role", err)
+	}
+	// A new workspace without any registration also accepts its first send.
+	m = mailFixture(t)
 	interfaces, err := route()
 	if err != nil {
 		t.Fatal(err)

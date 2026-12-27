@@ -206,9 +206,10 @@ The hooks work for both manual and launched roles. tmux-resurrect restores
 the layout and titles. PanePals sets roles before the clients start, even
 when pane IDs change. See the [matching rules](help/restore-roles.md).
 
-After a server restart, a parent can send the first message to a previously
-registered child without an empty `pop` when its configuration still matches
-and its live interface pane has the restored `@panepals_role`.
+All panes use the shared `$XDG_CONFIG_HOME/panepals/panepals.md` (default
+`~/.config/panepals/panepals.md`) or the built-in team if the file is absent.
+Set `@panepals_role` on the interface pane to receive the first parent or
+child message without a registration `pop`, including after a restart.
 
 ### 3.3. Repository layout
 
