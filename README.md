@@ -198,9 +198,9 @@ testdata/                test-only fixtures
 - [Canonical Skills](skills/) include the procedure and its resources.
 - Core Skills: `panepals-send-message` and `panepals-records`
   ([Skill tiers](docs/design/skill-tiers.md)).
-- Optional Skills:
-  `subagent-review`, `development-workflow`, `stay-lazy`,
-  `git-github-operations`, `create-pr-review-comment` and `backlog-md`.
+- Optional Skills: `subagent-review`, `development-workflow`, `stay-lazy`,
+  `git-github-operations`, `create-pr-review-comment`, `backlog-md` and
+  `tmux-operations`.
 - [Skill use](help/skills.md),
   [records](skills/panepals-records/references/records.md), and
   [review](skills/subagent-review/references/report.md): installed package usage
