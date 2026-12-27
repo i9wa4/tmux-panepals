@@ -423,121 +423,123 @@
           # nix flake check (pre-commit hooks)
           pre-commit = {
             check.enable = true;
-            settings.excludes = [ "^vendor/" ];
-            settings.package = pkgs.pre-commit;
-            settings.hooks = {
-              # === General file checks ===
-              end-of-file-fixer.enable = true;
-              trim-trailing-whitespace.enable = true;
-              check-added-large-files.enable = true;
-              detect-private-keys.enable = true;
-              check-merge-conflicts.enable = true;
-              check-json.enable = true;
-              check-yaml.enable = true;
+            settings = {
+              excludes = [ "^vendor/" ];
+              package = pkgs.pre-commit;
+              hooks = {
+                # === General file checks ===
+                end-of-file-fixer.enable = true;
+                trim-trailing-whitespace.enable = true;
+                check-added-large-files.enable = true;
+                detect-private-keys.enable = true;
+                check-merge-conflicts.enable = true;
+                check-json.enable = true;
+                check-yaml.enable = true;
 
-              # === Secrets detection ===
-              gitleaks = {
-                enable = true;
-                pass_filenames = false;
-              };
+                # === Secrets detection ===
+                gitleaks = {
+                  enable = true;
+                  pass_filenames = false;
+                };
 
-              # === GitHub Actions linters ===
-              actionlint.enable = true;
+                # === GitHub Actions linters ===
+                actionlint.enable = true;
 
-              actions-lock = {
-                enable = true;
-                entry = "${pkgs.writeShellScript "actions-lock-verify-local" ''
-                  export GH_ACTIONS_LOCK_REPO_ROOT="$PWD"
-                  exec ${actionsLock}/bin/gh-actions-lock --verify-local
-                ''}";
-                files = "^\\.github/workflows/(.*\\.(yml|yaml)|actions\\.lock)$";
-                pass_filenames = false;
-              };
+                actions-lock = {
+                  enable = true;
+                  entry = "${pkgs.writeShellScript "actions-lock-verify-local" ''
+                    export GH_ACTIONS_LOCK_REPO_ROOT="$PWD"
+                    exec ${actionsLock}/bin/gh-actions-lock --verify-local
+                  ''}";
+                  files = "^\\.github/workflows/(.*\\.(yml|yaml)|actions\\.lock)$";
+                  pass_filenames = false;
+                };
 
-              ghalint = {
-                enable = true;
-                entry = "${pkgs.ghalint}/bin/ghalint run";
-                files = ghWorkflowFiles;
-              };
+                ghalint = {
+                  enable = true;
+                  entry = "${pkgs.ghalint}/bin/ghalint run";
+                  files = ghWorkflowFiles;
+                };
 
-              pinact = {
-                enable = true;
-                entry = "${pkgs.pinact}/bin/pinact run";
-                files = ghWorkflowFiles;
-              };
+                pinact = {
+                  enable = true;
+                  entry = "${pkgs.pinact}/bin/pinact run";
+                  files = ghWorkflowFiles;
+                };
 
-              zizmor = {
-                enable = true;
-                entry = "${pkgs.zizmor}/bin/zizmor --config ${zizmorConfig}";
-                files = ghWorkflowFiles;
-              };
+                zizmor = {
+                  enable = true;
+                  entry = "${pkgs.zizmor}/bin/zizmor --config ${zizmorConfig}";
+                  files = ghWorkflowFiles;
+                };
 
-              # === Nix linter ===
-              statix = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c '${pkgs.statix}/bin/statix check flake.nix'";
-                pass_filenames = false;
-              };
-              deadnix.enable = true;
+                # === Nix linter ===
+                statix = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c '${pkgs.statix}/bin/statix check flake.nix'";
+                  pass_filenames = false;
+                };
+                deadnix.enable = true;
 
-              # === Markdown linter ===
-              rumdl-check = {
-                enable = true;
-                entry = "${pkgs.rumdl}/bin/rumdl check --config ${rumdlConfig}";
-                types = [ "markdown" ];
-              };
-              # Apply markdown-formatter uniformly to repository Markdown.
-              # Generated hook config is ignored output and not a policy surface.
-              markdown-formatter = {
-                enable = true;
-                name = "markdown-formatter (all tracked markdown)";
-                entry = "${markdownFormatter} --write";
-                types = [ "markdown" ];
-              };
+                # === Markdown linter ===
+                rumdl-check = {
+                  enable = true;
+                  entry = "${pkgs.rumdl}/bin/rumdl check --config ${rumdlConfig}";
+                  types = [ "markdown" ];
+                };
+                # Apply markdown-formatter uniformly to repository Markdown.
+                # Generated hook config is ignored output and not a policy surface.
+                markdown-formatter = {
+                  enable = true;
+                  name = "markdown-formatter (all tracked markdown)";
+                  entry = "${markdownFormatter} --write";
+                  types = [ "markdown" ];
+                };
 
-              # === Agent skills ===
-              skill-metadata = {
-                enable = true;
-                name = "validate agent skill metadata";
-                entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills'";
-                files = "^(skills)/[^/]+/SKILL\\.md$";
-                pass_filenames = false;
-              };
-              skill-waza = {
-                enable = true;
-                name = "Waza skill readiness";
-                entry = "${skillWazaCheck}";
-                files = "^(skills/)";
-                require_serial = true;
-              };
-              skill-triggers = {
-                enable = true;
-                name = "deterministic skill triggers";
-                entry = "${skillTriggerCheck}/bin/skill-trigger-check";
-                files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
-                pass_filenames = false;
-                require_serial = true;
-              };
+                # === Agent skills ===
+                skill-metadata = {
+                  enable = true;
+                  name = "validate agent skill metadata";
+                  entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills'";
+                  files = "^(skills)/[^/]+/SKILL\\.md$";
+                  pass_filenames = false;
+                };
+                skill-waza = {
+                  enable = true;
+                  name = "Waza skill readiness";
+                  entry = "${skillWazaCheck}";
+                  files = "^(skills/)";
+                  require_serial = true;
+                };
+                skill-triggers = {
+                  enable = true;
+                  name = "deterministic skill triggers";
+                  entry = "${skillTriggerCheck}/bin/skill-trigger-check";
+                  files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
+                  pass_filenames = false;
+                  require_serial = true;
+                };
 
-              # === Shell ===
-              shellcheck.enable = true;
+                # === Shell ===
+                shellcheck.enable = true;
 
-              # === Unified formatter ===
-              # Skip in sandbox (treefmt-nix already runs treefmt-check separately)
-              treefmt = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.nix}/bin/nix fmt'";
-                pass_filenames = false;
-                always_run = true;
-              };
+                # === Unified formatter ===
+                # Skip in sandbox (treefmt-nix already runs treefmt-check separately)
+                treefmt = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.nix}/bin/nix fmt'";
+                  pass_filenames = false;
+                  always_run = true;
+                };
 
-              # === Language-specific linters ===
-              # Go
-              govet = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.go}/bin/go vet ./...'";
-                pass_filenames = false;
-                types = [ "go" ];
+                # === Language-specific linters ===
+                # Go
+                govet = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.go}/bin/go vet ./...'";
+                  pass_filenames = false;
+                  types = [ "go" ];
+                };
               };
             };
           };
