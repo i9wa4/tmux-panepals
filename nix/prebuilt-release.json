@@ -1,0 +1,17 @@
+{
+  "version": "0.28.0",
+  "assets": {
+    "aarch64-darwin": {
+      "platform": "darwin_arm64",
+      "sha256": "706bff5d436f23fd3a290c9896174c0986574e006abe801a54d7ddf73086c7ed"
+    },
+    "aarch64-linux": {
+      "platform": "linux_arm64",
+      "sha256": "7d278ac1593985bc0b282913a2b5336c517c012d367074dab212eb848d49966f"
+    },
+    "x86_64-linux": {
+      "platform": "linux_amd64",
+      "sha256": "133df80dbbc89ecfbbe67dda489d5b349d927a02d2c1e2326449806d85959969"
+    }
+  }
+}
