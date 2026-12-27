@@ -126,8 +126,8 @@ func TestExecutionContextShowsFixedDecisionActionsAndNoOrdinaryReply(t *testing.
 			t.Fatalf("execution context missing %q", want)
 		}
 	}
-	if strings.Contains(text, "send-heredoc") || !strings.Contains(text, "'\"'\"'") {
-		t.Fatal("typed approval used ordinary reply guidance or lost shell quoting", text)
+	if strings.Contains(text, "send-heredoc") || strings.Contains(text, "--config") {
+		t.Fatal("typed approval used ordinary reply guidance or an obsolete configuration override", text)
 	}
 }
 

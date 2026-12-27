@@ -18,11 +18,11 @@ import (
 
 func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	home := t.TempDir()
-	project := filepath.Join(home, "project")
+	project := filepath.Join(home, "panepals")
 	if err := os.Mkdir(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	custom := filepath.Join(project, "custom-panepals.md")
+	custom := filepath.Join(project, "panepals.md")
 	if err := os.WriteFile(custom, []byte("---\nskill_path: catalog\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 		defer cancel()
 		cmd := exec.CommandContext(ctx, self, "-test.run=^TestIssue937PublicCLIChild$")
 		cmd.Dir = project
-		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME=relative-and-unused", "XDG_STATE_HOME=relative-and-unused", "XDG_CACHE_HOME="+filepath.Join(home, "cache"), "TMUX=", "TMUX_PANE=", "PANEPALS_CONFIG="+custom, "PATH="+filepath.Join(home, "no-tools"), "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
+		cmd.Env = append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home, "XDG_STATE_HOME=relative-and-unused", "XDG_CACHE_HOME="+filepath.Join(home, "cache"), "TMUX=", "TMUX_PANE=", "PATH="+filepath.Join(home, "no-tools"), "POSTMAN_TEST_PUBLIC_ARGS="+string(raw))
 		var out, diagnostic bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &diagnostic
 		err = cmd.Run()

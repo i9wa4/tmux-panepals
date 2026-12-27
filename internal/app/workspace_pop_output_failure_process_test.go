@@ -12,7 +12,7 @@ import (
 func TestWorkspacePopProcessOutputFailureKeepsOneClaim(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	body := "lost stdout still claims exactly once\n"
-	if got, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	sent := f.sent("peer", body)
@@ -23,7 +23,7 @@ func TestWorkspacePopProcessOutputFailureKeepsOneClaim(t *testing.T) {
 	_ = read.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.worker, "pop", "--config", f.config)
+	cmd := f.child(ctx, f.worker, "pop")
 	cmd.Stdout = write
 	if err := cmd.Run(); err == nil || ctx.Err() != nil {
 		t.Fatal("broken stdout did not fail promptly", err, ctx.Err())
@@ -42,7 +42,7 @@ func TestWorkspacePopProcessOutputFailureKeepsOneClaim(t *testing.T) {
 	if readProtocolArchive(t, archive).Body != body {
 		t.Fatal("body changed")
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || !empty.Success || empty.MarkdownPath != nil {
 		t.Fatal("failed stdout resurrected claim", empty, err)
 	}
