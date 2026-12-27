@@ -200,8 +200,7 @@ testdata/                test-only fixtures
   ([Skill tiers](docs/design/skill-tiers.md)).
 - Optional Skills:
   `subagent-review`, `development-workflow`, `stay-lazy`,
-  `git-github-operations`, `create-pr-review-comment`, `backlog-md` and
-  `tmux-operations`.
+  `git-github-operations`, `create-pr-review-comment` and `backlog-md`.
 - [Skill use](help/skills.md),
   [records](skills/panepals-records/references/records.md), and
   [review](skills/subagent-review/references/report.md): installed package usage

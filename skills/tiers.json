@@ -6,6 +6,5 @@
   "development-workflow": "optional",
   "git-github-operations": "optional",
   "stay-lazy": "optional",
-  "subagent-review": "optional",
-  "tmux-operations": "optional"
+  "subagent-review": "optional"
 }
