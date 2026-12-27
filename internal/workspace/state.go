@@ -126,7 +126,11 @@ func (s Store) withReadWorkspace(ctx context.Context, root string, fn func(*os.R
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(locks.Close)
-	lock, err := locks.OpenFile(name+".lock", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	lockName, err := legacyName(root)
+	if err != nil {
+		return err
+	}
+	lock, err := locks.OpenFile(lockName+".lock", os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
@@ -146,11 +150,15 @@ func (s Store) withReadWorkspace(ctx context.Context, root string, fn func(*os.R
 	trace.Measure("view_lock_wait", lockStart)
 	holdStart := trace.Now()
 	defer func(fd int) { _ = syscall.Flock(fd, syscall.LOCK_UN); trace.Measure("view_lock_held", holdStart) }(int(lock.Fd()))
-	pathInfo, err := locks.Lstat(name + ".lock")
+	pathInfo, err := locks.Lstat(lockName + ".lock")
 	if err != nil || !privateInfo(pathInfo, false) || !os.SameFile(li, pathInfo) {
 		return ErrUnknown
 	}
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	name, err = storageName(base, root, name)
+	if err != nil {
 		return err
 	}
 	ws, err := privateDir(base, name, false)

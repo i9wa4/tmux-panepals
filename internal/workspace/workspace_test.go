@@ -51,7 +51,7 @@ func TestWorkspaceNamesCannotCollide(t *testing.T) {
 			t.Fatalf("unsafe name %q", name)
 		}
 	}
-	if name, _ := Name("~/a-b/c"); name != "a%2Db-c" {
+	if name, _ := Name("~/a-b/c"); name != "a-b--c" {
 		t.Fatalf("unreadable name %q", name)
 	}
 	for _, root := range []string{"", "relative", "~/a/../b", "~/a//b", "~/a/", "/outside"} {

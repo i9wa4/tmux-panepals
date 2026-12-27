@@ -296,6 +296,10 @@ func (s Store) readStatusAttribution(ctx context.Context, root string, owner Own
 	if err != nil || !os.SameFile(info, opened) {
 		return saved, nil, nil, ErrUnknown
 	}
+	name, err = storageName(base, root, name)
+	if err != nil {
+		return saved, nil, nil, err
+	}
 	ws, err := privateDir(base, name, false)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
