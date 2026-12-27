@@ -105,6 +105,9 @@ from the [GitHub Releases](https://github.com/i9wa4/tmux-panepals/releases)
 page and put `panepals` on your `PATH`. This README tracks `main` and can be
 ahead of the latest release. Consult installed Help for that version.
 
+With Nix, run `nix run 'github:i9wa4/tmux-panepals#prebuilt' -- version`
+to use the pinned release binary. The default package builds from source.
+
 With `go install`, add Go's install directory (`GOBIN`, or `GOPATH/bin` when
 `GOBIN` is unset) to your consoles' `PATH`. Then check the installed version:
 

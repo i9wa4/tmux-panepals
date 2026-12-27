@@ -102,3 +102,7 @@ After release, confirm install discovery works:
 ```bash
 gh skill preview i9wa4/tmux-panepals panepals-send-message@vX.Y.Z
 ```
+
+After publishing, update the version and platform hashes in
+`nix/prebuilt.nix` from the release's `checksums.txt`. Verify the binary with
+`nix run '.#prebuilt' -- version` and submit the pin in a follow-up PR.

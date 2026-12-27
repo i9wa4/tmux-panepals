@@ -136,7 +136,7 @@
             ++ [
               waza
               triggerPython
-              inputs.markdown-formatter.packages.${system}.default
+              inputs.markdown-formatter.packages.${system}.prebuilt
             ];
           goDevPackages = with pkgs; [
             gopls
@@ -151,7 +151,7 @@
           cdPackages = with pkgs; [
             goreleaser
           ];
-          markdownFormatter = "${inputs.markdown-formatter.packages.${system}.default}/bin/mdfmt";
+          markdownFormatter = "${inputs.markdown-formatter.packages.${system}.prebuilt}/bin/mdfmt";
           skillMetadataCheck = "${pkgs.coreutils}/bin/env PATH=${
             pkgs.lib.makeBinPath [
               pkgs.gawk
@@ -264,6 +264,7 @@
 
           # nix build
           packages = {
+            prebuilt = pkgs.callPackage ./nix/prebuilt.nix { };
             inherit waza;
             gh-actions-lock = actionsLock;
             default = pkgs.buildGoModule {
