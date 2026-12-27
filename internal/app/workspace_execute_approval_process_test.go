@@ -40,6 +40,8 @@ type protocolOutput struct {
 	Parent              json.RawMessage           `json:"parent"`
 	Children            []json.RawMessage         `json:"children"`
 	Notification        *workspace.NoticeResult   `json:"notification"`
+	OperationID         string                    `json:"operation_id"`
+	RequestID           string                    `json:"request_id"`
 	RecoveryMessageID   string                    `json:"recovery_message_id"`
 	RecoveryOperationID string                    `json:"recovery_operation_id"`
 	Reason              string                    `json:"reason"`
@@ -333,6 +335,17 @@ func TestWorkspaceExecuteHeredocPublicApprovalReplies(t *testing.T) {
 			}
 			runErr := cmd.Wait()
 			result := decodeExecutionOutput(t, diagnostic.Bytes())
+			if result.RequestID != req.ID || result.OperationID == "" || result.OperationID != payload.OperationID {
+				t.Fatal("execution result lost exact request or operation ID", result, req.ID, payload.OperationID)
+			}
+			auditBytes, err := os.ReadFile(filepath.Join(f.box("worker", "executions"), result.OperationID+".json"))
+			if err != nil {
+				t.Fatal("operation ID did not locate the worker audit", err)
+			}
+			var audit workspace.ExecutionResult
+			if err := json.Unmarshal(auditBytes, &audit); err != nil || audit.OperationID != result.OperationID || audit.RequestID != result.RequestID {
+				t.Fatal("returned IDs did not identify the same audit", audit, err)
+			}
 			if ctx.Err() != nil || result.Executed == nil || *result.Executed != (scenario != "rejected") || result.Success != (scenario != "rejected") || result.Approval == nil || result.Approval.Reason == nil {
 				t.Fatal(result, runErr, diagnostic.String())
 			}

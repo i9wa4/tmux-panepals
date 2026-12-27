@@ -60,6 +60,10 @@ func TestWorkspaceExecuteUnknownResultIdentifiesItsAudit(t *testing.T) {
 	if result.Success || result.Executed != nil || result.ExitCode != nil || !strings.HasPrefix(result.RecoveryOperationID, "m-") || out.Len() != 0 {
 		t.Fatal(result, out.String(), diagnostic.String())
 	}
+	if result.OperationID != result.RecoveryOperationID {
+		t.Fatal("operation IDs differ for the same uncertain execution", result)
+	}
+	assertExecutionFieldsOmitted(t, diagnostic.Bytes(), "request_id")
 	path := filepath.Join(f.stateRoot(), "work", "agents", "worker", "executions", result.RecoveryOperationID+".json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -98,8 +102,44 @@ func TestWorkspaceExecuteHeredocProcessPreservesExitAndStreams(t *testing.T) {
 	if out.String() != "protocol-output" || !bytes.HasPrefix(diagnostic.Bytes(), []byte("diagnostic\n{")) || result.Success || result.Executed == nil || !*result.Executed || result.ExitCode == nil || *result.ExitCode != 7 || result.Approval != nil {
 		t.Fatal(result, out.String(), diagnostic.String())
 	}
+	if !strings.HasPrefix(result.OperationID, "m-") {
+		t.Fatal("advisory execution lost its operation ID", result)
+	}
+	assertExecutionFieldsOmitted(t, diagnostic.Bytes(), "request_id", "recovery_operation_id")
 	raw, err := os.ReadFile(legacy)
 	if err != nil || !bytes.Equal(raw, original) {
 		t.Fatal("historical approval changed", err)
+	}
+}
+
+func TestWorkspaceExecuteHeredocOmitsUnavailableCorrelation(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	cmd := f.child(ctx, f.worker, "execute-heredoc", "--reason", " ")
+	cmd.Stdin = strings.NewReader("true")
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
+	if err := cmd.Run(); err == nil || ctx.Err() != nil {
+		t.Fatal("blank reason was not rejected", err, diagnostic.String())
+	}
+	result := decodeExecutionOutput(t, diagnostic.Bytes())
+	if result.Success || result.Executed == nil || *result.Executed {
+		t.Fatal("invalid execution result", result)
+	}
+	assertExecutionFieldsOmitted(t, diagnostic.Bytes(), "operation_id", "request_id", "recovery_operation_id")
+}
+
+func assertExecutionFieldsOmitted(t *testing.T, raw []byte, names ...string) {
+	t.Helper()
+	raw = bytes.TrimSuffix(raw, []byte{'\n'})
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw[bytes.LastIndexByte(raw, '\n')+1:], &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if _, found := fields[name]; found {
+			t.Fatalf("unexpected %s in final execution result: %s", name, raw)
+		}
 	}
 }

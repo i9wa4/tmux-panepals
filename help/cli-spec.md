@@ -428,6 +428,12 @@ automatically repeat an interrupted possibly started execution. Audit is minimal
 outcome and correlation evidence, not a reusable grant or full output-retention
 platform.
 
+When available, `operation_id` correlates the execution with its expected
+audit location. The audit may be missing or incomplete even when this ID is
+present. `request_id` identifies the typed approval request message.
+Unavailable IDs are omitted.
+These IDs are for correlation only.
+
 An unknown execution outcome includes `recovery_operation_id`, identifying
 `agents/<self.node>/executions/<id>.json` under this workspace's state
 directory. Use that exact audit and the command's own evidence to investigate;
