@@ -52,7 +52,7 @@ The configuration reference defines the supported fields.
 flowchart TB
     config[panepals.md: routing and policy] --> cli[Finite PanePals CLI]
     consoles[Existing Codex / Claude / local consoles] -->|tools| cli
-    cli -->|commit and claim| files[(Mail, receipts and captures)]
+    cli -->|commit and claim| files[(Mail, receipts and fingerprints)]
     cli -->|text hint and Enter| consoles
     files --> cache[Saved server snapshot]
     cache --> getters[Read-only JSON / status line]

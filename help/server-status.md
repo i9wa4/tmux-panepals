@@ -107,8 +107,8 @@ checks.
 Unavailable/due panes remain due. Partial publication contains actual coverage,
 old individual times and reasons; it never advances a whole-server capture
 clock. Screen change is an observation, not task state, accepted input or proof
-that an AI followed instructions. The collector hashes up to 30 lines (8 KiB) per
-pane in memory. It saves only the fingerprint and timestamps in the latest
+that an AI followed instructions. The collector hashes up to 30 lines (8 KiB)
+per pane in memory. It saves only the fingerprint and timestamps in the latest
 snapshot. It never reads, appends to or removes old screen history.
 
 The lock is `refresh.lock`, an owned private regular file with one stable inode.
