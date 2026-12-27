@@ -13,7 +13,8 @@ notification bootstrap.
 
 Do not preserve backward compatibility unless the user explicitly requests
 it. Remove superseded interfaces, readers and tests when changing a contract.
-Follow the [compatibility policy](docs/design/project-design-philosophy.md#2-breaking-changes).
+See
+[breaking changes](docs/design/project-design-philosophy.md#3-breaking-changes).
 
 For iterative cloud/tmux investigation,
 follow the
