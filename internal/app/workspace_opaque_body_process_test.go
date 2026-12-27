@@ -23,8 +23,8 @@ func TestQuotedHeredocOpaqueBodyPreservesReviewerRouteAndArchiveBytes(t *testing
 	const directive = "$panepals-send-message to reviewer:"
 	const prompt = directive + "\n$panepals-records\n/review\n"
 	body := prompt[len(directive):]
-	const wantSHA = "350d12599a23a02c113cc248fd793e9e36816116b37e8bf9a48b677e1a88e7a2"
-	if len(body) != 25 || body[0] != '\n' || fmt.Sprintf("%x", sha256.Sum256([]byte(body))) != wantSHA {
+	const wantSHA = "28b90ca961354db60de07a97d1af60cca87ffe6a8837e5ab3effdcafb716a185"
+	if len(body) != 27 || body[0] != '\n' || fmt.Sprintf("%x", sha256.Sum256([]byte(body))) != wantSHA {
 		t.Fatal("literal post-colon body including first LF changed")
 	}
 	sentOutput, err := f.run(f.worker, body, "send-heredoc", "--config", f.config, "--to", "reviewer")
