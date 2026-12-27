@@ -85,19 +85,28 @@ type StatusWindow struct {
 	Layout string       `json:"layout"`
 	Panes  []StatusPane `json:"panes"`
 }
+
+func (p StatusPane) role() string {
+	if p.RoleOption != "" {
+		return p.RoleOption
+	}
+	return p.Title
+}
+
 type StatusPane struct {
-	ID        string         `json:"id"`
-	PID       string         `json:"pid"`
-	Title     string         `json:"title"`
-	Workspace string         `json:"workspace,omitempty"`
-	Top       int            `json:"top"`
-	Left      int            `json:"left"`
-	Dead      bool           `json:"dead"`
-	Linked    bool           `json:"linked"`
-	Capture   *StatusCapture `json:"capture"`
-	Status    *NodeStatus    `json:"status"`
-	Scope     *StatusScope   `json:"scope"`
-	Reason    string         `json:"reason,omitempty"`
+	RoleOption string         `json:"role_option,omitempty"`
+	ID         string         `json:"id"`
+	PID        string         `json:"pid"`
+	Title      string         `json:"title"`
+	Workspace  string         `json:"workspace,omitempty"`
+	Top        int            `json:"top"`
+	Left       int            `json:"left"`
+	Dead       bool           `json:"dead"`
+	Linked     bool           `json:"linked"`
+	Capture    *StatusCapture `json:"capture"`
+	Status     *NodeStatus    `json:"status"`
+	Scope      *StatusScope   `json:"scope"`
+	Reason     string         `json:"reason,omitempty"`
 }
 type StatusCapture struct {
 	At          string  `json:"at"`

@@ -38,6 +38,11 @@ that pane's session. Invalid context or pane identity fails before mutation.
 With a valid server context and no pane, the launcher derives the dedicated
 session name from the preset and workspace.
 
+Each agent pane gets a pane-local `@panepals_role` from the preset's `role`.
+A display title change preserves that role. Title-only panes get no option.
+Without an option, discovery uses the pane title. Within a session and
+workspace, the lowest numeric live pane ID for each role wins.
+
 Every new pane opens in the invocation directory, resolved within `HOME`.
 Its canonical HOME-relative path identifies the workspace.
 

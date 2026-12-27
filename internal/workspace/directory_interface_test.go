@@ -648,8 +648,8 @@ func TestDirectoryInterfacesVerifyNativeRootsAndRejectAmbiguity(t *testing.T) {
 	second := f.run(t, "split-window", "-d", "-t", "child", "-c", childRoot,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
 	f.run(t, "select-pane", "-t", second, "-T", "worker")
-	if _, err := f.adapter().DirectoryInterfaces(ctx, "worker"); err == nil {
-		t.Fatal("ambiguous live interface role accepted")
+	if interfaces, err := f.adapter().DirectoryInterfaces(ctx, "worker"); err != nil || len(interfaces) != 3 {
+		t.Fatal("duplicate in same workspace changed interfaces", interfaces, err)
 	}
 }
 

@@ -500,7 +500,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 		for _, session := range native.Sessions {
 			for _, window := range session.Windows {
 				for _, pane := range window.Panes {
-					if pane.Workspace == root && !pane.Dead && roles[pane.Title] {
+					if pane.Workspace == root && !pane.Dead && roles[pane.role()] {
 						return result, errors.New("workspace already has a configured native role pane; no duplicate team created")
 					}
 				}
@@ -671,6 +671,11 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 			}
 			if _, err := tmuxOutput(ctx, plan.Socket, "select-pane", "-t", target, "-T", title); err != nil {
 				return result, err
+			}
+			if item.Role != "" {
+				if _, err := tmuxOutput(ctx, plan.Socket, "set-option", "-p", "-t", target, "@panepals_role", item.Role); err != nil {
+					return result, fmt.Errorf("set pane role: %w", err)
+				}
 			}
 			result.Panes = append(result.Panes, LaunchedPane{Title: title, Role: item.Role, Pane: target, Column: ci, Row: pi})
 		}

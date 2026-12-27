@@ -55,7 +55,7 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			return nil, ErrUnknown
 		}
 		panes, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", sessionID,
-			"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
+			"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +90,7 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 					continue
 				}
 			}
-			groupsToVerify = append(groupsToVerify, nativeGroup{sessionID, root, native})
+			groupsToVerify = append(groupsToVerify, nativeGroup{sessionID, root, firstRoleBindings(native)})
 		}
 	}
 	if targetRoot == "" {
@@ -188,10 +188,8 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			if candidate.Role != role {
 				continue
 			}
-			if selected.Owner.valid() {
-				return nil, errors.New("ambiguous interface role binding")
-			}
 			selected = candidate
+			break
 		}
 		if !selected.Owner.valid() {
 			continue

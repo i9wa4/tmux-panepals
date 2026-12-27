@@ -172,6 +172,8 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 		t.Fatal("launch without an invoking pane did not create a dedicated child session", launched)
 	}
 	child := launched.Launch.Panes[0].Pane
+	// No recipient POP, refresh or warm-up send before the first real task.
+	f.tmux("select-pane", "-t", child, "-T", "editing docs")
 	requestBody := "preset child task\n"
 	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", parentConfig, "--to", launched.Launch.Session+":messenger"); err != nil || !result.Success {
 		t.Fatal("first parent task", result, err)
@@ -428,5 +430,76 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 	wait("recipient-owned approval", func() bool { return len(claims("reviewer")) == 1 })
 	if raw, err := os.ReadFile(marker); err != nil || string(raw) != "executed" {
 		t.Fatal(string(raw), err)
+	}
+}
+
+func TestBuiltinPresetsInInvokingSession(t *testing.T) {
+	for _, preset := range []string{"dev", "env-a", "env-b"} {
+		t.Run(preset, func(t *testing.T) {
+			f := newPublicApprovalFixture(t)
+			work := filepath.Join(f.home, "work")
+			bash, err := exec.LookPath("bash")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The fixture shell skips login files so only these stubs can run.
+			write := func(name, source string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(f.home, name), []byte("#!/bin/sh\n"+source+"\n"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("bash", "export HISTFILE=/dev/null PATH="+launchShellWord(f.home)+":$PATH\nexec "+launchShellWord(bash)+" --noprofile --norc -i")
+			for _, name := range []string{"codex", "claude"} {
+				write(name, `printf '%s\n' "$PWD" "${PANEPALS_CONFIG-unset}" "${0##*/}" "$@" > "$PWD/$TMUX_PANE.args"
+exec sleep 120`)
+			}
+			f.tmux("set-option", "-g", "default-shell", filepath.Join(f.home, "bash"))
+			original := func() string {
+				return f.tmux("list-panes", "-s", "-t", f.worker, "-F", "#{session_id}:#{window_id}:#{pane_id}:#{pane_title}:#{pane_pid}")
+			}
+			before := original()
+			preview, err := launchCLI(t, f, f.worker, work, "", "launch-agents", preset, "--dry-run")
+			if err != nil || !preview.Plan.BuiltinConfig || !preview.DryRun {
+				t.Fatal(preview, err)
+			}
+			got, err := launchCLI(t, f, f.worker, work, "", "launch-agents", preset)
+			if err != nil || !got.Success || got.Launch.SessionID != f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}") || got.Launch.Window == f.tmux("display-message", "-p", "-t", f.worker, "#{window_id}") {
+				t.Fatal(got, err)
+			}
+			expected := 2
+			if preset != "dev" {
+				expected = 7
+			}
+			if len(got.Launch.Panes) != expected {
+				t.Fatal(got.Launch)
+			}
+			for _, p := range got.Launch.Panes {
+				item := preview.Plan.Columns[p.Column].Panes[p.Row]
+				identity := f.tmux("display-message", "-p", "-t", p.Pane, "#{window_id}|#{pane_title}|#{@panepals_role}|#{pane_current_path}")
+				if identity != strings.Join([]string{got.Launch.Window, p.Title, item.Role, work}, "|") || p.Role != item.Role || p.Started != (item.Role != "") {
+					t.Fatal(p, identity)
+				}
+				if p.Role == "" {
+					continue
+				}
+				want := work + "\n\n" + strings.Join(strings.Fields(strings.ReplaceAll(item.Command, `"`, "")), "\n") + "\n"
+				deadline := time.Now().Add(5 * time.Second)
+				for {
+					raw, err := os.ReadFile(filepath.Join(work, p.Pane+".args"))
+					if err == nil && string(raw) == want {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatalf("%s argv: got %q want %q (%v)", p.Role, raw, want, err)
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}
+			f.tmux("kill-window", "-t", got.Launch.Window)
+			if after := original(); before != after {
+				t.Fatalf("invoking window changed: %s -> %s", before, after)
+			}
+		})
 	}
 }
