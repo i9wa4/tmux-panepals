@@ -118,10 +118,12 @@ func nativeID(id string, prefix byte) bool {
 	return true
 }
 
+func sameServer(a, b Owner) bool {
+	return a.Server == b.Server && a.Incarnation == b.Incarnation
+}
+
 func sameRuntime(a, b Owner) bool {
-	return a.Server == b.Server &&
-		a.Incarnation == b.Incarnation &&
-		a.Session == b.Session
+	return sameServer(a, b) && a.Session == b.Session
 }
 
 // Binding associates one configured role with a supplied native pane.
@@ -177,7 +179,9 @@ func ResolveOwner(previous *Owner, candidate Owner, probe func(Owner) (Liveness,
 	if *previous == candidate {
 		return candidate, false, nil
 	}
-	if sameRuntime(*previous, candidate) {
+	// PanePals uses one tmux server at a time. Session IDs are local to
+	// that server, so only a different session on it can still conflict.
+	if !sameServer(*previous, candidate) || previous.Session == candidate.Session {
 		return candidate, true, nil
 	}
 	if probe == nil {

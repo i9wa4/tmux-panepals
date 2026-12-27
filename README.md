@@ -176,6 +176,11 @@ transfer an approval. Keep role options local to individual panes.
 
 ### 3.2. Restore pane roles after a restart
 
+Use PanePals in one tmux server at a time per machine. You can run other
+tmux servers alongside it. Within the active server, each workspace belongs
+to one live session. After a restart, the first session to open the workspace
+takes ownership automatically. Unread mail stays in the workspace.
+
 If you use [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect),
 add these hooks to your tmux configuration. Make sure the tmux server can
 find `panepals` on PATH. Keep the single quotes.

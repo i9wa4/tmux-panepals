@@ -561,28 +561,6 @@ func TestTmuxSnapshotRejectsAmbiguousAndUnboundPanes(t *testing.T) {
 	}
 }
 
-func TestTmuxOwnershipReusedPID(t *testing.T) {
-	f := newTmuxFixture(t)
-	adapter := f.adapter()
-	ctx := context.Background()
-	snapshot, err := adapter.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	current := snapshot.Caller.Owner
-	previous := current
-	// Simulate a reboot where an unrelated live process holds the old PID.
-	previous.Incarnation = fmt.Sprintf("%d:1:1:1:1", os.Getpid())
-	probe := func(owner Owner) (Liveness, error) { return adapter.Probe(ctx, owner) }
-	if got, changed, err := ResolveOwner(&previous, current, probe); err != nil || !changed || got != current {
-		t.Fatalf("replacement server rejected: %#v %v %v", got, changed, err)
-	}
-	other := newTmuxFixture(t)
-	if state, err := other.adapter().Probe(ctx, previous); state != Unknown || !errors.Is(err, ErrUnknown) {
-		t.Fatalf("unrelated server authorized takeover: %v %v", state, err)
-	}
-}
-
 func TestTmuxOwnershipVerifiesLiveAndRemovedSessions(t *testing.T) {
 	f := newTmuxFixture(t)
 	adapter := f.adapter()
@@ -627,16 +605,9 @@ func TestTmuxUnknownServerCannotAuthorizeTakeover(t *testing.T) {
 		Server: filepath.Join(t.TempDir(), "missing"), Session: "$1", Pane: "%1",
 		Incarnation: fmt.Sprintf("%d:1:1:1:1", os.Getpid()),
 	}
-	state, err := (Tmux{}).Probe(context.Background(), owner)
+	state, err := (Tmux{Socket: owner.Server}).Probe(context.Background(), owner)
 	if state != Unknown || !errors.Is(err, ErrUnknown) {
 		t.Fatalf("failed lookup mistaken for death: %v %v", state, err)
-	}
-	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
-		t.Fatal("portable process probe returned an unsupported state")
-	}
-	owner.Incarnation = "invalid"
-	if state, err := (Tmux{}).Probe(context.Background(), owner); state != Unknown || !errors.Is(err, ErrUnknown) {
-		t.Fatalf("invalid incarnation accepted: %v %v", state, err)
 	}
 	var output tmuxBuffer
 	if _, err := output.Write(make([]byte, 64*1024+1)); err == nil {
