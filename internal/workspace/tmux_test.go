@@ -600,6 +600,12 @@ func TestTmuxOwnershipVerifiesLiveAndRemovedSessions(t *testing.T) {
 	}
 }
 
+func TestLaunchProcessLiveness(t *testing.T) {
+	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
+		t.Fatal("portable process probe returned an unsupported state")
+	}
+}
+
 func TestTmuxUnknownServerCannotAuthorizeTakeover(t *testing.T) {
 	owner := Owner{
 		Server: filepath.Join(t.TempDir(), "missing"), Session: "$1", Pane: "%1",

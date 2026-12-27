@@ -431,6 +431,26 @@ func (t Tmux) Probe(ctx context.Context, old Owner) (Liveness, error) {
 	return Dead, nil
 }
 
+func processLiveness(pid int) Liveness {
+	if pid <= 0 {
+		return Unknown
+	}
+	proc, err := os.FindProcess(pid)
+	if err != nil {
+		return Unknown
+	}
+	defer func() { _ = proc.Release() }()
+	err = proc.Signal(syscall.Signal(0))
+	switch {
+	case err == nil, errors.Is(err, syscall.EPERM):
+		return Alive
+	case errors.Is(err, syscall.ESRCH), errors.Is(err, os.ErrProcessDone):
+		return Dead
+	default:
+		return Unknown
+	}
+}
+
 // Refuse oversized output rather than silently validating a truncated identity.
 type tmuxBuffer struct {
 	bytes.Buffer
