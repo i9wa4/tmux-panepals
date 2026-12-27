@@ -71,6 +71,12 @@
           fixtureBinary = config.packages.default.overrideAttrs (_: {
             doCheck = false;
           });
+          resurrect = pkgs.fetchFromGitHub {
+            owner = "tmux-plugins";
+            repo = "tmux-resurrect";
+            rev = "cff343cf9e81983d3da0c8562b01616f12e8d548";
+            hash = "sha256-FcSjYyWjXM1B+WmiK2bqUNJYtH7sJBUsY2IjSur5TjY=";
+          };
           waza = inputs.waza-overlay.packages.${system}.waza;
           actionsLock = pkgs.callPackage ./nix/packages/gh-actions-lock.nix { };
           triggerPython = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
@@ -321,6 +327,25 @@
               fi
               touch "$out"
             '';
+            resurrect-roles =
+              pkgs.runCommand "resurrect-roles"
+                {
+                  nativeBuildInputs =
+                    [
+                      fixtureBinary
+                      pkgs.bash
+                      pkgs.tmux
+                      pkgs.jq
+                    ]
+                    ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.procps;
+                }
+                ''
+                  cp -R ${resurrect} "$TMPDIR/plugin"
+                  chmod -R u+w "$TMPDIR/plugin"
+                  patchShebangs "$TMPDIR/plugin"
+                  bash ${./scripts/validation/resurrect-roles.sh} "$TMPDIR/plugin"
+                  touch "$out"
+                '';
             status-benchmark =
               pkgs.runCommand "status-benchmark"
                 {

@@ -5,6 +5,8 @@ get-status            Read the saved whole-server JSON snapshot
 get-status --oneline  Read a compact human overview of the selected tmux server
 get-status --refresh  Collect a new snapshot
 launch-agents         Launch a configured team
+save-roles FILE       Append local roles to a fresh tmux-resurrect snapshot
+restore-roles FILE    Restore roles before pane processes start
 pop                   Claim one own unread message; return its archive path
 send-heredoc          Send a new request or reply to claimed message IDs
 external              Exchange one batch with the external mailbox

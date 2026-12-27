@@ -7,6 +7,9 @@ and tmux context.
 --list and --dry-run are inert; see help launch-agents.
 ```
 
+Use `save-roles FILE` and `restore-roles FILE` with tmux-resurrect hooks.
+See `panepals help save-roles` for setup.
+
 get-status [--oneline | --refresh] reads the cached JSON, shows a compact line
 or collects a new snapshot. pop claims one message. Use send-heredoc --to
 <node|session:node|claimed-id> with heredoc stdin.

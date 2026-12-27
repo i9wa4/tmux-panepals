@@ -10,6 +10,8 @@ type Config struct {
 type Handlers struct {
 	Skill        func([]string) error
 	LaunchAgents func([]string) error
+	SaveRoles    func([]string) error
+	RestoreRoles func([]string) error
 
 	Pop              func([]string) error
 	GetSessionStatus func([]string) error
@@ -39,6 +41,10 @@ func Dispatch(command string, args []string, cfg Config, h Handlers) Result {
 		handler = h.Skill
 	case "launch-agents":
 		handler = h.LaunchAgents
+	case "save-roles":
+		handler = h.SaveRoles
+	case "restore-roles":
+		handler = h.RestoreRoles
 	case "pop":
 		handler = h.Pop
 	case "get-status":

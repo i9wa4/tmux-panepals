@@ -171,6 +171,12 @@ When live panes share a role in one session and workspace, the lowest numeric
 pane ID wins (`%2` before `%10`). Assigning a role does not grant a route or
 transfer an approval. Keep role options local to individual panes.
 
+To keep roles across a tmux restart, add the two
+[tmux-resurrect hooks](help/save-roles.md) to your tmux configuration.
+Use the regular save and restore keys. Start the restore on a fresh server
+with one bootstrap pane. The hooks preserve manual and launched roles while
+tmux-resurrect restores titles, layouts and processes.
+
 The repository mirrors the installed interface:
 
 ```text
