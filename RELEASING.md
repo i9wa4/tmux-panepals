@@ -26,7 +26,7 @@ or `gh skill publish skills --dry-run`.
    nix flake check
    nix build
    nix run '.#skill-check'
-   nix develop .#cd --command goreleaser check
+   nix develop '.#cd' --command goreleaser check
    ```
 
 3. Check for local changes after the checks.

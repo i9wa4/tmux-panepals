@@ -19,11 +19,12 @@ alone, an unregistered pane title, or a same-named local role as a verified
 route. Missing/ambiguous peer binding must fail explicitly. Clean up only owned
 fixtures. `TestNotificationDrivenTerminalAgents` automates both directions
 without a model or daemon. Run either direction with
-`nix run .#notification-smoke -- --case parent-child` or `--case child-parent`.
+`nix run '.#notification-smoke' -- --case parent-child` or
+`--case child-parent`.
 
 ## 1. Recursive team fixture
 
-For deeper native routing, run `nix run .#recursive-smoke`. This development
+For deeper native routing, run `nix run '.#recursive-smoke'`. This development
 fixture and its `recursive-teams` Nix check live entirely in Postman. It retains
 root, four-level restart/stale-response, six-level branching/concurrent,
 rejected-execution and missing-child cases. `--case` selects one; `--depth`
@@ -39,7 +40,7 @@ the fixture supplies no task store, real Logbook integration or AI reasoning.
 An optional consumer policy is read into a private copy:
 
 ```sh
-nix run .#recursive-smoke -- --case root \
+nix run '.#recursive-smoke' -- --case root \
   --postman-md /absolute/panepals.md \
   --skill-root /absolute/consumer-skills
 ```
