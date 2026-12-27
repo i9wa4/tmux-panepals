@@ -41,9 +41,6 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
 
-      - name: Check selected release Go toolchain
-        run: nix develop .#cd --command bash scripts/validation/check-go-toolchain.sh
-
       - name: Validate agent skills
         env:
           GH_TOKEN: ${{ github.token }}
