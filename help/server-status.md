@@ -28,8 +28,9 @@ The version 1 document contains:
   row reasons explain missing facts. Either makes the standalone result partial.
 - `sessions[]`: native `id` (`$N`), name and `windows[]`; windows retain native
   `id` (`@N`), numeric index, name, layout and physically ordered `panes[]`.
-- Each pane: native `id` (`%N`), process `pid`, title, canonical HOME-relative
-  `workspace` when available, top/left, dead/linked flags, `capture`, `status`,
+- Each pane: native `id` (`%N`), process `pid`, title, optional `role_option`,
+  canonical HOME-relative `workspace` when available, top/left, dead/linked
+  flags, `capture`, `status`,
   `scope` and optional reason. All sessions and ordinary panes remain visible.
 - `capture`: actual `at`, nullable `changed_at`, fingerprint and immutable
   history filename; null if never captured. A failed due capture can retain the
@@ -73,8 +74,9 @@ This adds no registry, mailbox, fake caller, send route or management grant.
 New/legacy registrations lacking configuration provenance remain unknown until
 a normal configured operation. Ordinary pane captures never create agent state.
 A known node summary requires the exact saved binding, live server incarnation,
-session, pane PID, root and unique matching configured title. Linked, dead,
-renamed, ambiguous or unbound panes cannot inherit healthy facts.
+session, pane PID, root and selected role. A pane-local `@panepals_role` takes
+precedence over the display title. Linked, dead, unselected or unbound panes
+cannot inherit healthy facts.
 
 Consumers first match their assigned server/session/native pane/workspace, then
 use the attributed status/scope. Role names alone are ambiguous across sessions.
@@ -95,10 +97,10 @@ aggregation, final full native verification and publication. Native frames
 retain the existing 200ms/60-KiB limit. At most 64 due panes are attempted per
 sweep; missing/oldest observations go first. Each pane has a 30-second capture
 cadence. Mail counts/layout are collected each successful admission, including
-idle refreshes. Only an unchanged server/session/window/pane PID/root/title can
-reuse an observation. Restarts, replacements and backwards clock observations
-reset the comparison baseline. First/equal samples do not invent a change
-timestamp.
+idle refreshes. Only an unchanged server/session/window/pane PID/root/title/role
+can reuse an observation. Restarts, replacements and backwards clock
+observations reset the comparison baseline. First/equal samples do not invent a
+change timestamp.
 
 Automatic window-name changes are display metadata, taken from the closing
 frame. They never waive native process, role, session, directory or geometry

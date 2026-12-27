@@ -147,7 +147,7 @@ Read `help config` to export a custom copy and select it.
 Follow the [first exchange](help/quickstart.md) and
 the [configuration reference](help/panepals-md.md) to choose roles and routes.
 
-### Assign a pane role manually
+### 3.1. Assign a pane role manually
 
 `launch-agents` sets the pane-local tmux option `@panepals_role` from each
 preset's `role` in `panepals.md`. No extra configuration is needed. To assign

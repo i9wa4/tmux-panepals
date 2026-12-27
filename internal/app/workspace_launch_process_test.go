@@ -503,3 +503,24 @@ exec sleep 120`)
 		})
 	}
 }
+
+func TestManualPaneRolesReceiveFirstSendWithoutPop(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	for pane, role := range map[string]string{f.worker: "worker", f.peer: "peer"} {
+		f.tmux("set-option", "-p", "-t", pane, "@panepals_role", role)
+		f.tmux("select-pane", "-t", pane, "-T", "editing")
+	}
+	const body = "first task without warm-up\n"
+	sent, err := f.run(f.worker, body, "send-heredoc", "--config", f.config, "--to", "peer")
+	if err != nil || !sent.Success {
+		t.Fatal(sent, err)
+	}
+	pop, err := f.run(f.peer, "", "pop", "--config", f.config)
+	if err != nil || !pop.Success || pop.MarkdownPath == nil {
+		t.Fatal(pop, err)
+	}
+	raw, err := os.ReadFile(*pop.MarkdownPath)
+	if err != nil || !bytes.Contains(raw, []byte(body)) {
+		t.Fatal("first message missing", err)
+	}
+}
