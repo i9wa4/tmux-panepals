@@ -68,7 +68,20 @@ and [configuration contract](config-ssot.md) retain their detailed decisions.
 Apply these principles to HelpDoc/Skill/default-team packaging and optional
 launch presets as well as Go changes; do not duplicate their operating manuals.
 
-## 2. Transport foundations
+## 2. Breaking changes
+
+Support only the current contract. Backward compatibility requires an
+explicit user request. When a command, configuration key, protocol or
+stored format changes, update its producers, consumers, examples and tests
+together. Remove superseded aliases, fallback readers, version branches
+and migration procedures. Git history records previous behavior.
+
+Report the impact on existing deployments and data. Reject unsupported
+records explicitly. Never treat an unreadable message as an empty inbox,
+a completed task or an approval. Dropping support does not authorize
+deleting or rewriting user data.
+
+## 3. Transport foundations
 
 Favor readable files, exact identities, small foreground operations and honest
 unknown outcomes. Durable delivery and notification acceptance are separate

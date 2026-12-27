@@ -11,6 +11,10 @@ instructions, assets and operation; reuse, simplify or remove existing
 mechanisms. These development rules are separate from the optional user
 notification bootstrap.
 
+Do not preserve backward compatibility unless the user explicitly requests
+it. Remove superseded interfaces, readers and tests when changing a contract.
+Follow the [compatibility policy](docs/design/project-design-philosophy.md#2-breaking-changes).
+
 For iterative cloud/tmux investigation,
 follow the
 [AI development runbook](docs/development/cloud-tmux-debugging.md).
