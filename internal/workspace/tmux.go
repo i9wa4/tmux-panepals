@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -15,6 +16,32 @@ import (
 
 	"github.com/i9wa4/tmux-panepals/internal/binding"
 )
+
+// tmux assigns monotonically increasing decimal IDs without leading zeros.
+// Compare lengths first so %2 wins over %10 regardless of window order.
+func earlierPane(a, b string) bool {
+	return b == "" || len(a) < len(b) || (len(a) == len(b) && a < b)
+}
+
+const paneRoleFormat = "#{?#{!=:#{@panepals_role},},#{@panepals_role},#{pane_title}}"
+
+// Select once per session and workspace, before validating caller or target.
+// An existing pin is still checked against the winner, never reassigned.
+func firstRoleBindings(all []Binding) []Binding {
+	indexes := make(map[string]int, len(all))
+	selected := all[:0]
+	for _, b := range all {
+		if i, ok := indexes[b.Role]; ok {
+			if earlierPane(b.Owner.Pane, selected[i].Owner.Pane) {
+				selected[i] = b
+			}
+			continue
+		}
+		indexes[b.Role] = len(selected)
+		selected = append(selected, b)
+	}
+	return selected
+}
 
 // Tmux verifies only the caller's server and session. Socket and Pane must come
 // from the invocation's established tmux context, never from a pane title.
@@ -121,7 +148,7 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 	}
 	root := identity.Root
 	out, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", first.owner.Session,
-		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
+		"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("%w: list caller session panes: %v", ErrUnknown, err)
 	}
@@ -184,6 +211,10 @@ func (t Tmux) Snapshot(ctx context.Context) (snapshot Snapshot, retErr error) {
 		if fields[1] == t.Pane && !t.AllowPlainCaller {
 			result.Caller = item
 		}
+	}
+	result.Bindings = firstRoleBindings(result.Bindings)
+	if !result.PlainCaller && !slices.Contains(result.Bindings, result.Caller) {
+		return Snapshot{}, fmt.Errorf("%w: caller is not the selected live role pane", ErrUnknown)
 	}
 	if t.HeartbeatTarget.Role != "" {
 		if err := result.scopeHeartbeat(t.HeartbeatTarget); err != nil {
@@ -275,12 +306,11 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 		}
 	}
 	out, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", first.owner.Session,
-		"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
+		"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}\t#{pane_current_path}")
 	if err != nil {
 		return "", "", fmt.Errorf("%w: list caller session panes: %v", ErrUnknown, err)
 	}
-	type candidate struct{ pane, role string }
-	var candidates []candidate
+	candidates := map[string]string{}
 	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 		fields := strings.Split(line, "\t")
 		if len(fields) != 6 || fields[0] != first.owner.Session || !nativeID(fields[1], '%') {
@@ -294,14 +324,19 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 		}
 		peerRoot, rootErr := CanonicalRoot(fields[5], t.Home)
 		if rootErr == nil && peerRoot == root {
-			candidates = append(candidates, candidate{fields[1], fields[2]})
+			if earlierPane(fields[1], candidates[fields[2]]) {
+				candidates[fields[2]] = fields[1]
+			}
 		}
 	}
 	if len(candidates) != 1 {
 		return "", "", fmt.Errorf("%w: daemon startup requires exactly one live eligible role pane in this session and workspace (found %d)", ErrUnknown, len(candidates))
 	}
 	selected := t
-	selected.Pane = candidates[0].pane
+	var role string
+	for role, selected.Pane = range candidates {
+		break
+	}
 	expectedOwner := first.owner
 	expectedOwner.Pane = selected.Pane
 	snapshot, err := selected.Snapshot(ctx)
@@ -310,10 +345,10 @@ func (t Tmux) FindUniqueRolePane(ctx context.Context, allowed []string) (string,
 	}
 	last, err := t.describe(ctx, t.Socket, t.Pane)
 	if err != nil || first != last || snapshot.Root != root ||
-		snapshot.Caller.Role != candidates[0].role || snapshot.Caller.Owner != expectedOwner {
+		snapshot.Caller.Role != role || snapshot.Caller.Owner != expectedOwner {
 		return "", "", fmt.Errorf("%w: daemon pane identity changed during verification", ErrUnknown)
 	}
-	return candidates[0].pane, candidates[0].role, nil
+	return selected.Pane, role, nil
 }
 
 type tmuxDescription struct {
@@ -325,7 +360,7 @@ type tmuxDescription struct {
 
 func (t Tmux) describe(ctx context.Context, socket, pane string) (tmuxDescription, error) {
 	out, err := tmuxOutput(ctx, socket, "display-message", "-p", "-t", pane,
-		"#{socket_path}\t#{pid}\t#{start_time}\t#{session_id}\t#{pane_id}\t#{pane_current_path}\t#{pane_dead}\t#{pane_title}\t#{pane_pid}")
+		"#{socket_path}\t#{pid}\t#{start_time}\t#{session_id}\t#{pane_id}\t#{pane_current_path}\t#{pane_dead}\t"+paneRoleFormat+"\t#{pane_pid}")
 	if err != nil {
 		return tmuxDescription{}, fmt.Errorf("%w: verify native tmux identity: %v", ErrUnknown, err)
 	}

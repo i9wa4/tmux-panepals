@@ -19,7 +19,7 @@ func TestNamedPeerAmbiguityListsOwnedCandidates(t *testing.T) {
 	}
 	first := f.run(t, "new-session", "-d", "-s", "child", "-c", childRoot,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
-	second := f.run(t, "split-window", "-d", "-t", first, "-c", childRoot,
+	second := f.run(t, "split-window", "-d", "-t", first, "-c", f.repo,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
 	for _, pane := range []string{first, second} {
 		f.run(t, "select-pane", "-t", pane, "-T", "worker")

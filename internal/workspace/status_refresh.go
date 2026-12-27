@@ -185,7 +185,7 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 							continue
 						}
 						for _, pp := range pw.Panes {
-							if pp.ID == pane.ID && pp.PID == pane.PID && pp.Workspace == pane.Workspace && pp.Title == pane.Title && !pp.Dead && !pp.Linked {
+							if pp.ID == pane.ID && pp.PID == pane.PID && pp.Workspace == pane.Workspace && pp.Title == pane.Title && pp.RoleOption == pane.RoleOption && !pp.Dead && !pp.Linked {
 								old = pp.Capture
 								if pp.Status != nil {
 									pane.Status = &NodeStatus{Node: pp.Status.Node, Reason: "saved binding/configuration has not been revalidated"}
@@ -361,7 +361,7 @@ func sameStatusNative(a, b ServerStatus) bool {
 			}
 			for k, p := range w.Panes {
 				op := ow.Panes[k]
-				if p.ID != op.ID || p.PID != op.PID || p.Title != op.Title || p.Workspace != op.Workspace || p.Top != op.Top || p.Left != op.Left || p.Dead != op.Dead || p.Linked != op.Linked {
+				if p.ID != op.ID || p.PID != op.PID || p.Title != op.Title || p.RoleOption != op.RoleOption || p.Workspace != op.Workspace || p.Top != op.Top || p.Left != op.Left || p.Dead != op.Dead || p.Linked != op.Linked {
 					return false
 				}
 			}
@@ -376,7 +376,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 	result := ServerStatus{Version: 1, Sessions: []StatusSession{}}
 	prefix := "postman-status-server\t"
 	format := prefix + "#{socket_path}\t#{pid}\t#{start_time}"
-	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{pane_current_path}", ";", "display-message", "-p", format)
+	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{@panepals_role}\t#{pane_current_path}", ";", "display-message", "-p", format)
 	if err != nil {
 		return result, fmt.Errorf("enumerate native server: %w", err)
 	}
@@ -434,7 +434,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 			windows[key] = [2]int{si, len(result.Sessions[si].Windows)}
 			result.Sessions[si].Windows = append(result.Sessions[si].Windows, StatusWindow{ID: f[2], Index: idx, Name: f[4], Layout: f[5], Panes: []StatusPane{}})
 		case "P":
-			if len(f) != 11 || !statusNativeID(f[3], '%') || !positivePID(f[4]) || (f[6] != "0" && f[6] != "1") || (f[7] != "0" && f[7] != "1") {
+			if len(f) != 12 || !statusNativeID(f[3], '%') || !positivePID(f[4]) || (f[6] != "0" && f[6] != "1") || (f[7] != "0" && f[7] != "1") {
 				return result, ErrUnknown
 			}
 			key := f[1] + "/" + f[2]
@@ -448,12 +448,12 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 			if e != nil || le != nil || top < 0 || left < 0 {
 				return result, ErrUnknown
 			}
-			root, re := CanonicalRoot(f[10], t.Home)
+			root, re := CanonicalRoot(f[11], t.Home)
 			reason := ""
 			if re != nil {
 				reason = "workspace attribution: " + re.Error()
 			}
-			p := StatusPane{ID: f[3], PID: f[4], Title: f[5], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
+			p := StatusPane{ID: f[3], PID: f[4], Title: f[5], RoleOption: f[10], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
 			w := &result.Sessions[where[0]].Windows[where[1]]
 			w.Panes = append(w.Panes, p)
 			result.Coverage.Enumerated++

@@ -202,6 +202,17 @@ func TestConfiguredApprovalNativeWorkspaceAndRealBash(t *testing.T) {
 		advisory.RequestID != "" || stdout.String() != "native-absent" || stderr.Len() != 0 {
 		t.Fatal("verified absent reviewer did not run advisory Bash", advisory, err, stdout.String(), stderr.String())
 	}
+	// Reuse the same requester and resolver after an advisory execution.
+	// A replacement pane must receive a new request on the very next call.
+	reviewer.Pane = f.run(t, "split-window", "-d", "-t", f.pane, "-c", f.repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
+	f.run(t, "select-pane", "-t", reviewer.Pane, "-T", "approver")
+	stdout.Reset()
+	rejoined, err := e.Execute(context.Background(), requester, "printf 'native-rejoined'")
+	if err != nil || rejoined.Reviewer != "approver" || rejoined.RequestID == "" ||
+		rejoined.RequestID == got.RequestID || rejoined.ReplyID == "" || rejoined.ReplyID == got.ReplyID ||
+		rejoined.ApprovalDecision != "approved" || stdout.String() != "native-rejoined" {
+		t.Fatal("replacement approver did not review the next execution", rejoined, err, stdout.String())
+	}
 	requester.Socket = filepath.Join(t.TempDir(), "missing-socket")
 	stdout.Reset()
 	unknown, err := e.Execute(context.Background(), requester, "printf 'must-not-run'")

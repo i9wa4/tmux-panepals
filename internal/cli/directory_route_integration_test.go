@@ -192,7 +192,7 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	}
 	// Report a peer title conflict before sending or notifying either candidate.
 	t.Logf("owned ambiguity route fixture socket: %s", socket)
-	conflict := runTmux("split-window", "-d", "-t", childPane, "-c", childRoot,
+	conflict := runTmux("split-window", "-d", "-t", childPane, "-c", home,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
 	runTmux("select-pane", "-t", conflict, "-T", "coordinator")
 	mailboxFiles := func() string {

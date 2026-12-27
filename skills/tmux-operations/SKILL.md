@@ -28,10 +28,11 @@ or working directory cannot identify a replacement pane.
 
 ## 2. Monitor without input
 
-Read only the lines needed. Keep private terminal output local.
+Read up to 20 history lines plus the visible screen. Keep private terminal
+output local.
 
 ```sh
-tmux capture-pane -p -t %17 | tail -n 20
+tmux capture-pane -p -t %17 -S -20
 ```
 
 For a long build, wait between checks and compare the latest output.
