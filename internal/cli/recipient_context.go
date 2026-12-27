@@ -167,10 +167,6 @@ func recipientDirectoryContactsError(ctx context.Context, err error) error {
 	return fmt.Errorf("verify complete recipient directory contacts: %w; retry after the interface registrations are current", err)
 }
 
-func contextShellWord(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
-}
-
 func localTimestamp(created string, location *time.Location) string {
 	if created == "" {
 		return "unavailable"
@@ -259,13 +255,6 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	} else if !msg.NeedsReply && msg.Kind == "" {
 		guidance += workspace.OptionalReplyGuidance(msg)
 	}
-	configArguments := ""
-	if path != "" {
-		configArguments = " --config " + contextShellWord(path)
-	}
-	for _, command := range []string{"send-heredoc", "approve", "decline"} {
-		guidance = strings.ReplaceAll(guidance, "panepals "+command+" --to", "panepals "+command+configArguments+" --to")
-	}
 	reply.WriteString(guidance)
 	if msg.NeedsReply && msg.Kind != "execution-request" {
 		reply.WriteString("\nThe exact reply closes transport responsibility. Task completion still requires the original acceptance checklist, concrete evidence and remaining blockers. An acknowledgement alone does not complete the task.\n")
@@ -296,7 +285,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		vars := strings.NewReplacer(
 			"{contacts_section}", contacts,
 			"{can_talk_to}", strings.Join(addresses, ", "),
-			"{reply_command}", "panepals send-heredoc"+configArguments,
+			"{reply_command}", "panepals send-heredoc",
 			"{reply_arguments}", replyArguments,
 			"{message_id}", msg.ID,
 			"{reply_policy}", replyPolicy,

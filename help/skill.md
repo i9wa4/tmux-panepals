@@ -6,7 +6,6 @@ panepals skill <name> [reference]
 panepals skill load <message-id>
 ```
 
-Use `panepals --config <absolute-path> skill ...` for an explicit configuration.
 The first form lists the configured catalog. The second reads SKILL.md or one
 reference by stem, filename or `references/<stem>.md`. These need no tmux.
 A direct read does not advance a claim.

@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	LaunchConfigEnvironment = "PANEPALS_CONFIG"
 	// Keep the legacy ownership token so pre-rename launch records can still be verified and cleaned up.
 	launchOwnerEnvironment  = "TMUX_A2A_POSTMAN_LAUNCH_OWNER"
 	launchWindowOwnerOption = "@panepals-launch-owner"
@@ -203,7 +202,7 @@ func launchTarget(ctx context.Context, socket, name string) (string, error) {
 	return "", nil
 }
 
-func (s Store) checkLaunchOwner(ctx context.Context, rt Tmux, root string) error {
+func (s Store) checkLaunchOwner(ctx context.Context, server *StatusServer, root string) error {
 	name, err := Name(root)
 	if err != nil {
 		return err
@@ -235,7 +234,10 @@ func (s Store) checkLaunchOwner(ctx context.Context, rt Tmux, root string) error
 	if readJSON(runtime, "binding.json", &previous) != nil || previous.Version != 1 || !previous.Owner.valid() || ValidateBindings(previous.Bindings) != nil {
 		return ErrUnknown
 	}
-	state, err := rt.Probe(ctx, previous.Owner)
+	if server == nil || previous.Owner.Server != server.CanonicalSocket || previous.Owner.Incarnation != server.Incarnation {
+		return nil
+	}
+	state, err := (Tmux{Socket: server.Socket}).Probe(ctx, previous.Owner)
 	if err != nil {
 		return err
 	}
@@ -476,7 +478,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return result, fmt.Errorf("launch ownership record unavailable: %w", err)
 	}
-	if err := s.checkLaunchOwner(ctx, rt, root); err != nil {
+	if err := s.checkLaunchOwner(ctx, server, root); err != nil {
 		return result, err
 	}
 	if server != nil {
@@ -584,9 +586,9 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	width := max(160, len(plan.Columns)*20)
 	var out string
 	if record.WindowMode {
-		out, err = tmuxOutput(ctx, plan.Socket, "new-window", "-d", "-t", plan.WindowSession, "-n", invocation, "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan), "-e", launchOwnerEnvironment+"="+invocation, "-P", "-F", "#{session_id}\t#{window_id}\t#{pane_id}", sleeper, "86400")
+		out, err = tmuxOutput(ctx, plan.Socket, "new-window", "-d", "-t", plan.WindowSession, "-n", invocation, "-c", plan.CWD, "-e", launchXDGEnvironment(plan), "-e", launchOwnerEnvironment+"="+invocation, "-P", "-F", "#{session_id}\t#{window_id}\t#{pane_id}", sleeper, "86400")
 	} else {
-		out, err = tmuxOutput(ctx, plan.Socket, "new-session", "-d", "-s", plan.Session, "-n", plan.Preset, "-c", plan.CWD, "-x", strconv.Itoa(width), "-y", strconv.Itoa(height), "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan), "-e", launchOwnerEnvironment+"="+invocation, "-P", "-F", "#{session_id}\t#{window_id}\t#{pane_id}", sleeper, "86400")
+		out, err = tmuxOutput(ctx, plan.Socket, "new-session", "-d", "-s", plan.Session, "-n", plan.Preset, "-c", plan.CWD, "-x", strconv.Itoa(width), "-y", strconv.Itoa(height), "-e", launchXDGEnvironment(plan), "-e", launchOwnerEnvironment+"="+invocation, "-P", "-F", "#{session_id}\t#{window_id}\t#{pane_id}", sleeper, "86400")
 	}
 	if err != nil {
 		return result, fmt.Errorf("launch target creation failed; no launch commands dispatched: %w", err)
@@ -633,7 +635,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	anchors := []string{fields[2]}
 	for range len(plan.Columns) - 1 {
 		// New panes must not inherit a stale server-global config before respawn.
-		pane, err := tmuxOutput(ctx, plan.Socket, "split-window", "-h", "-d", "-t", anchors[len(anchors)-1], "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan), "-P", "-F", "#{pane_id}", sleeper, "86400")
+		pane, err := tmuxOutput(ctx, plan.Socket, "split-window", "-h", "-d", "-t", anchors[len(anchors)-1], "-c", plan.CWD, "-e", launchXDGEnvironment(plan), "-P", "-F", "#{pane_id}", sleeper, "86400")
 		if err != nil {
 			return result, fmt.Errorf("create column: %w", err)
 		}
@@ -660,7 +662,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 			}
 			if pi > 0 {
 				remaining := len(column.Panes) - pi
-				pane, err := tmuxOutput(ctx, plan.Socket, "split-window", "-v", "-d", "-t", target, "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan), "-l", strconv.Itoa(100*remaining/(remaining+1))+"%", "-P", "-F", "#{pane_id}", sleeper, "86400")
+				pane, err := tmuxOutput(ctx, plan.Socket, "split-window", "-v", "-d", "-t", target, "-c", plan.CWD, "-e", launchXDGEnvironment(plan), "-l", strconv.Itoa(100*remaining/(remaining+1))+"%", "-P", "-F", "#{pane_id}", sleeper, "86400")
 				if err != nil {
 					return result, fmt.Errorf("create pane %s: %w", title, err)
 				}
@@ -705,7 +707,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	for _, column := range plan.Columns {
 		for _, item := range column.Panes {
 			pane := &result.Panes[index]
-			args := []string{"respawn-pane", "-k", "-t", pane.Pane, "-c", plan.CWD, "-e", launchConfigEnvironment(plan), "-e", launchXDGEnvironment(plan)}
+			args := []string{"respawn-pane", "-k", "-t", pane.Pane, "-c", plan.CWD, "-e", launchXDGEnvironment(plan)}
 			if item.Role != "" {
 				// Keep multiline source and control characters out of terminal input.
 				// A final LF also protects a trailing ';' from tmux command parsing.
@@ -825,13 +827,6 @@ func recoverLaunchWindow(record launchRecord) launchRecord {
 		return record
 	}
 	return record
-}
-
-func launchConfigEnvironment(plan LaunchPlan) string {
-	if plan.BuiltinConfig {
-		return LaunchConfigEnvironment + "="
-	}
-	return LaunchConfigEnvironment + "=" + plan.Config
 }
 
 func launchXDGEnvironment(plan LaunchPlan) string {

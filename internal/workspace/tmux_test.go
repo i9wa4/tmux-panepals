@@ -600,21 +600,20 @@ func TestTmuxOwnershipVerifiesLiveAndRemovedSessions(t *testing.T) {
 	}
 }
 
+func TestLaunchProcessLiveness(t *testing.T) {
+	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
+		t.Fatal("portable process probe returned an unsupported state")
+	}
+}
+
 func TestTmuxUnknownServerCannotAuthorizeTakeover(t *testing.T) {
 	owner := Owner{
 		Server: filepath.Join(t.TempDir(), "missing"), Session: "$1", Pane: "%1",
 		Incarnation: fmt.Sprintf("%d:1:1:1:1", os.Getpid()),
 	}
-	state, err := (Tmux{}).Probe(context.Background(), owner)
+	state, err := (Tmux{Socket: owner.Server}).Probe(context.Background(), owner)
 	if state != Unknown || !errors.Is(err, ErrUnknown) {
 		t.Fatalf("failed lookup mistaken for death: %v %v", state, err)
-	}
-	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
-		t.Fatal("portable process probe returned an unsupported state")
-	}
-	owner.Incarnation = "invalid"
-	if state, err := (Tmux{}).Probe(context.Background(), owner); state != Unknown || !errors.Is(err, ErrUnknown) {
-		t.Fatalf("invalid incarnation accepted: %v %v", state, err)
 	}
 	var output tmuxBuffer
 	if _, err := output.Write(make([]byte, 64*1024+1)); err == nil {

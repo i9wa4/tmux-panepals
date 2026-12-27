@@ -110,8 +110,8 @@ func RunLaunchAgents(args []string) (retErr error) {
 	return err
 }
 
-// Permit the one preset name before or after flags, including --config passed
-// by top-level dispatch. Values remain exact argv elements, never shell text.
+// Permit the one preset name before or after flags.
+// Values remain exact argv elements, never shell text.
 func launchArguments(fs *flag.FlagSet, args []string) (string, []string, error) {
 	selected := ""
 	flags := []string{}

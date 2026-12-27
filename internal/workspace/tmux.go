@@ -409,54 +409,14 @@ func serverIdentity(requested, reported, pidText, started string) (string, strin
 	return socket, incarnation, nil
 }
 
-// Probe distinguishes verified absence from lookup failure. A live session
-// retains ownership even when its former role pane has disappeared. A server
-// lookup failure is never treated as death while its process may still exist.
+// Probe checks competing sessions only on the caller's current server.
 func (t Tmux) Probe(ctx context.Context, old Owner) (Liveness, error) {
-	if !old.valid() || !filepath.IsAbs(old.Server) {
-		return Unknown, ErrUnknown
-	}
-	parts := strings.Split(old.Incarnation, ":")
-	if len(parts) != 5 {
-		return Unknown, ErrUnknown
-	}
-	for _, part := range parts {
-		value, err := strconv.ParseUint(part, 10, 64)
-		if err != nil || strconv.FormatUint(value, 10) != part {
-			return Unknown, ErrUnknown
-		}
-	}
-	pid, err := strconv.Atoi(parts[0])
-	if err != nil || pid <= 0 {
+	if !old.valid() || !filepath.IsAbs(t.Socket) {
 		return Unknown, ErrUnknown
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	out, probeErr := tmuxOutput(ctx, old.Server, "display-message", "-p",
-		"#{socket_path}\t#{pid}\t#{start_time}")
-	if probeErr != nil {
-		if processLiveness(pid) == Dead {
-			return Dead, nil
-		}
-		return Unknown, fmt.Errorf("%w: cannot verify previous server", ErrUnknown)
-	}
-	fields := strings.Split(strings.TrimSuffix(out, "\n"), "\t")
-	if len(fields) != 3 {
-		return Unknown, ErrUnknown
-	}
-	server, incarnation, err := serverIdentity(old.Server, fields[0], fields[1], fields[2])
-	if err != nil {
-		return Unknown, err
-	}
-	if server != old.Server || incarnation != old.Incarnation {
-		// A different start time with the same PID proves PID reuse. With a
-		// different PID, require proof that the old process actually exited.
-		if fields[1] == parts[0] && fields[2] != parts[1] || processLiveness(pid) == Dead {
-			return Dead, nil
-		}
-		return Unknown, fmt.Errorf("%w: server incarnation differs but old process may exist", ErrUnknown)
-	}
-	out, err = tmuxOutput(ctx, old.Server, "list-sessions", "-F", "#{session_id}")
+	out, err := tmuxOutput(ctx, t.Socket, "list-sessions", "-F", "#{session_id}")
 	if err != nil {
 		return Unknown, fmt.Errorf("%w: cannot verify previous session", ErrUnknown)
 	}

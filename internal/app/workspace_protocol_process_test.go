@@ -17,7 +17,7 @@ func TestWorkspacePublicCommandInputsRejectRemovedAndAmbiguousForms(t *testing.T
 		{"get-status", "worker"},
 		{"pop", "--postman-md", f.config},
 		{"pop", "--capture-related-panes"},
-		{"pop", "--config", f.config, "--config", f.config},
+		{"pop", "--config", "removed.md"},
 		{"send-heredoc", "--to", "peer", "--to", "worker"},
 		{"send-heredoc", "--to", "peer", "--no-reply"},
 		{"send-heredoc", "--to", "peer", "--reply-required"},
@@ -71,7 +71,7 @@ func TestWorkspacePublicCompactOutputHasNoMetadataOrBodyEcho(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.peer, "send-heredoc", "--config", f.config, "--to", "worker")
+	cmd := f.child(ctx, f.peer, "send-heredoc", "--to", "worker")
 	cmd.Stdin = strings.NewReader("private literal protocol payload")
 	raw, err := cmd.Output()
 	if err != nil {
@@ -94,7 +94,7 @@ func TestWorkspacePublicCompactOutputHasNoMetadataOrBodyEcho(t *testing.T) {
 			t.Fatal("missing common field", key)
 		}
 	}
-	cmd = f.child(ctx, f.worker, "pop", "--config", f.config)
+	cmd = f.child(ctx, f.worker, "pop")
 	raw, err = cmd.Output()
 	if err != nil {
 		t.Fatal(err)

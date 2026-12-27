@@ -176,6 +176,11 @@ transfer an approval. Keep role options local to individual panes.
 
 ### 3.2. Restore pane roles after a restart
 
+Use PanePals in one tmux server at a time per machine. You can run other
+tmux servers alongside it. Within the active server, each workspace belongs
+to one live session. After a restart, the first session to open the workspace
+takes ownership automatically. Unread mail stays in the workspace.
+
 If you use [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect),
 add these hooks to your tmux configuration. Make sure the tmux server can
 find `panepals` on PATH. Keep the single quotes.
@@ -200,6 +205,11 @@ set -g @resurrect-hook-pre-restore-pane-processes 'is_restoring_from_scratch && 
 The hooks work for both manual and launched roles. tmux-resurrect restores
 the layout and titles. PanePals sets roles before the clients start, even
 when pane IDs change. See the [matching rules](help/restore-roles.md).
+
+All panes use the shared `$XDG_CONFIG_HOME/panepals/panepals.md` (default
+`~/.config/panepals/panepals.md`) or the built-in team if the file is absent.
+Set `@panepals_role` on the interface pane to receive the first parent or
+child message without a registration `pop`, including after a restart.
 
 ### 3.3. Repository layout
 

@@ -31,12 +31,10 @@ credentials, extraction or runtime mutation. `help <name>` and
 `help <name> <ref>` also read embedded workflows and references; the consumer's
 Skill manager owns installation and updates. See `panepals help skills`.
 
-Operational commands accept `--config <absolute-panepals.md>` and `--help`.
-Without an explicit override, the inherited absolute
-`PANEPALS_CONFIG` selection takes precedence over
+Operational commands accept `--help` and use the shared file at
 `$XDG_CONFIG_HOME/panepals/panepals.md`, or
 `$HOME/.config/panepals/panepals.md` when XDG_CONFIG_HOME is unset.
-The top-level `--config` selects the same configuration. Relative or duplicate
+Duplicate
 options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
@@ -47,8 +45,7 @@ See `panepals help external` for the adapter protocol.
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
 server context and no pane, the workspace and preset determine a dedicated
 session name. `--dry-run` previews the directory, socket, placement and layout.
-`launch-agents --list` lists validated presets. An absolute `--config` selects
-a custom configuration. See
+`launch-agents --list` lists validated presets. See
 `panepals help launching` for exact selection, shell initialization,
 config inheritance, native ownership, partial starts, and cleanup. It never
 injects initial mail or supervises consoles. Other commands never invoke it.
@@ -151,8 +148,7 @@ bar.
 
 All three commands require explicit `TMUX=absolute-socket,PID,index`; PID 0 is
 unknown. Split at the last two commas. A known PID mismatch is rejected. They
-need no role/TMUX_PANE. `--config` is accepted but not read and cannot select
-server membership. Configuration attribution comes from provenance saved in
+need no role/TMUX_PANE. Configuration attribution comes from provenance saved in
 verified normal operations, with conflicting/changed inputs explicitly unknown.
 
 The versioned document has `server`, `started_at`, `as_of`, `coverage` and
@@ -508,7 +504,6 @@ main interface before this change; removed syntax is intentionally rejected.
 | `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin                    | Exact multiline source, cwd and initialized shell form one reviewable request            |
 | `approve`, `decline`                                                         | Add fixed actions with `--to` and `--reason`                         | Approvers choose one action without JSON/code copies or boolean ambiguity                |
 | Decision/helper stdin                                                        | Reject nonempty stdin                                                | Reasons and target are explicit flags; source is never copied by the approver            |
-| `--config`                                                                   | Keep one absolute override, before or after the command              | Operators/fixtures need explicit topology; defaults are cwd-independent                  |
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
 | `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
 | `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; Skills use configured roots                 |

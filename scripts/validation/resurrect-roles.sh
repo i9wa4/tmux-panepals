@@ -13,11 +13,11 @@ trap cleanup EXIT
 export HOME="$root/home" XDG_STATE_HOME="$root/home/state" XDG_CONFIG_HOME="$root/home/config"
 export SHELL TERM=xterm-256color
 SHELL=$(command -v bash)
-mkdir -p "$HOME/repo"
+mkdir -p "$HOME/repo" "$XDG_CONFIG_HOME/panepals"
 # Exercise the published configuration verbatim, including tmux quoting.
 sed -n '/^set -g @resurrect-hook-/p' "$2" >"$root/hooks.conf"
 cd "$HOME/repo"
-cat >"$HOME/team.md" <<'CONFIG'
+cat >"$XDG_CONFIG_HOME/panepals/panepals.md" <<'CONFIG'
 ---
 presets:
   test:
@@ -59,7 +59,7 @@ start_server save team
 tmux split-window -d -t team:0 -c "$HOME"
 tmux set-option -p -t team:0.0 @panepals_role helper
 TMUX_PANE=$(tmux display-message -p -t team:0.0 '#{pane_id}') \
-  panepals launch-agents test --config "$HOME/team.md"
+  panepals launch-agents test
 tmux select-pane -t team:0.0 -T "manual title"
 tmux select-pane -t team:0.1 -T "ordinary"
 tmux select-pane -t team:1.0 -T "same title"
@@ -88,12 +88,12 @@ echo "Restored manual and launched roles, independent titles and an unassigned p
 tmux send-keys -t team:1.1 "exec awk '{ for (i=1; i<=8; i++) print \"Received message\", i; fflush() }'" Enter
 worker=$(tmux display-message -p -t team:1.0 '#{pane_id}')
 peer=$(tmux display-message -p -t team:1.1 '#{pane_id}')
-TMUX_PANE="$worker" panepals send-heredoc --config "$HOME/team.md" --to peer <<<'restored delivery' >"$root/send"
+TMUX_PANE="$worker" panepals send-heredoc --to peer <<<'restored delivery' >"$root/send"
 cat "$root/send"
 # send-heredoc omits the notification field on acceptance.
 jq -e '.success and (has("notification") | not)' "$root/send"
 tmux capture-pane -p -t "$peer" | grep -Fx 'Received message 8'
-TMUX_PANE="$peer" panepals pop --config "$HOME/team.md" >"$root/claim"
+TMUX_PANE="$peer" panepals pop >"$root/claim"
 grep -q 'restored delivery' "$(jq -er '.markdown_absolute_path' "$root/claim")"
 echo "Delivered and claimed mail using restored roles"
 

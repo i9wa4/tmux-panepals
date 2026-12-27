@@ -20,6 +20,5 @@ execute-heredoc --reason <why> takes heredoc stdin. Use approve or decline
 with --to `<claimed-execution-id>` and --reason <why> for execution decisions.
 skill [<name> [reference]] reads an installed Skill or reference.
 
-Common: --config <absolute-panepals.md>, --help. Duplicate options fail.
-Status commands accept --config for compatibility only; they never read it.
+Common: --help. Duplicate options fail.
 help [topic] and version are information-only. See help <command> for results.

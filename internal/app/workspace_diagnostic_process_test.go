@@ -50,12 +50,12 @@ func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) 
 	f := newPublicApprovalFixture(t)
 	f.writeConfig(false)
 	secret := "PRIVATE_BODY_TOKEN_964"
-	if got, err := f.run(f.worker, secret, "send-heredoc", "--config", f.config, "--to", "peer"); err != nil || !got.Success {
+	if got, err := f.run(f.worker, secret, "send-heredoc", "--to", "peer"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	original := f.sent("worker", secret)
 	for range 2 {
-		if got, err := f.run(f.peer, "", "pop", "--config", f.config); err != nil || !got.Success {
+		if got, err := f.run(f.peer, "", "pop"); err != nil || !got.Success {
 			t.Fatal(got, err)
 		}
 	}
@@ -100,7 +100,7 @@ func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"get-status", "--config", f.config}, {"get-status", "--oneline", "--config", f.config}, {"help"}, {"version"}, {}} {
+	for _, args := range [][]string{{"get-status"}, {"get-status", "--oneline"}, {"help"}, {"version"}, {}} {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		cmd := f.child(ctx, f.worker, args...)
 		_ = cmd.Run()
@@ -120,22 +120,22 @@ func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) 
 func TestInvocationDiagnosticFailureDoesNotUndoClaimOrChangeChildExit(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	f.writeConfig(false)
-	if got, err := f.run(f.peer, "claim exactly once", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "claim exactly once", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	outside := t.TempDir()
 	if err := os.Symlink(outside, f.box("worker", "logs")); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal("log failure reversed POP", got, err)
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || empty.MarkdownPath != nil {
 		t.Fatal("claim replayed", empty, err)
 	}
-	executed, err := f.run(f.worker, "printf 'stdout-secret'; printf 'stderr-secret' >&2; exit 7\n", "execute-heredoc", "--config", f.config, "--reason", "reason-secret")
+	executed, err := f.run(f.worker, "printf 'stdout-secret'; printf 'stderr-secret' >&2; exit 7\n", "execute-heredoc", "--reason", "reason-secret")
 	assertExit(t, err, 7)
 	if executed.Executed == nil || !*executed.Executed || executed.ExitCode == nil || *executed.ExitCode != 7 {
 		t.Fatal(executed)
@@ -153,7 +153,7 @@ func TestInvocationDiagnosticParallelProcessesUseSeparateFiles(t *testing.T) {
 	// Each OS process owns a file, even when both operate as the same actor.
 	commands := []*struct{ done chan error }{}
 	for range 4 {
-		cmd := f.child(ctx, f.worker, "pop", "--config", f.config)
+		cmd := f.child(ctx, f.worker, "pop")
 		cmd.Stdin = strings.NewReader("")
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)

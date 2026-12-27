@@ -67,11 +67,7 @@ func WriteSkill(out io.Writer, args []string) error {
 }
 
 func (c workspaceCommand) loadInstruction(id string) string {
-	prefix := "panepals"
-	if !c.source.Builtin {
-		prefix += " --config '" + strings.ReplaceAll(c.source.Path, "'", "'\\''") + "'"
-	}
-	return "Run `" + prefix + " skill load " + id + "` directly. Read the complete output and follow its next instruction."
+	return "Run `panepals skill load " + id + "` directly. Read the complete output and follow its next instruction."
 }
 
 func (c workspaceCommand) advanceSkills(ctx context.Context, id string, out io.Writer) (path, next string, err error) {

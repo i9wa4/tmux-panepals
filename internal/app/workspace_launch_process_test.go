@@ -31,7 +31,11 @@ func launchCLI(t *testing.T, f *publicApprovalFixture, pane, directory, config s
 	defer cancel()
 	cmd := f.child(ctx, pane, args...)
 	cmd.Dir = directory
-	cmd.Env = append(cmd.Env, workspace.LaunchConfigEnvironment+"="+config)
+	xdg := filepath.Join(f.home, ".config")
+	if config != "" {
+		xdg = filepath.Dir(filepath.Dir(config))
+	}
+	cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+xdg)
 	var out, diagnostics bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diagnostics
 	err := cmd.Run()
@@ -46,7 +50,10 @@ func launchConfig(t *testing.T, f *publicApprovalFixture, commands map[string]st
 	t.Helper()
 	command := func(role string) string { raw, _ := json.Marshal(commands[role]); return string(raw) }
 	source := "---\npresets:\n  dev:\n    columns:\n      - panes:\n          - role: worker\n            command: " + command("worker") + "\n          - role: peer\n            command: " + command("peer") + "\n      - panes:\n          - role: reviewer\n            command: " + command("reviewer") + "\n  single:\n    columns:\n      - panes:\n          - role: worker\n            command: " + command("worker") + "\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\nworker --- reviewer\n```\n## `common_template`\nRead the complete archive through EOF.\n"
-	path := filepath.Join(f.home, "selected config's.md")
+	path := filepath.Join(f.home, "shared", "panepals", "panepals.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +69,7 @@ func TestLaunchAgentsUsesCurrentDirectoryAndPassesConfigToConsoles(t *testing.T)
 	commands := map[string]string{}
 	for _, role := range []string{"worker", "peer", "reviewer"} {
 		marker := filepath.Join(directory, role+".started")
-		commands[role] = fmt.Sprintf("printf '%%s\\n' \"$PANEPALS_CONFIG\" > %s; pwd > %s; printf once\\n >> %s; exec sleep 120", launchShellWord(filepath.Join(directory, role+".config")), launchShellWord(filepath.Join(directory, role+".cwd")), launchShellWord(marker))
+		commands[role] = fmt.Sprintf("printf '%%s\\n' \"$XDG_CONFIG_HOME/panepals/panepals.md\" > %s; pwd > %s; printf once\\n >> %s; exec sleep 120", launchShellWord(filepath.Join(directory, role+".config")), launchShellWord(filepath.Join(directory, role+".cwd")), launchShellWord(marker))
 	}
 	path := launchConfig(t, f, commands)
 	got, err := launchCLI(t, f, "", directory, path, "launch-agents", "dev")
@@ -148,20 +155,16 @@ func launchShellWord(value string) string {
 
 func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	parentConfig := f.config
-	if err := os.WriteFile(parentConfig, []byte("---\ninterface_node: worker\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n## `worker`\nWorker\n## `peer`\nPeer\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	childRoot := filepath.Join(f.home, "work", "child")
 	if err := os.MkdirAll(childRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	childConfig := filepath.Join(f.home, "preset-child.md")
-	childSource := "---\ninterface_node: messenger\npresets:\n  child:\n    columns:\n      - panes:\n          - role: messenger\n            command: 'exec sleep 120'\n---\n## `edges`\n```mermaid\ngraph LR\nmessenger --- helper\n```\n## `messenger`\nMessenger\n## `helper`\nHelper\n"
+	childConfig := f.config
+	childSource := "---\ninterface_node: worker\npresets:\n  child:\n    columns:\n      - panes:\n          - role: worker\n            command: 'exec sleep 120'\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- helper\n```\n## `worker`\nWorker\n## `helper`\nHelper\n"
 	if err := os.WriteFile(childConfig, []byte(childSource), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.run(f.worker, "", "pop", "--config", parentConfig); err != nil || !result.Success {
+	if result, err := f.run(f.worker, "", "pop"); err != nil || !result.Success {
 		t.Fatal("parent registration", result, err)
 	}
 	launched, err := launchCLI(t, f, "", childRoot, childConfig, "launch-agents", "child")
@@ -175,10 +178,10 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 	// No recipient POP, refresh or warm-up send before the first real task.
 	f.tmux("select-pane", "-t", child, "-T", "editing docs")
 	requestBody := "preset child task\n"
-	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--config", parentConfig, "--to", launched.Launch.Session+":messenger"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--to", launched.Launch.Session+":worker"); err != nil || !result.Success {
 		t.Fatal("first parent task", result, err)
 	}
-	pop, err := f.run(child, "", "pop", "--config", childConfig)
+	pop, err := f.run(child, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("child POP", pop, err)
 	}
@@ -187,14 +190,14 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 		t.Fatal("complete child archive", err)
 	}
 	request := readProtocolArchive(t, *pop.MarkdownPath)
-	if request.From != "worker" || request.To != "messenger" || request.FromSession != "work" || request.ToSession != launched.Launch.Session {
+	if request.From != "worker" || request.To != "worker" || request.FromSession != "work" || request.ToSession != launched.Launch.Session {
 		t.Fatal(request)
 	}
 	answerBody := "preset child answer\n"
-	if result, err := f.run(child, answerBody, "send-heredoc", "--config", childConfig, "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.run(child, answerBody, "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("child exact reply", result, err)
 	}
-	pop, err = f.run(f.worker, "", "pop", "--config", parentConfig)
+	pop, err = f.run(f.worker, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("parent POP", pop, err)
 	}
@@ -255,11 +258,11 @@ func TestLaunchAgentsPreviewAndRemovedPlacementOptionsAreInert(t *testing.T) {
 	before := f.tmux("list-panes", "-a", "-F", "#{session_id} #{window_id} #{pane_id} #{pane_title}")
 	sessionID := f.tmux("display-message", "-p", "-t", f.worker, "#{session_id}")
 
-	listed, err := launchCLI(t, f, f.worker, cwd, f.config, "launch-agents", "--list", "--config", path)
+	listed, err := launchCLI(t, f, f.worker, cwd, path, "launch-agents", "--list")
 	if err != nil || !listed.Success || strings.Join(listed.Presets, ",") != "dev,single" {
 		t.Fatal("custom preset list", listed, err)
 	}
-	preview, err := launchCLI(t, f, f.worker, cwd, f.config, "--config", path, "launch-agents", "--dry-run", "--", "single")
+	preview, err := launchCLI(t, f, f.worker, cwd, path, "launch-agents", "--dry-run", "--", "single")
 	if err != nil || !preview.Success || !preview.DryRun ||
 		preview.Plan.Session != "work" || preview.Plan.WindowSession != sessionID ||
 		preview.Plan.Socket != f.socket || preview.Plan.CWD != cwd ||
@@ -346,7 +349,7 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 	defer cancel()
 	cmd := exec.CommandContext(ctx, f.bin, "launch-agents", "dev")
 	cmd.Dir = directory
-	cmd.Env = append(f.tmuxFixture.Env(), "TMUX_PANE=", "POSTMAN_HOME=", workspace.LaunchConfigEnvironment+"="+path)
+	cmd.Env = append(f.tmuxFixture.Env(), "TMUX_PANE=", "POSTMAN_HOME=", "XDG_CONFIG_HOME="+filepath.Dir(filepath.Dir(path)))
 	var out, diagnostics bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diagnostics
 	var result launchProtocol
@@ -379,7 +382,7 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 	for _, role := range []string{"worker", "peer", "reviewer"} {
 		wait(role+" startup", func() bool { _, err := os.Stat(filepath.Join(evidence, role+".ready.json")); return err == nil })
 	}
-	env := []string{workspace.LaunchConfigEnvironment + "=" + path}
+	env := []string{"XDG_CONFIG_HOME=" + filepath.Dir(filepath.Dir(path))}
 	sent := f.runWithEnv(panes["worker"], "literal launch body $HOME `code`\nLAST_FULL_BODY_LINE\n", env, "send-heredoc", "--to", "peer")
 	if sent.exit != 0 {
 		t.Fatalf("send: %s %s", sent.stdout, sent.stderr)
@@ -483,7 +486,7 @@ exec sleep 120`)
 				if p.Role == "" {
 					continue
 				}
-				want := work + "\n\n" + strings.Join(strings.Fields(strings.ReplaceAll(item.Command, `"`, "")), "\n") + "\n"
+				want := work + "\nunset\n" + strings.Join(strings.Fields(strings.ReplaceAll(item.Command, `"`, "")), "\n") + "\n"
 				deadline := time.Now().Add(5 * time.Second)
 				for {
 					raw, err := os.ReadFile(filepath.Join(work, p.Pane+".args"))
@@ -511,11 +514,11 @@ func TestManualPaneRolesReceiveFirstSendWithoutPop(t *testing.T) {
 		f.tmux("select-pane", "-t", pane, "-T", "editing")
 	}
 	const body = "first task without warm-up\n"
-	sent, err := f.run(f.worker, body, "send-heredoc", "--config", f.config, "--to", "peer")
+	sent, err := f.run(f.worker, body, "send-heredoc", "--to", "peer")
 	if err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
-	pop, err := f.run(f.peer, "", "pop", "--config", f.config)
+	pop, err := f.run(f.peer, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal(pop, err)
 	}

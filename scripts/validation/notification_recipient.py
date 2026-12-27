@@ -15,7 +15,7 @@ phase, nonce = sys.argv[1:]
 role = os.environ["POSTMAN_SMOKE_ROLE"]
 native_role = os.environ.get("POSTMAN_SMOKE_NATIVE_ROLE", role)
 root = pathlib.Path(os.environ["POSTMAN_SMOKE_EVIDENCE"])
-postman, config = os.environ["POSTMAN_BIN"], os.environ["PANEPALS_CONFIG"]
+postman = os.environ["POSTMAN_BIN"]
 thread_id = os.environ.get("CODEX_THREAD_ID", os.environ["POSTMAN_SMOKE_CONVERSATION"])
 case = os.environ["POSTMAN_SMOKE_CASE"]
 
@@ -37,7 +37,7 @@ def cli(args, body=None):
 
 
 def receive():
-    pop = cli(["pop", "--config", config])
+    pop = cli(["pop"])
     if not pop["success"]:
         raise RuntimeError("POP failed: " + json.dumps(pop))
     if pop["markdown_absolute_path"] is None:
@@ -62,7 +62,7 @@ def receive():
     if target:
         if case in ["approval", "rejected", "approval-burst"]:
             action = "decline" if case == "rejected" else "approve"
-            proof["send"] = cli([action, "--config", config, "--to", target, "--reason", "deterministic smoke decision"])
+            proof["send"] = cli([action, "--to", target, "--reason", "deterministic smoke decision"])
             state = pathlib.Path(os.environ["XDG_STATE_HOME"]) / "panepals"
             decisions = [read_archive(path) for path in workspace_files(state, "agents/" + native_role + "/sent/*.md")]
             decisions = [item for item in decisions if any(ref["message_id"] == target for ref in item.get("replies", []))]
@@ -71,7 +71,7 @@ def receive():
             proof["send"]["mail_evidence"] = decisions[0]
             proof["decision"] = json.loads(decisions[0]["body"])
         else:
-            proof["send"] = cli(["send-heredoc", "--config", config, "--to", target], body)
+            proof["send"] = cli(["send-heredoc", "--to", target], body)
             proof["send"]["mail_evidence"] = sent_evidence(native_role, body)
         if proof["send"].get("notification", {}).get("status") == "unavailable":
             failure = {"reason": "reply_notification_failed", "notification": proof["send"]["notification"],
@@ -89,7 +89,7 @@ if phase == "setup":
         # One setup admission registers this terminal's current configuration
         # and native pane. Later mail handling still starts only from a real
         # notification; this is not an empty-inbox polling loop.
-        registered = cli(["pop", "--config", config])
+        registered = cli(["pop"])
         if not registered["success"] or registered.get("markdown_absolute_path") is not None:
             raise RuntimeError("cross-team setup registration was not empty")
     (root / (role + ".ready.json")).write_text(json.dumps({"conversation_id": thread_id, "nonce": nonce}))

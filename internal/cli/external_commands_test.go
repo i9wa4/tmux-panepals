@@ -9,7 +9,7 @@ import (
 
 func TestExternalIntakeContinuationNamesCurrentCommand(t *testing.T) {
 	scans := 0
-	result := Dispatch("external", []string{"local"}, Config{}, Handlers{
+	result := Dispatch("external", []string{"local"}, Handlers{
 		External: func([]string) error {
 			return intakeExternalBatches(context.Background(), func() (workspace.ExternalSync, error) {
 				scans++

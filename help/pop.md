@@ -1,7 +1,7 @@
 # pop — claim one own unread message
 
 ```sh
-panepals pop [--config <absolute-path>]
+panepals pop
 ```
 
 stdout is always JSON. A claim has a `message_id`. If `next_skill` is
