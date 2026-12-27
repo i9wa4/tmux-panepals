@@ -101,6 +101,7 @@ func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
 	}()
 	f := newWorkspaceFlags("execute-heredoc")
 	reason := f.fs.String("reason", "", "why this command should run")
+	requireApproval := f.fs.Bool("require-approval", false, "refuse execution without an available approver")
 	path, err := f.source(args)
 	if err != nil {
 		return err
@@ -137,7 +138,11 @@ func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
 		return err
 	}
 	invocation := workspace.ShellInvocation{Source: source, Reason: *reason, CWD: cwd, Shell: shell}
-	executor := workspace.Executor{Mail: c.mail, Resolve: workspace.SourceApprovalResolver(path), Stdout: os.Stdout, Stderr: boundary, Invocation: &invocation, Notifier: c.runtime}
+	executor := workspace.Executor{
+		Mail: c.mail, Resolve: workspace.SourceApprovalResolver(path),
+		Stdout: os.Stdout, Stderr: boundary, Invocation: &invocation, Notifier: c.runtime,
+		RequireApproval: *requireApproval,
+	}
 	executionSpan := trace.Start("execution")
 	result, err := executor.Execute(ctx, c.boundRuntime(), source)
 	executionSpan.Error(err)

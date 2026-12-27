@@ -63,6 +63,8 @@ type ExecutionResult struct {
 // Requests and decisions carry the exact immutable command, without a digest.
 // Its result files are audit records, never authorizations for another caller.
 type Executor struct {
+	RequireApproval bool
+
 	Invocation *ShellInvocation
 	Notifier   Runtime
 	Mail       Mail
@@ -347,7 +349,7 @@ func (e Executor) claimDecision(ctx context.Context, rt Runtime, req Message, co
 }
 
 // Execute waits at most 300 seconds for this invocation's exact reply. Only
-// verified absence is advisory. Unknown configuration/runtime never runs Bash.
+// verified absence can be advisory, and only when RequireApproval is false.
 // Waiting and Bash always happen outside the workspace mutation lock.
 func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (ExecutionResult, error) {
 	trace := diagnostic.From(ctx)
@@ -390,6 +392,9 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 	role, err := e.Resolve(ctx, initial)
 	if err != nil {
 		return fail("unavailable", err)
+	}
+	if role == "" && e.RequireApproval {
+		return fail("unavailable", errors.New("execution requires an available command approver"))
 	}
 	pinned := executionRuntime{Runtime: rt, initial: initial, resolve: e.Resolve, role: role}
 	if role != "" {

@@ -80,12 +80,25 @@ func TestExecutorVerifiedAbsenceRunsRealBashAndRecordsExit(t *testing.T) {
 	}
 }
 
+func TestExecutorRequiredApprovalStopsBeforeDispatch(t *testing.T) {
+	e := Executor{Mail: mailFixture(t), Resolve: approvalResolver(""), RequireApproval: true}
+	e.run = func(context.Context, string, io.Writer, io.Writer) (int, error) {
+		t.Fatal("dispatched without an approver")
+		return 0, nil
+	}
+	result, err := e.Execute(context.Background(), mailRuntime("worker"), "never")
+	if err == nil || result.Status != "unavailable" || result.Executed == nil || *result.Executed ||
+		result.OperationID != "" || !strings.Contains(result.Reason, "requires an available command approver") {
+		t.Fatal(result, err)
+	}
+}
+
 func TestExecutorExactSelectiveReplyAndUnlockedDispatch(t *testing.T) {
 	m := mailFixture(t)
 	calls := 0
 	unrelated := sendStateMessage(t, m, "peer", "worker", "ordinary mail", "", "", false)
 	var wrong Message
-	e := Executor{Mail: m, Resolve: approvalResolver("peer")}
+	e := Executor{Mail: m, Resolve: approvalResolver("peer"), RequireApproval: true}
 	e.wait = func(context.Context) error {
 		req := pendingApproval(t, m)
 		hash := requestCommand(t, req)

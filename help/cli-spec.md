@@ -408,9 +408,11 @@ fall back to another shell/environment. Specific TTY/stream handling is covered
 by the implementation and process tests, not a promise to clone an existing
 shell's complete in-memory state.
 
-No configured approver, or positively verified current absence, permits advisory
-execution. Present approvers receive an ordinary durable request and the common
-input notification. Unknown configuration/identity does not permit execution.
+With `--require-approval`, an unconfigured or confirmed absent approver
+stops the invocation before dispatch with `executed: false`. Without this
+flag, those two cases permit advisory execution. A present approver receives
+a durable request and the common input notification. Unknown configuration
+or identity prevents execution.
 The CLI waits up to 300 seconds for its exact decision; the blocked caller AI
 does not need to POP. Rejection, timeout, cancellation or approver loss never
 converts a waiting call to advisory. No mailbox/notification lock spans waiting

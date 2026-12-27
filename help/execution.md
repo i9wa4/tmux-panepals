@@ -22,7 +22,9 @@ helpers. Decision-delivery success does not assert execution success.
 The configured command approver cannot approve its own `execute-heredoc`;
 run the command from another role.
 
-Only an unconfigured or positively absent reviewer permits advisory execution.
+With `--require-approval`, an unconfigured or confirmed absent approver
+stops the invocation before dispatch with `executed: false`. Without this
+flag, those two cases permit advisory execution.
 Unknown configuration or identity fails without execution.
 
 ## 2. Waiting and execution

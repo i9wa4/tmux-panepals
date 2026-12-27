@@ -19,7 +19,7 @@ between the quoted heredoc markers and give a concrete reason. For example,
 after a direct `rg --files help | head -n 2` is denied:
 
 ```sh
-panepals execute-heredoc --reason 'Inspect help file names' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --require-approval --reason 'Inspect help file names' <<'POSTMAN_COMMAND_EXAMPLE'
 rg --files help | head -n 2
 POSTMAN_COMMAND_EXAMPLE
 ```
@@ -34,7 +34,8 @@ blocker; see [dotfiles #601](https://github.com/i9wa4/dotfiles/issues/601). Do
 not reroute the denied send through `execute-heredoc`: the hook's suggestion
 does not authorize a different mail path.
 
-Options: `--reason <text>` (required, 1–4096 bytes), `--config <absolute-path>`.
+Options: `--reason <text>` (required, 1–4096 bytes), `--require-approval`,
+`--config <absolute-path>`.
 Source comes from nonterminal stdin, 1–61440 bytes, subject to the escaped
 durable-record bound. No --command or positional arguments are accepted.
 
@@ -51,7 +52,9 @@ cwd and shell. The CLI waits at most 300 seconds for its exact decision. The
 approver POPs and reads the request, then chooses approve or
 decline. The requesting CLI executes; the approver does not. Its
 active waiter claims only its own decision without an extra TUI notification.
-Only an unconfigured or positively absent approver permits advisory execution.
+With `--require-approval`, an unconfigured or confirmed absent approver
+stops the invocation before dispatch with `executed: false`. Without this
+flag, those two cases permit advisory execution.
 Rejection, interruption, timeout, unknown identity or reviewer loss never
 downgrades an already waiting request. Approval wait is not a runtime limit.
 Dispatch-audit lock admission waits at most 10 seconds, within the caller's
