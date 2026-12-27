@@ -90,7 +90,9 @@ worker=$(tmux display-message -p -t team:1.0 '#{pane_id}')
 peer=$(tmux display-message -p -t team:1.1 '#{pane_id}')
 TMUX_PANE="$worker" panepals send-heredoc --config "$HOME/team.md" --to peer <<<'restored delivery' >"$root/send"
 cat "$root/send"
-jq -e --arg peer "$peer" '.success and .notification.pane == $peer and .notification.status == "accepted"' "$root/send"
+# send-heredoc omits the notification field on acceptance.
+jq -e '.success and (has("notification") | not)' "$root/send"
+tmux capture-pane -p -t "$peer" | grep -Fx 'Received message 8'
 TMUX_PANE="$peer" panepals pop --config "$HOME/team.md" >"$root/claim"
 grep -q 'restored delivery' "$(jq -er '.markdown_absolute_path' "$root/claim")"
 echo "Delivered and claimed mail using restored roles"
