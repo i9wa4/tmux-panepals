@@ -1,0 +1,19 @@
+name: Check compatibility references
+on:
+  push:
+    branches: [docs/panepals-heredoc-examples]
+    paths: [.github/workflows/check-terminology.yml]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Inventory tracked references
+        run: |
+          git grep -in postman -- README.md help skills config docs/design docs/development internal cmd scripts flake.nix | cut -c1-200
+          git grep -nE 'GuidanceVersion|guidanceVersion' -- internal | cut -c1-160
