@@ -12,9 +12,7 @@ invocation diagnostics.
 TMUX is `absolute-socket,PID,index`, split at the last two commas so socket
 paths can contain commas. PID 0 explicitly means unknown. A nonzero caller PID
 must match the saved/native server PID. No TMUX_PANE, cwd or guessed agent
-identity is needed. `--config` is accepted for invocation compatibility but
-never loaded by these three commands and cannot select a subset of a shared
-server cache.
+identity is needed.
 
 The version 1 document contains:
 
@@ -67,8 +65,7 @@ atomic private runtime records; mail counts separately require a shared
 workspace lock and rechecked binding. A busy mail writer leaves counts unknown
 without erasing independently verified scope. Different/conflicting or changed
 input is explicit unknown until normal operations establish consistent
-provenance. The refresh caller cannot choose a global winner with `--config` or
-cwd.
+provenance.
 
 This adds no registry, mailbox, fake caller, send route or management grant.
 New/legacy registrations lacking configuration provenance remain unknown until

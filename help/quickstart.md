@@ -21,10 +21,8 @@ and export the standard configuration before customizing a separate file.
 mkdir -p "$HOME/panepals-demo"
 ```
 
-`XDG_CONFIG_HOME`, when set, must be absolute. The file is selected by explicit
-absolute `--config`, inherited `PANEPALS_CONFIG`, then the XDG/HOME
-default. With an absent automatic default path, the builtin team is selected;
-no configuration is written. An explicitly selected file never falls back.
+`XDG_CONFIG_HOME`, when set, must be absolute. With an absent automatic default path, the builtin team is selected;
+no configuration is written.
 No config is discovered by walking up from cwd.
 
 Choose an unused demo socket name. These commands create a separate tmux server

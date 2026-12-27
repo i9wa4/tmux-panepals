@@ -46,12 +46,8 @@ workspace, the lowest numeric live pane ID for each role wins.
 Every new pane opens in the invocation directory, resolved within `HOME`.
 Its canonical HOME-relative path identifies the workspace.
 
-The consoles inherit **`PANEPALS_CONFIG`**, the absolute selected config
-path. Operational CLI selection is explicit `--config`, then that inherited
-variable, then `$XDG_CONFIG_HOME/panepals/panepals.md` (or the HOME
-default). The existing server's global environment is unchanged. A child command
-that clears its environment must preserve the variable or pass `--config`
-itself. Both status getters remain cache-only and ignore config selection.
+Consoles use the same XDG configuration directory as the launcher.
+Both status getters read only the cache.
 
 The existing server's `default-shell` is used; on a new server, `SHELL` or
 `/bin/sh` is used. Supported shell validation is shared with command execution.

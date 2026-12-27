@@ -34,7 +34,7 @@ blocker; see [dotfiles #601](https://github.com/i9wa4/dotfiles/issues/601). Do
 not reroute the denied send through `execute-heredoc`: the hook's suggestion
 does not authorize a different mail path.
 
-Options: `--reason <text>` (required, 1–4096 bytes), `--config <absolute-path>`.
+Options: `--reason <text>` (required, 1–4096 bytes).
 Source comes from nonterminal stdin, 1–61440 bytes, subject to the escaped
 durable-record bound. No --command or positional arguments are accepted.
 

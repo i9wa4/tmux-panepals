@@ -18,7 +18,7 @@ skill [<name> [ref]]  Browse installed Skills or read an entry/reference
 version               Print build version JSON
 ```
 
-Each workspace command accepts one absolute --config override. Default:
+All workspaces share one configuration file:
 $XDG_CONFIG_HOME/panepals/panepals.md, or $HOME/.config/panepals/panepals.md.
 If that automatic path is absent, the embedded standard team is used. Custom
 configuration is a complete override. Read help config and skill

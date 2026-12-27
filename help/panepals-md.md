@@ -6,8 +6,7 @@ Policy is saved in each delivered archive, not injected on console startup.
 
 ## 1. Selection and anatomy
 
-Operational CLI selection is one absolute `--config`, then the documented
-inherited `PANEPALS_CONFIG`, then
+All panes use the shared file at
 `$XDG_CONFIG_HOME/panepals/panepals.md` or
 `$HOME/.config/panepals/panepals.md`. Relative selections fail; cwd does
 not select a config. Both status getters read a saved cache and ignore
