@@ -203,7 +203,7 @@ func launchTarget(ctx context.Context, socket, name string) (string, error) {
 	return "", nil
 }
 
-func (s Store) checkLaunchOwner(ctx context.Context, rt Tmux, root string) error {
+func (s Store) checkLaunchOwner(ctx context.Context, server *StatusServer, root string) error {
 	name, err := Name(root)
 	if err != nil {
 		return err
@@ -235,7 +235,10 @@ func (s Store) checkLaunchOwner(ctx context.Context, rt Tmux, root string) error
 	if readJSON(runtime, "binding.json", &previous) != nil || previous.Version != 1 || !previous.Owner.valid() || ValidateBindings(previous.Bindings) != nil {
 		return ErrUnknown
 	}
-	state, err := rt.Probe(ctx, previous.Owner)
+	if server == nil || previous.Owner.Server != server.CanonicalSocket || previous.Owner.Incarnation != server.Incarnation {
+		return nil
+	}
+	state, err := (Tmux{Socket: server.Socket}).Probe(ctx, previous.Owner)
 	if err != nil {
 		return err
 	}
@@ -476,7 +479,7 @@ func (s Store) LaunchAgents(parent context.Context, plan LaunchPlan) (result Lau
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return result, fmt.Errorf("launch ownership record unavailable: %w", err)
 	}
-	if err := s.checkLaunchOwner(ctx, rt, root); err != nil {
+	if err := s.checkLaunchOwner(ctx, server, root); err != nil {
 		return result, err
 	}
 	if server != nil {

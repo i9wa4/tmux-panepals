@@ -330,7 +330,7 @@ exec %s "$@"
 	}
 }
 
-func TestLaunchAgentsIndependentWorkspacesAndLiveOwnerOnOtherSocket(t *testing.T) {
+func TestLaunchAgentsIndependentWorkspacesAndSessionConflict(t *testing.T) {
 	f := newTmuxFixture(t)
 	store := mailFixture(t).Store
 	first := nativeLaunchPlan(t, f, "first-worktree")
@@ -341,17 +341,25 @@ func TestLaunchAgentsIndependentWorkspacesAndLiveOwnerOnOtherSocket(t *testing.T
 	if result, err := store.LaunchAgents(context.Background(), second); err != nil {
 		t.Fatal(result, err)
 	}
-	other := newTmuxFixture(t)
 	conflicting := first
-	conflicting.Socket, conflicting.Session = other.socket, "other-server-team"
-	if result, err := store.LaunchAgents(context.Background(), conflicting); err == nil || len(result.Panes) != 0 {
+	conflicting.Session = "other-team"
+	if result, err := store.LaunchAgents(context.Background(), conflicting); err == nil || !strings.Contains(err.Error(), "live or unverified owner") || len(result.Panes) != 0 {
 		t.Fatal(result, err)
-	}
-	if sessions := other.run(t, "list-sessions", "-F", "#{session_name}"); sessions != "one" {
-		t.Fatal("other server changed", sessions)
 	}
 	if count := strings.Count(f.run(t, "list-panes", "-a", "-F", "#{pane_id}"), "\n") + 1; count != 5 {
 		t.Fatal("worktrees shared or duplicated panes", count)
+	}
+
+	// Switch servers after stopping both teams. The new server can
+	// reuse its session ID for an unrelated session.
+	f.run(t, "kill-session", "-t", first.Session)
+	f.run(t, "kill-session", "-t", second.Session)
+	other := newTmuxFixture(t)
+	other.run(t, "new-session", "-d", "-s", "unrelated", "exec sleep 120")
+	restarted := first
+	restarted.Socket = other.socket
+	if result, err := store.LaunchAgents(context.Background(), restarted); err != nil {
+		t.Fatal(result, err)
 	}
 }
 
