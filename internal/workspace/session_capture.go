@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"os"
 	"strings"
 	"unicode/utf8"
 )
@@ -10,6 +11,30 @@ const (
 	SnapshotLineLimit = 30
 	SnapshotTextLimit = 8 * 1024
 )
+
+// Publish a complete launch receipt without clobbering an older file.
+func createObservation(dir *os.Root, name string, value any) error {
+	temp, err := randomName()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if temp != "" {
+			_ = dir.Remove(temp)
+		}
+	}()
+	if err := writeJSON(dir, temp, value); err != nil {
+		return err
+	}
+	if err := dir.Link(temp, name); err != nil {
+		return err
+	}
+	if err := dir.Remove(temp); err != nil {
+		return err
+	}
+	temp = ""
+	return syncDirectory(dir)
+}
 
 func snapshotText(frame paneFrame) string {
 	lines := strings.Split(frame.Screen, "\n")
