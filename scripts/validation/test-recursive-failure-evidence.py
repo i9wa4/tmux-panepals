@@ -40,6 +40,7 @@ with tempfile.TemporaryDirectory(prefix="pm-recursive-evidence-", dir="/tmp") as
         assert "last milestones: " in report["error"], report["error"]
         assert "; scopes: " in report["error"], report["error"]
         assert "pending " in report["error"] and "claims " in report["error"], report["error"]
+        assert re.search(r"team-root pending \d+ \(submitted [1-9]\d*,", report["error"]), report["error"]
         assert (root / "report.json").is_file()
         assert report["hop_events"][0]["message_id"].endswith("-control")
         assert report["hop_trace_errors"][0]["line"] == 2

@@ -19,13 +19,13 @@ func TestWorkspacePopProcessReportsRemainingBatchAndContinuation(t *testing.T) {
 	want := map[string]string{}
 	for index := range 3 {
 		body := fmt.Sprintf("batch message %d\nread through this final line\n", index)
-		if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+		if sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 			t.Fatal(sent, err)
 		}
 		want[f.sent("peer", body).ID] = body
 	}
 	for remaining := 2; remaining >= 0; remaining-- {
-		got, err := f.run(f.worker, "", "pop", "--config", f.config)
+		got, err := f.run(f.worker, "", "pop")
 		if err != nil || !got.Success || got.MarkdownPath == nil || got.Self.UnreadCount == nil || *got.Self.UnreadCount != remaining {
 			t.Fatal("incorrect post-claim unread count", remaining, got, err)
 		}
@@ -48,11 +48,11 @@ func TestWorkspacePopProcessReportsRemainingBatchAndContinuation(t *testing.T) {
 		} else if strings.Contains(got.Instruction, "pop` again") {
 			t.Fatal("empty inbox requested another POP", got.Instruction)
 		}
-		if reply, err := f.run(f.worker, "read complete; batch item handled", "send-heredoc", "--config", f.config, "--to", archived.ID); err != nil || !reply.Success {
+		if reply, err := f.run(f.worker, "read complete; batch item handled", "send-heredoc", "--to", archived.ID); err != nil || !reply.Success {
 			t.Fatal(reply, err)
 		}
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Instruction != "" || empty.Self.UnreadCount == nil || *empty.Self.UnreadCount != 0 {
 		t.Fatal("empty POP must end the batch", empty, err)
 	}
@@ -64,21 +64,21 @@ func TestWorkspacePopProcessReportsRemainingBatchAndContinuation(t *testing.T) {
 func TestWorkspacePopProcessUsesClaimedArchiveWhenNewerHintNeedsNoReply(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	const olderBody = "older work request"
-	if sent, err := f.run(f.peer, olderBody, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, olderBody, "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	older := f.sent("peer", olderBody)
 	const requestBody = "request that receives a no-reply answer"
-	if sent, err := f.run(f.worker, requestBody, "send-heredoc", "--config", f.config, "--to", "peer"); err != nil || !sent.Success {
+	if sent, err := f.run(f.worker, requestBody, "send-heredoc", "--to", "peer"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	request := f.sent("worker", requestBody)
-	peerPop, err := f.run(f.peer, "", "pop", "--config", f.config)
+	peerPop, err := f.run(f.peer, "", "pop")
 	if err != nil || !peerPop.Success || peerPop.MarkdownPath == nil || readProtocolArchive(t, *peerPop.MarkdownPath).ID != request.ID {
 		t.Fatal(peerPop, err)
 	}
 	const answerBody = "answer to worker request"
-	if sent, err := f.run(f.peer, answerBody, "send-heredoc", "--config", f.config, "--to", request.ID); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, answerBody, "send-heredoc", "--to", request.ID); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	answer := f.sent("peer", answerBody)
@@ -87,7 +87,7 @@ func TestWorkspacePopProcessUsesClaimedArchiveWhenNewerHintNeedsNoReply(t *testi
 	}
 
 	// The latest hint concerns answer, but POP must claim older first.
-	first, err := f.run(f.worker, "", "pop", "--config", f.config)
+	first, err := f.run(f.worker, "", "pop")
 	if err != nil || !first.Success || first.MarkdownPath == nil || first.Self.UnreadCount == nil || *first.Self.UnreadCount != 1 {
 		t.Fatal(first, err)
 	}
@@ -96,14 +96,14 @@ func TestWorkspacePopProcessUsesClaimedArchiveWhenNewerHintNeedsNoReply(t *testi
 		t.Fatal(claimed)
 	}
 	const workResult = "older request completed with evidence"
-	if sent, err := f.run(f.worker, workResult, "send-heredoc", "--config", f.config, "--to", claimed.ID); err != nil || !sent.Success {
+	if sent, err := f.run(f.worker, workResult, "send-heredoc", "--to", claimed.ID); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	reply := f.sent("worker", workResult)
 	if reply.NeedsReply || len(reply.Replies) != 1 || reply.Replies[0].MessageID != older.ID {
 		t.Fatal(reply)
 	}
-	second, err := f.run(f.worker, "", "pop", "--config", f.config)
+	second, err := f.run(f.worker, "", "pop")
 	if err != nil || !second.Success || second.MarkdownPath == nil || second.Self.UnreadCount == nil || *second.Self.UnreadCount != 0 {
 		t.Fatal(second, err)
 	}
@@ -111,7 +111,7 @@ func TestWorkspacePopProcessUsesClaimedArchiveWhenNewerHintNeedsNoReply(t *testi
 	if claimed.ID != answer.ID || claimed.NeedsReply || claimed.Body != answerBody {
 		t.Fatal(claimed)
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Instruction != "" {
 		t.Fatal(empty, err)
 	}
@@ -123,7 +123,7 @@ func TestWorkspacePopProcessUsesClaimedArchiveWhenNewerHintNeedsNoReply(t *testi
 
 func TestWorkspacePopProcessUnknownUnreadDoesNotRequestContinuation(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	if sent, err := f.run(f.peer, "claim despite unavailable supplemental counts", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, "claim despite unavailable supplemental counts", "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	// Corrupt a new inbox entry only after the receipt exists, during the
@@ -145,7 +145,7 @@ func TestWorkspacePopProcessUnknownUnreadDoesNotRequestContinuation(t *testing.T
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil || got.Self.UnreadCount != nil || got.Self.Reason == "" {
 		t.Fatal("supplemental uncertainty must not undo the claim or become zero", got, err)
 	}
@@ -157,12 +157,12 @@ func TestWorkspacePopProcessUnknownUnreadDoesNotRequestContinuation(t *testing.T
 func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	body := "literal $HOME `code` 日本語\n\nthrough EOF\n"
-	send, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker")
+	send, err := f.run(f.peer, body, "send-heredoc", "--to", "worker")
 	if err != nil || !send.Success {
 		t.Fatal(send, err)
 	}
 	sent := f.sent("peer", body)
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal(got, err)
 	}
@@ -171,7 +171,7 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 		t.Fatal(got.MarkdownPath, expected)
 	}
 	if !strings.HasPrefix(got.Instruction, "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute-heredoc` for this read.") ||
-		!strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
+		!strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal("POP must require a complete archive read before any handling decision", got.Instruction)
 	}
 	archived := readProtocolArchive(t, expected)
@@ -196,9 +196,9 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.box("worker", "inbox"), sent.ID+".md")); !os.IsNotExist(err) {
 		t.Fatal("claimed inbox remains", err)
 	}
-	second, err := f.run(f.worker, "", "pop", "--config", f.config)
+	second, err := f.run(f.worker, "", "pop")
 	if err != nil || !second.Success || second.MarkdownPath != nil || second.Self.InboundCount == nil || *second.Self.InboundCount != 1 ||
-		!strings.Contains(second.Instruction, "Own required responses remain (self.inbound_count)") || strings.Contains(second.Instruction, "panepals pop") ||
+		!strings.Contains(second.Instruction, "Received requests lack exact reply references (self.inbound_count)") || strings.Contains(second.Instruction, "panepals pop") ||
 		second.Self.LastPopAt == nil || *second.Self.LastPopAt != receipt.ClaimedAt {
 		t.Fatal("empty POP changed receipt/time", second, err)
 	}
@@ -208,11 +208,11 @@ func TestWorkspacePopProcessDisplaysLocalOffsetFromNonUTCHost(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	f.timeZone = "Asia/Tokyo"
 	const body = "non-UTC display check"
-	if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	sent := f.sent("peer", body)
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal(got, err)
 	}
@@ -233,10 +233,10 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	f.stateHome = filepath.Join(f.stateHome, "space ! ' $ ` ; \\ end")
 	const body = "special path archive through EOF\n"
-	if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal(got, err)
 	}
@@ -253,7 +253,12 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 	if err != nil {
 		t.Skip("zsh unavailable")
 	}
-	output, err := exec.Command(shell, "-ic", command).Output()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, shell, "-ic", command)
+	cmd.Dir = f.home
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + f.home, "ZDOTDIR=" + f.home, "HISTFILE=" + filepath.Join(f.home, ".history")}
+	output, err := cmd.Output()
 	if err != nil {
 		t.Fatal("emitted command failed in an interactive shell", command, err)
 	}
@@ -268,12 +273,12 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	body := "runtime specific read instruction\n"
-	if send, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !send.Success {
+	if send, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !send.Success {
 		t.Fatal(send, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.worker, "pop", "--config", f.config)
+	cmd := f.child(ctx, f.worker, "pop")
 	cmd.Env = append(cmd.Env, "CLAUDECODE=1")
 	raw, err := cmd.Output()
 	var got protocolOutput
@@ -281,7 +286,7 @@ func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
 		t.Fatal(string(raw), err)
 	}
 	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."
-	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Own required responses remain (self.inbound_count)") {
+	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal(got.Instruction)
 	}
 }

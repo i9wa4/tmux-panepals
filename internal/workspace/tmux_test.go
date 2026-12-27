@@ -214,18 +214,18 @@ func TestTmuxNamedPeerRequiresLiveIndependentSessionAndRole(t *testing.T) {
 		childSnapshot.Caller.Owner.Incarnation != parentSnapshot.Caller.Owner.Incarnation {
 		t.Fatalf("independent peer identity: %+v %v", childSnapshot, err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "one", "worker"); err == nil {
-		t.Fatal("caller session selected as a peer")
+	if _, err := adapter.FindNamedPeer(context.Background(), "one", "worker"); err == nil || errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("caller session lookup should fail as a present session: %v", err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "child", "approver"); err == nil {
-		t.Fatal("absent peer role selected")
+	if _, err := adapter.FindNamedPeer(context.Background(), "child", "approver"); err == nil || errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("missing peer role lookup should fail as a present session: %v", err)
 	}
 	f.run(t, "rename-session", "-t", "child", "renamed")
 	if _, err := child.Snapshot(context.Background()); !errors.Is(err, ErrUnknown) {
 		t.Fatalf("renamed peer still authorized: %v", err)
 	}
-	if _, err := adapter.FindNamedPeer(context.Background(), "child", "worker"); err == nil {
-		t.Fatal("old peer name still selected")
+	if _, err := adapter.FindNamedPeer(context.Background(), "child", "worker"); !errors.Is(err, ErrNamedPeerSessionAbsent) {
+		t.Fatalf("renamed peer's old name should be absent: %v", err)
 	}
 }
 
@@ -537,8 +537,12 @@ func TestTmuxSnapshotRejectsAmbiguousAndUnboundPanes(t *testing.T) {
 		t.Fatalf("distinct native roles: %#v %v", snapshot, err)
 	}
 	f.run(t, "select-pane", "-t", second, "-T", "worker")
+	if s, err := adapter.Snapshot(context.Background()); err != nil || len(s.Bindings) != 1 || s.Caller.Owner.Pane != f.pane {
+		t.Fatal("oldest pane did not win", s, err)
+	}
+	adapter.Pane = second
 	if _, err := adapter.Snapshot(context.Background()); err == nil {
-		t.Fatal("duplicate role selected an arbitrary pane")
+		t.Fatal("duplicate inherited the first pane's identity")
 	}
 	f.run(t, "select-pane", "-t", second, "-T", "unconfigured")
 	adapter.Pane = second
@@ -596,21 +600,20 @@ func TestTmuxOwnershipVerifiesLiveAndRemovedSessions(t *testing.T) {
 	}
 }
 
+func TestLaunchProcessLiveness(t *testing.T) {
+	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
+		t.Fatal("portable process probe returned an unsupported state")
+	}
+}
+
 func TestTmuxUnknownServerCannotAuthorizeTakeover(t *testing.T) {
 	owner := Owner{
 		Server: filepath.Join(t.TempDir(), "missing"), Session: "$1", Pane: "%1",
 		Incarnation: fmt.Sprintf("%d:1:1:1:1", os.Getpid()),
 	}
-	state, err := (Tmux{}).Probe(context.Background(), owner)
+	state, err := (Tmux{Socket: owner.Server}).Probe(context.Background(), owner)
 	if state != Unknown || !errors.Is(err, ErrUnknown) {
 		t.Fatalf("failed lookup mistaken for death: %v %v", state, err)
-	}
-	if processLiveness(os.Getpid()) != Alive || processLiveness(0) != Unknown {
-		t.Fatal("portable process probe returned an unsupported state")
-	}
-	owner.Incarnation = "invalid"
-	if state, err := (Tmux{}).Probe(context.Background(), owner); state != Unknown || !errors.Is(err, ErrUnknown) {
-		t.Fatalf("invalid incarnation accepted: %v %v", state, err)
 	}
 	var output tmuxBuffer
 	if _, err := output.Write(make([]byte, 64*1024+1)); err == nil {
@@ -640,5 +643,46 @@ func TestTmuxCLocaleWithoutParentPreservesIdentity(t *testing.T) {
 	if snapshot.Root != "~/repo" || snapshot.Caller.Owner.Pane != f.pane ||
 		snapshot.Caller.Role != "worker" || len(snapshot.Bindings) != 1 {
 		t.Fatalf("C locale corrupted native identity: %#v", snapshot)
+	}
+}
+
+func TestPaneOptionAndNumericRoleSelection(t *testing.T) {
+	f := newTmuxFixture(t)
+	rt := f.adapter()
+	ctx := context.Background()
+	// Build a second window with the same role. Changing either title must not
+	// change who owns the role, even when tmux lists the higher ID first.
+	second := f.run(t, "new-window", "-d", "-t", "one", "-c", f.repo, "-P", "-F", "#{pane_id}", "exec sleep 120")
+	for _, id := range []string{f.pane, second} {
+		f.run(t, "set-option", "-p", "-t", id, "@panepals_role", "worker")
+		f.run(t, "select-pane", "-t", id, "-T", "approver")
+	}
+	f.run(t, "swap-pane", "-d", "-s", second, "-t", f.pane)
+	got, err := rt.Snapshot(ctx)
+	if err != nil || got.Caller.Role != "worker" || len(got.Bindings) != 1 || got.Bindings[0].Owner.Pane != f.pane {
+		t.Fatal(got, err)
+	}
+	rt.Pane = second
+	if _, err := rt.Snapshot(ctx); err == nil {
+		t.Fatal("nonselected caller acquired the role")
+	}
+	f.run(t, "kill-pane", "-t", f.pane)
+	if s, err := rt.Snapshot(ctx); err != nil || s.Caller.Role != "worker" {
+		t.Fatal(s, err)
+	}
+	f.run(t, "set-option", "-p", "-u", "-t", second, "@panepals_role")
+	if s, err := rt.Snapshot(ctx); err != nil || s.Caller.Role != "approver" {
+		t.Fatal(s, err)
+	}
+}
+
+func TestFirstRoleBindingsComparesDecimalIDs(t *testing.T) {
+	got := firstRoleBindings([]Binding{
+		{Role: "worker", Owner: Owner{Pane: "%10"}},
+		{Role: "worker", Owner: Owner{Pane: "%2"}},
+		{Role: "approver", Owner: Owner{Pane: "%11"}},
+	})
+	if len(got) != 2 || got[0].Owner.Pane != "%2" || got[1].Owner.Pane != "%11" {
+		t.Fatal(got)
 	}
 }

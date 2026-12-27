@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -173,14 +174,13 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 		root := snapshot.Sessions[first.session].Windows[first.window].Panes[first.pane].Workspace
 		owner := Owner{Server: snapshot.Server.CanonicalSocket, Incarnation: snapshot.Server.Incarnation, Session: snapshot.Sessions[first.session].ID}
 		provenance := []Binding{}
-		titles := map[string]int{}
 		for _, l := range locations {
 			p := snapshot.Sessions[l.session].Windows[l.window].Panes[l.pane]
-			titles[p.Title]++
 			if !p.Dead && !p.Linked {
-				provenance = append(provenance, Binding{Role: p.Title, Owner: Owner{owner.Server, owner.Incarnation, owner.Session, p.ID}, PanePID: p.PID})
+				provenance = append(provenance, Binding{Role: p.role(), Owner: Owner{owner.Server, owner.Incarnation, owner.Session, p.ID}, PanePID: p.PID})
 			}
 		}
+		provenance = firstRoleBindings(provenance)
 		saved, scope, nodes, scopeErr := m.Store.readStatusAttribution(ctx, root, owner, provenance)
 		configured := map[string]bool{}
 		for _, node := range nodes {
@@ -198,8 +198,8 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 				}
 			}
 			if !bound {
-				if configured[pane.Title] {
-					pane.Status = &NodeStatus{Node: pane.Title, Reason: "native pane lacks a matching saved binding"}
+				if configured[pane.role()] {
+					pane.Status = &NodeStatus{Node: pane.role(), Reason: "native pane lacks a matching saved binding"}
 				} else if scopeErr != nil && pane.Reason == "" {
 					pane.Reason = "configuration attribution unavailable: " + scopeErr.Error()
 				}
@@ -214,7 +214,7 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 				pane.Status.Reason = scopeErr.Error()
 				continue
 			}
-			if pane.Dead || pane.Linked || current.Role != pane.Title || !configured[current.Role] || titles[current.Role] != 1 {
+			if pane.Dead || pane.Linked || current.Role != pane.role() || !configured[current.Role] || !slices.Contains(provenance, current) {
 				pane.Status.Reason = "dead, linked, renamed, unconfigured or ambiguous native role pane"
 				continue
 			}
@@ -296,6 +296,10 @@ func (s Store) readStatusAttribution(ctx context.Context, root string, owner Own
 	if err != nil || !os.SameFile(info, opened) {
 		return saved, nil, nil, ErrUnknown
 	}
+	name, err = storageName(base, root, name)
+	if err != nil {
+		return saved, nil, nil, err
+	}
 	ws, err := privateDir(base, name, false)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -343,7 +347,7 @@ func (m Mail) readCachedPaneTimes(snapshot Snapshot, role string) (*string, *str
 		}
 		for _, w := range s.Windows {
 			for _, p := range w.Panes {
-				if p.ID == b.Owner.Pane && p.PID == b.PanePID && p.Title == role && p.Workspace == snapshot.Root && p.Capture != nil && !p.Dead && !p.Linked {
+				if p.ID == b.Owner.Pane && p.PID == b.PanePID && p.role() == role && p.Workspace == snapshot.Root && p.Capture != nil && !p.Dead && !p.Linked {
 					at, e := time.Parse(time.RFC3339Nano, p.Capture.At)
 					if e == nil && !at.After(time.Now().UTC()) {
 						return &p.Capture.At, p.Capture.ChangedAt

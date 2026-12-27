@@ -49,11 +49,17 @@ func CanonicalRoot(root, home string) (string, error) {
 	return "", errors.New("workspace root is outside canonical home")
 }
 
-// Name flattens canonical HOME-relative components without collisions.
-// Percent and dash are escaped, leaving dash exclusively as the separator.
-// Uppercase bytes are escaped to remain distinct on case-insensitive volumes.
-// Reserved names escape their first byte; literal percent is already escaped.
+// Name follows the tmux session convention for HOME-relative paths.
 func Name(root string) (string, error) {
+	return encodeName(root, false)
+}
+
+// Existing locks, launch receipts and old mailbox paths use the original key.
+func legacyName(root string) (string, error) {
+	return encodeName(root, true)
+}
+
+func encodeName(root string, legacy bool) (string, error) {
 	tail := ""
 	switch {
 	case root == "~":
@@ -69,23 +75,33 @@ func Name(root string) (string, error) {
 			return "", errors.New("root contains a noncanonical component")
 		}
 		var encoded strings.Builder
-		for _, b := range []byte(part) {
-			if b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '.' {
+		for j, b := range []byte(part) {
+			switch {
+			case b >= 'a' && b <= 'z', b >= '0' && b <= '9', legacy && (b == '_' || b == '.'):
 				encoded.WriteByte(b)
-			} else {
+			case !legacy && b >= 'A' && b <= 'Z':
+				encoded.WriteByte(b)
+			case !legacy && b == '.':
+				encoded.WriteByte('_')
+			case !legacy && b == '-' && j > 0 && j+1 < len(part) && part[j-1] != '-' && part[j+1] != '-':
+				encoded.WriteByte('-')
+			default:
 				fmt.Fprintf(&encoded, "%%%02X", b)
 			}
 		}
 		parts[i] = encoded.String()
 	}
-	name := strings.Join(parts, "-")
-	switch name {
-	case "external":
-		name = "%65xternal"
-	case "registry":
-		name = "%72egistry"
-	case "locks":
-		name = "%6Cocks"
+	separator := "--"
+	if legacy {
+		separator = "-"
+	}
+	name := strings.Join(parts, separator)
+	switch strings.ToLower(name) {
+	case "external", "registry", "locks":
+		name = fmt.Sprintf("%%%02X%s", name[0], name[1:])
+	}
+	if len(name) > 250 {
+		name = shortenedName(name, name)
 	}
 	return name, nil
 }
@@ -118,10 +134,12 @@ func nativeID(id string, prefix byte) bool {
 	return true
 }
 
+func sameServer(a, b Owner) bool {
+	return a.Server == b.Server && a.Incarnation == b.Incarnation
+}
+
 func sameRuntime(a, b Owner) bool {
-	return a.Server == b.Server &&
-		a.Incarnation == b.Incarnation &&
-		a.Session == b.Session
+	return sameServer(a, b) && a.Session == b.Session
 }
 
 // Binding associates one configured role with a supplied native pane.
@@ -177,7 +195,9 @@ func ResolveOwner(previous *Owner, candidate Owner, probe func(Owner) (Liveness,
 	if *previous == candidate {
 		return candidate, false, nil
 	}
-	if sameRuntime(*previous, candidate) {
+	// PanePals uses one tmux server at a time. Session IDs are local to
+	// that server, so only a different session on it can still conflict.
+	if !sameServer(*previous, candidate) || previous.Session == candidate.Session {
 		return candidate, true, nil
 	}
 	if probe == nil {

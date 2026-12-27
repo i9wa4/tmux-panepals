@@ -56,7 +56,7 @@ func (t WorkspaceTopology) Skills(path string) (SkillPolicy, error) {
 	if p.Interval < 0 {
 		return p, errors.New("negative skill_reload_interval")
 	}
-	_, p.roots, _, _, err = parsePostmanFrontmatter(t.messageSource)
+	_, p.roots, _, _, err = parsePanePalsFrontmatter(t.messageSource)
 	if err != nil {
 		return p, err
 	}

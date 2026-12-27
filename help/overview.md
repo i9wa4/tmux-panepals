@@ -5,6 +5,8 @@ get-status            Read the saved whole-server JSON snapshot
 get-status --oneline  Read a compact human overview of the selected tmux server
 get-status --refresh  Collect a new snapshot
 launch-agents         Launch a configured team
+save-roles FILE       Append local roles to a fresh tmux-resurrect snapshot
+restore-roles FILE    Restore roles before pane processes start
 pop                   Claim one own unread message; return its archive path
 send-heredoc          Send a new request or reply to claimed message IDs
 external              Exchange one batch with the external mailbox
@@ -16,7 +18,7 @@ skill [<name> [ref]]  Browse installed Skills or read an entry/reference
 version               Print build version JSON
 ```
 
-Each workspace command accepts one absolute --config override. Default:
+All workspaces share one configuration file:
 $XDG_CONFIG_HOME/panepals/panepals.md, or $HOME/.config/panepals/panepals.md.
 If that automatic path is absent, the embedded standard team is used. Custom
 configuration is a complete override. Read help config and skill

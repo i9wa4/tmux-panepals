@@ -65,7 +65,7 @@ func TestShippedFootersDoNotTargetOrdinaryReplyIDs(t *testing.T) {
 				t.Run(reply.name, func(t *testing.T) {
 					rendered := renderRecipientContext(policy, topology, path, "team", reply.msg)
 					_, footer, ok := strings.Cut(rendered, "### Configured guidance\n\n")
-					if !ok || !strings.Contains(footer, fixture.footerText) || !strings.Contains(footer, "--config "+contextShellWord(path)) ||
+					if !ok || !strings.Contains(footer, fixture.footerText) || strings.Contains(footer, "--config") ||
 						!strings.Contains(strings.Join(strings.Fields(footer), " "), "--to <configured-role>") ||
 						regexp.MustCompile(`--to\s+`+regexp.QuoteMeta(id)+`\b`).MatchString(footer) {
 						t.Fatal("shipped configured footer targets an ordinary reply ID", footer)

@@ -76,7 +76,9 @@ def run_case(case, terminal):
         dirs["builder"] = work / "child"
         dirs["builder"].mkdir()
         sessions["builder"] = "child"
-    configs = {role: dirs[role] / "panepals.md" for role in roles}
+    configs = {role: home / ".config/panepals/panepals.md" for role in roles}
+    for path in configs.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
     for role in roles:
         config = "## 1. `edges`\n```mermaid\ngraph LR\ncoordinator --- " + roles[1] + "\n"
         if case == "approval-burst":
@@ -161,13 +163,13 @@ def run_case(case, terminal):
         raise RuntimeError("timed out: " + description)
 
     def sender_env(role):
-        return dict(env, TMUX=str(socket) + ",0,0", TMUX_PANE=panes[role])
+        return dict(env, XDG_CONFIG_HOME=str(configs[role].parent.parent), TMUX=str(socket) + ",0,0", TMUX_PANE=panes[role])
 
     def send():
         to = sessions[receiver] + ":" + native_roles[receiver] if cross else receiver
         began = time.monotonic()
         body = "Smoke ping " + uuid.uuid4().hex + "; full archive read required.\nUnicode 日本語\nEOF_MARKER\n"
-        initial = subprocess.run([postman, "send-heredoc", "--config", str(configs[initiator]), "--to", to],
+        initial = subprocess.run([postman, "send-heredoc", "--to", to],
                                  input=body, env=sender_env(initiator),
                                  text=True, capture_output=True, timeout=15)
         if initial.returncode:
@@ -212,7 +214,7 @@ def run_case(case, terminal):
                       "Do not edit project files or use external services. Run python3 " + shlex.quote(recipient) + " setup " + nonces[role] +
                       ". Then wait for PanePals notifications in THIS conversation. For each notification, run python3 " + shlex.quote(recipient) +
                       " <exact-notified-message-id> " + nonces[role] + ". The helper POPs, reads the complete archive and sends the correlated test reply. Do not poll.")
-            launch = ["env", "POSTMAN_SMOKE_ROLE=" + role, "POSTMAN_SMOKE_NATIVE_ROLE=" + native_roles[role], "PANEPALS_CONFIG=" + str(configs[role]),
+            launch = ["env", "POSTMAN_SMOKE_ROLE=" + role, "POSTMAN_SMOKE_NATIVE_ROLE=" + native_roles[role], "XDG_CONFIG_HOME=" + str(configs[role].parent.parent),
                       "POSTMAN_SMOKE_CONVERSATION=" + uuid.uuid4().hex]
             if codex:
                 # Real vde-layout-style Codex; transport is still ordinary tmux input.
@@ -237,7 +239,7 @@ def run_case(case, terminal):
                     role = ["coordinator", "builder-a", "builder-b", "builder-c"][index % 4]
                     marker = work / ("executed-" + str(index))
                     command = "printf once >> " + shlex.quote(str(marker))
-                    process = subprocess.Popen([postman, "execute-heredoc", "--config", str(configs[role]), "--reason", "simultaneous execution " + str(index)],
+                    process = subprocess.Popen([postman, "execute-heredoc", "--reason", "simultaneous execution " + str(index)],
                                                env=sender_env(role), text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     process.stdin.write(command)
                     process.stdin.close()
@@ -303,7 +305,7 @@ def run_case(case, terminal):
         elif approval:
             marker = work / "executed"
             command = "printf approved > " + shlex.quote(str(marker))
-            execution = subprocess.Popen([postman, "execute-heredoc", "--config", str(configs[initiator]), "--reason", "notification-driven smoke test"],
+            execution = subprocess.Popen([postman, "execute-heredoc", "--reason", "notification-driven smoke test"],
                                          env=sender_env(initiator), text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
                 stdout, stderr = execution.communicate(command, timeout=args.timeout)
@@ -399,10 +401,16 @@ def run_case(case, terminal):
                 if len(visited) != 4:
                     raise RuntimeError("duplicate or missing notification claim")
                 report["claims"] = proofs
+                if not codex:
+                    # Both the four-hop rally and two concurrent exchanges
+                    # deliver two notices to each endpoint, even if one
+                    # terminal buffer contains both notices.
+                    for role in roles:
+                        lines = (evidence / (role + ".input.jsonl")).read_text().splitlines()
+                        received = sum(count_notices(json.loads(line)["text"]) for line in lines)
+                        if received != 2:
+                            raise RuntimeError(f"{role} received {received} notices, expected 2")
                 if case == "concurrent" and not codex:
-                    inputs = [json.loads(line)["text"] for line in (evidence / "builder.input.jsonl").read_text().splitlines()]
-                    if sum(count_notices(text) for text in inputs) != len(sends):
-                        raise RuntimeError("concurrent hints were incomplete, missing or pasted twice")
                     absorbed = json.loads((evidence / "builder.absorbed.json").read_text())
                     if absorbed["enter_count"] < 1:
                         raise RuntimeError("concurrent case did not exercise newline absorption")
@@ -441,7 +449,7 @@ def run_case(case, terminal):
             report["final_refresh"] = json.loads(refresh.stdout)
             if refresh.returncode:
                 raise RuntimeError("final get-status --refresh failed: " + refresh.stdout + refresh.stderr)
-            status = subprocess.run([postman, "get-status", "--config", str(configs[initiator])],
+            status = subprocess.run([postman, "get-status"],
                                     env=sender_env(initiator), text=True, capture_output=True, timeout=15)
             if status.returncode:
                 raise RuntimeError("final get-status failed: " + status.stdout + status.stderr)

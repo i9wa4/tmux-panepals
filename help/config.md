@@ -8,9 +8,7 @@ $XDG_CONFIG_HOME/panepals/panepals.md
 ~/.config/panepals/panepals.md when XDG_CONFIG_HOME is unset
 ```
 
-Operational commands accept one absolute --config override. Otherwise the
-documented inherited PANEPALS_CONFIG selection takes precedence over
-the XDG/HOME default. Launched panes inherit the selected configuration.
+All panes use the same configuration file.
 The two cache-only status getters ignore config selection.
 Relative paths and a relative XDG_CONFIG_HOME fail closed. Configuration is
 reread by each invocation; no daemon restart is needed for these commands.
@@ -58,9 +56,7 @@ inert. See help launch-agents and `panepals help launching`.
 ## 1. Builtin standard team and complete overrides
 
 When the automatic XDG/HOME path has no directory entry, the binary uses its
-embedded standard team. An explicit --config or nonempty inherited
-PANEPALS_CONFIG always selects that complete file. Empty --config is an
-error; empty inherited selection keeps automatic discovery. A custom file
+embedded standard team. A custom file
 replaces all default roles, routes, policy and catalogs. No implicit merge.
 An unreadable, malformed, non-regular or dangling-symlink default is an error,
 not absence. Nix-managed valid symlinks remain supported.

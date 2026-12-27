@@ -39,7 +39,7 @@ func (t Tmux) pasteNotice(ctx context.Context, target Binding, text string) erro
 	if err != nil {
 		return err
 	}
-	buffer := "postman-notice-" + strings.TrimPrefix(nonce, ".new-")
+	buffer := "panepals-notice-" + strings.TrimPrefix(nonce, ".new-")
 	_, err = tmuxOutput(ctx, t.Socket, "set-buffer", "-b", buffer, text, ";", "paste-buffer", "-b", buffer, "-d", "-p", "-t", target.Owner.Pane)
 	if err != nil {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 100*time.Millisecond)

@@ -18,7 +18,7 @@ import uuid
 from datetime import datetime, timezone
 
 from mail_fixture import read_archive, workspace_files
-from notice_evidence import count_notices, scope_summary
+from notice_evidence import NOTICE, count_notices, scope_summary
 from recursive_team.configuration import compile_config
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -120,7 +120,8 @@ def run_case(case):
     socket = str(root / "s")
     parents = case_tree(case)
     active = [name for name in parents if name != "team-missing"]
-    config, tree_file = root / "panepals.md", root / "tree.json"
+    config, tree_file = home / "config/panepals/panepals.md", root / "tree.json"
+    config.parent.mkdir(parents=True, exist_ok=True)
     tree_file.write_text(
         json.dumps(
             {
@@ -146,7 +147,7 @@ def run_case(case):
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
         "POSTMAN_BIN": postman,
-        "PANEPALS_CONFIG": "" if args.builtin else str(config),
+
         "POSTMAN_BUILTIN_POLICY": "",
         "POSTMAN_SMOKE_CASE": "recursive-team",
         "POSTMAN_TEAM_DIRECTORY": "1" if len(active) > 1 else "0",
@@ -154,7 +155,7 @@ def run_case(case):
     }
     env.pop("TMUX", None)
     env.pop("TMUX_PANE", None)
-    config_args = [] if args.builtin else ["--config", str(config)]
+
     if args.builtin:
         env["POSTMAN_BUILTIN_POLICY"] = str(repo / "config/panepals.md")
     panes, commands, nonces, roots = {}, {}, {}, {}
@@ -238,7 +239,7 @@ def run_case(case):
             "goal_sha256": digest(goal),
         }
         result = subprocess.run(
-            [postman, "send-heredoc", *config_args, "--to", "coordinator"],
+            [postman, "send-heredoc", "--to", "coordinator"],
             check=False,
             input=json.dumps(body),
             text=True,
@@ -394,6 +395,11 @@ def run_case(case):
             )
             role_evidence = evidence / session
             role_evidence.mkdir()
+            if fault_root and session == "team-root":
+                # Timeout zero can precede the first real delivery. Seed a
+                # separate trace so the diagnostic must count a known input.
+                control = {"text": "<!-- message start --> Hello, control! " + NOTICE + " <!-- end of message -->"}
+                (role_evidence / "control.input.jsonl").write_text(json.dumps(control) + "\n")
             if args.launch:
                 # Stub only model decisions/client execution. Production launch
                 # owns native panes/titles/env; submitted terminal input still
@@ -429,7 +435,7 @@ def run_case(case):
                                  + " --noprofile --norc \"$@\"\n")
                 shell.chmod(0o700)
                 tmux("set-option", "-g", "default-shell", str(shell))
-                tmux("set-environment", "-g", "PANEPALS_CONFIG", "/stale/server/panepals.md")
+
                 tmux("set-environment", "-g", "XDG_CONFIG_HOME", "/stale/server/xdg")
                 origin = tmux(
                     "new-session", "-d", "-s", session, "-c", str(work),
@@ -535,7 +541,7 @@ def run_case(case):
         if outcome["status"] not in {"updated", "partial"}:
             raise RuntimeError("initial explicit refresh failed: " + refreshed.stderr)
         overview = subprocess.run(
-            [postman, "get-status", "--oneline", *config_args],
+            [postman, "get-status", "--oneline"],
             env=status_env, text=True, capture_output=True, check=True, timeout=5,
         )
         if label == "[0]" or not overview.stdout.startswith(label):
@@ -561,7 +567,7 @@ def run_case(case):
         report["route_probes"] = []
         for session, role, target in probes:
             result = subprocess.run(
-                [postman, "send-heredoc", *config_args, "--to", target],
+                [postman, "send-heredoc", "--to", target],
                 check=False,
                 input="must be denied",
                 env=caller_env(session, role),

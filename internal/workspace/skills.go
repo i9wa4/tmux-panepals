@@ -49,7 +49,7 @@ func (m Mail) WithSkillClaim(ctx context.Context, rt Runtime, id string, fn func
 		if readJSON(read, id+".pop.json", &receipt) != nil || receipt.Version != 1 || receipt.ID != id || receipt.Role != caller.Role {
 			return errors.New("missing matching POP receipt")
 		}
-		name, err := ReadableName(s.Root)
+		name, err := Name(s.Root)
 		if err != nil {
 			return err
 		}

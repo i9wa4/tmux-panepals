@@ -13,9 +13,9 @@ Shell commands use `execute-heredoc`. Execution requests use
 `approve` or `decline`.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Literal Markdown, including $HOME and `code`.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 The marker is illustrative. Before constructing any send command, choose a
@@ -28,7 +28,7 @@ Required: --to <node|session:node|POP'd-message-id[,POP'd-message-id...]>.
 An own-session `session:node` address follows the same local route as `node` for
 any sender that can reach that node by its bare name. A different-session
 address still requires the verified interface route.
-Optional: `--config <absolute-path>`. No positional arguments or reply flags.
+No positional arguments or reply flags.
 The nonterminal stdin body is 1–61440 bytes; JSON escaping and recovery metadata
 must also fit the durable-record limit, so some bodies have a smaller limit.
 
@@ -40,6 +40,21 @@ configured role. At most 16 different POP'd IDs with one sender/return route can
 receive one combined reply. Validate the whole set before delivery. Archives
 append a versioned reply-instruction section without altering the literal user
 body.
+
+Keep both tmux session names stable until cross-session replies are complete.
+For example, if session `parent` sends a request and is renamed to
+`parent-renamed` before the child replies by exact ID, the archived sender name
+`parent` may be absent. The error shows the archived name with control
+characters escaped and labels the caller session separately. The claimed request
+and its reply obligation remain, and no mail is sent.
+
+Preserve the claimed archive. Before restoring the original name, use
+independent evidence to verify the original sender's current native session
+identity and check for a name collision. A tmux server restart changes the
+native session identity, so an old native ID alone is insufficient. Restore
+the name only when safe, or escalate the unresolved reply. After a verified
+recovery, recheck the exact return route, then verify the reply counts after
+delivery.
 
 JSON: workspace, as_of, display_as_of, success, self; optional instruction,
 reason, recovery_message_id, notification. display_as_of shows the same instant

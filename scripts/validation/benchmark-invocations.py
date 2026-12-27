@@ -28,7 +28,8 @@ def bench(binary, samples, history, concurrency):
         work = home / "work"
         work.mkdir(parents=True, mode=0o700)
         socket = str(root / "s")
-        config = root / "panepals.md"
+        config = home / ".config/panepals/panepals.md"
+        config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text("## `edges`\n```mermaid\ngraph LR\nbuilder --- peer\n```\n## `builder`\nWorker\n## `peer`\nPeer\n")
         def tmux(*args):
             return subprocess.check_output(["tmux", "-S", socket, *args], text=True, timeout=5).strip()
@@ -41,7 +42,7 @@ def bench(binary, samples, history, concurrency):
                    "XDG_CONFIG_HOME": str(home / ".config"), "TMUX": socket + ",0,0"}
             def invoke(command, pane=builder, body="", extra=()):
                 started = time.perf_counter_ns()
-                result = subprocess.run([str(binary), *command.split(), "--config", str(config), *extra], input=body,
+                result = subprocess.run([str(binary), *command.split(), *extra], input=body,
                                         text=True, capture_output=True, env={**env, "TMUX_PANE": pane}, cwd=work, timeout=15)
                 elapsed = (time.perf_counter_ns() - started) / 1e6
                 output = json.loads(result.stdout) if command != "get-status --oneline" else {}

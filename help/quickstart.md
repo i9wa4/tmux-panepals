@@ -9,7 +9,7 @@ release.
 
 With no user configuration, PanePals uses its builtin standard eight-role team.
 Read `panepals skill panepals-send-message` before first contact.
-Existing titled consoles can start with a send, or use an optional standard
+Existing role panes can start with a send, or use an optional standard
 launch preset. The two-console exchange below uses the connected `coordinator`
 and `builder` roles from that same default.
 
@@ -21,11 +21,8 @@ and export the standard configuration before customizing a separate file.
 mkdir -p "$HOME/panepals-demo"
 ```
 
-`XDG_CONFIG_HOME`, when set, must be absolute. The file is selected by explicit
-absolute `--config`, inherited `PANEPALS_CONFIG`, then the XDG/HOME
-default. With an absent automatic default path, the builtin team is selected;
-no configuration is written. An explicitly selected file never falls back.
-No config is discovered by walking up from cwd.
+`XDG_CONFIG_HOME` must be absolute when set. If the shared file is absent,
+PanePals uses the built-in team without writing a file.
 
 Choose an unused demo socket name. These commands create a separate tmux server
 and two ordinary shells; they do not acquire agent credentials or send mail:
@@ -35,18 +32,18 @@ coordinator_pane=$(tmux -L panepals-demo -f /dev/null new-session -d \
   -s panepals-demo -c "$HOME/panepals-demo" -P -F '#{pane_id}')
 builder_pane=$(tmux -L panepals-demo split-window -h -d -t "$coordinator_pane" \
   -c "$HOME/panepals-demo" -P -F '#{pane_id}')
-tmux -L panepals-demo select-pane -t "$coordinator_pane" -T coordinator
-tmux -L panepals-demo select-pane -t "$builder_pane" -T builder
+tmux -L panepals-demo set-option -p -t "$coordinator_pane" @panepals_role coordinator
+tmux -L panepals-demo set-option -p -t "$builder_pane" @panepals_role builder
 tmux -L panepals-demo attach -t panepals-demo
 ```
 
 Start your chosen agent console in each shell. Its tool subprocesses must find
-`panepals` on `PATH`, and preserve the native `TMUX`/`TMUX_PANE` context. Keep
-the titles `coordinator` and `builder`; for Codex, `tui.terminal_title = []`
-disables automatic title replacement. Authentication, sandbox and tool access
-are the client's responsibility. A plain shell prompt cannot accept PanePals's
-agent notification. No initial role message is injected; instructions arrive
-with each real message.
+`panepals` on `PATH`, and preserve the native `TMUX`/`TMUX_PANE` context. The
+pane options preserve roles when a client changes its title. Without a role
+option, the title supplies the role. Authentication, sandbox and tool access are
+the client's responsibility. A plain shell prompt cannot accept PanePals's agent
+notification. No initial role message is injected; instructions arrive with each
+real message.
 
 Both agent panes must run in the same canonical directory below HOME. That
 native pane cwd selects the workspace; a tool's temporary `cd` does not.
@@ -61,9 +58,9 @@ Choose a fresh quoted delimiter absent as a complete body line; see
 `panepals help send-heredoc`.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Please confirm you can read this complete message and reply with the result.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 Worker receives a short input hint followed by Enter. Worker must run
@@ -96,7 +93,7 @@ at delivery, even after the config changes.
 
 ## 3. Customize the team
 
-Add a role by adding its H2 section, native pane title and intended `---` edges.
+Add a role by adding its H2 section, pane role and intended `---` edges.
 Change shared instructions in `common_template`; change a role's contract only
 in that role section. Its `### role` summary is used for contacts. Change Skill
 discovery in YAML `skill_path`; it supplies names/descriptions, not automatic

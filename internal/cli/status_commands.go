@@ -16,12 +16,9 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-// --config remains accepted for common invocation compatibility, but is never
-// opened or used as a server membership filter by any status command.
 func statusContext(command string, args []string) (workspace.Store, workspace.ServerContext, string, error) {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	_ = fs.String("config", "", "accepted for compatibility; status uses saved per-workspace configuration provenance")
 	if err := ValidateFlagDuplicates(fs, args); err != nil {
 		return workspace.Store{}, workspace.ServerContext{}, "", err
 	}
@@ -126,12 +123,16 @@ func RunWorkspaceRefreshStatus(args []string) error {
 	return err
 }
 
+func warnSupplementalRefresh(reason string) {
+	_, _ = fmt.Fprintf(os.Stderr, "panepals: supplemental status refresh: %s. The operation result is unchanged. Check success, message_id, markdown_absolute_path or executed. Do not retry because of this warning.\n", reason)
+}
+
 func (c workspaceCommand) refreshStatusAfterOperation() (result workspace.RefreshResult) {
 	span := c.trace.Start("server_refresh")
 	defer func() { span.End(result.Status) }()
 	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "panepals: supplemental status refresh: "+err.Error())
+		warnSupplementalRefresh(err.Error())
 		return workspace.RefreshResult{Status: "error", Reason: err.Error()}
 	}
 	result, err = c.mail.RefreshServerStatus(context.Background(), server, c.runtime.Home, workspace.RefreshOptions{})
@@ -142,9 +143,9 @@ func (c workspaceCommand) refreshStatusAfterOperation() (result workspace.Refres
 		c.trace.Add("panes_failed", int64(result.Coverage.Unavailable), 0)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "panepals: supplemental status refresh: "+err.Error())
+		warnSupplementalRefresh(err.Error())
 	} else if result.Reason != "" {
-		_, _ = fmt.Fprintln(os.Stderr, "panepals: supplemental status refresh: "+result.Reason)
+		warnSupplementalRefresh(result.Reason)
 	}
 	return result
 }

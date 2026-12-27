@@ -41,6 +41,23 @@ func sendMail(t *testing.T, m Mail) Message {
 	return msg
 }
 
+func TestMailSurvivesServerRestart(t *testing.T) {
+	m := mailFixture(t)
+	msg := sendMail(t, m)
+	next := mailRuntime("peer")
+	next.snapshot.Caller.Owner.Incarnation = "200:2:3:4:5"
+	for i := range next.snapshot.Bindings {
+		next.snapshot.Bindings[i].Owner.Incarnation = next.snapshot.Caller.Owner.Incarnation
+	}
+	claim, err := m.Claim(context.Background(), next, "")
+	if err != nil || claim == nil || !sameMessage(claim.Message, msg) {
+		t.Fatalf("unread mail after restart: %+v %v", claim, err)
+	}
+	if again, err := m.Claim(context.Background(), next, ""); err != nil || again != nil {
+		t.Fatalf("duplicate delivery: %+v %v", again, err)
+	}
+}
+
 func TestMailPublishesSeparateCopiesAndReturnsDurableClaim(t *testing.T) {
 	m := mailFixture(t)
 	msg := sendMail(t, m)

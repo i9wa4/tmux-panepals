@@ -283,9 +283,6 @@ func runExecutionDecision(args []string, approve bool) (retErr error) {
 			form = workspace.ApproveReasonForm
 		}
 		command := "panepals " + name + " --to " + request.ID + " --reason '" + form + "'"
-		if !c.source.Builtin {
-			command += " --config " + contextShellWord(c.source.Path)
-		}
 		return decisionDiagnostic(name, problem, "Read the complete archive, then fill in the form: "+command)
 	}
 	if err := c.prepareRecipientContext(ctx, request.From, false); err != nil {

@@ -23,12 +23,8 @@
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    waza-overlay = {
-      url = "github:i9wa4/waza-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    markdown-formatter = {
-      url = "github:i9wa4/markdown-formatter";
+    nix-overlay = {
+      url = "github:i9wa4/nix-overlay";
       inputs = {
         nixpkgs.follows = "nixpkgs";
         flake-parts.follows = "flake-parts";
@@ -65,15 +61,20 @@
         }:
         let
           ghWorkflowFiles = "^\\.github/workflows/.*\\.(yml|yaml)$";
-          goToolchain = pkgs.go_1_26;
-          buildGoModuleWithToolchain = pkgs.buildGoModule.override { go = goToolchain; };
           # Fixture checks need the binary, but not the package's test result.
           # Build it independently so those checks can run alongside the full
           # checked package in checks.notification.
           fixtureBinary = config.packages.default.overrideAttrs (_: {
             doCheck = false;
           });
-          waza = inputs.waza-overlay.packages.${system}.waza;
+          resurrect = pkgs.fetchFromGitHub {
+            owner = "tmux-plugins";
+            repo = "tmux-resurrect";
+            rev = "cff343cf9e81983d3da0c8562b01616f12e8d548";
+            hash = "sha256-FcSjYyWjXM1B+WmiK2bqUNJYtH7sJBUsY2IjSur5TjY=";
+          };
+          tools = inputs.nix-overlay.packages.${system};
+          inherit (tools) waza;
           actionsLock = pkgs.callPackage ./nix/packages/gh-actions-lock.nix { };
           triggerPython = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
           triggerSource = pkgs.lib.fileset.toSource {
@@ -124,7 +125,7 @@
             with pkgs;
             [
               gh
-              goToolchain
+              go
               rumdl
               vale
               harper
@@ -132,7 +133,7 @@
             ++ [
               waza
               triggerPython
-              inputs.markdown-formatter.packages.${system}.default
+              tools.markdown-formatter
             ];
           goDevPackages = with pkgs; [
             gopls
@@ -147,7 +148,7 @@
           cdPackages = with pkgs; [
             goreleaser
           ];
-          markdownFormatter = "${inputs.markdown-formatter.packages.${system}.default}/bin/mdfmt";
+          markdownFormatter = "${tools.markdown-formatter}/bin/mdfmt";
           skillMetadataCheck = "${pkgs.coreutils}/bin/env PATH=${
             pkgs.lib.makeBinPath [
               pkgs.gawk
@@ -262,12 +263,12 @@
           packages = {
             inherit waza;
             gh-actions-lock = actionsLock;
-            default = buildGoModuleWithToolchain {
+            default = pkgs.buildGoModule {
               pname = "panepals";
               subPackages = [ "cmd/panepals" ];
               inherit version;
               src = ./.;
-              vendorHash = "sha256-T0KmN00q6lGo8LHKiBdmSveSMSLykCWi1pxCqkqE1Rs=";
+              vendorHash = null;
               nativeCheckInputs = [
                 pkgs.tmux
                 pkgs.bash
@@ -285,7 +286,7 @@
               # recipient and launch behavior in the internal packages.
               postCheck = ''
                 go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|Approve(RefusalLeavesTheWaitingRequestDecidable|RefusesWeakReasonsAndRecordsNothing|AcceptsTwelveCharactersOfAnyLanguage)|Decline(WithShortReasonStillWorks|KeepsItsRuleAndNeverGetsHarder)' \
+                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|Approve(RefusalLeavesTheWaitingRequestDecidable|RefusesWeakReasonsAndRecordsNothing|AcceptsTwelveCharactersOfAnyLanguage)|Decline(WithShortReasonStillWorks|KeepsItsRuleAndNeverGetsHarder)' \
                   ./internal/config ./internal/cli ./internal/workspace ./internal/app
               '';
               ldflags = [
@@ -323,6 +324,25 @@
               fi
               touch "$out"
             '';
+            resurrect-roles =
+              pkgs.runCommand "resurrect-roles"
+                {
+                  nativeBuildInputs = [
+                    fixtureBinary
+                    pkgs.bash
+                    pkgs.tmux
+                    pkgs.jq
+                    pkgs.inetutils
+                  ]
+                  ++ pkgs.lib.optional pkgs.stdenv.isLinux pkgs.procps;
+                }
+                ''
+                  cp -R ${resurrect} "$TMPDIR/plugin"
+                  chmod -R u+w "$TMPDIR/plugin"
+                  patchShebangs "$TMPDIR/plugin"
+                  bash ${./scripts/validation/resurrect-roles.sh} "$TMPDIR/plugin" ${./README.md}
+                  touch "$out"
+                '';
             status-benchmark =
               pkgs.runCommand "status-benchmark"
                 {
@@ -364,15 +384,18 @@
           };
           devShells = {
             default = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ goDevPackages;
               shellHook = ''
                 ${config.pre-commit.installationScript}
               '';
             };
             ci = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ ciPackages;
             };
             cd = pkgs.mkShell {
+              GOTOOLCHAIN = "local";
               buildInputs = commonDevPackages ++ cdPackages;
             };
           };
@@ -414,6 +437,7 @@
                 ".direnv"
                 ".git"
                 "*.lock"
+                "vendor/**"
               ];
             };
           };
@@ -421,130 +445,123 @@
           # nix flake check (pre-commit hooks)
           pre-commit = {
             check.enable = true;
-            settings.package = pkgs.pre-commit;
-            settings.hooks = {
-              # === General file checks ===
-              end-of-file-fixer.enable = true;
-              trim-trailing-whitespace.enable = true;
-              check-added-large-files.enable = true;
-              detect-private-keys.enable = true;
-              check-merge-conflicts.enable = true;
-              check-json.enable = true;
-              check-yaml.enable = true;
+            settings = {
+              excludes = [ "^vendor/" ];
+              package = pkgs.pre-commit;
+              hooks = {
+                # === General file checks ===
+                end-of-file-fixer.enable = true;
+                trim-trailing-whitespace.enable = true;
+                check-added-large-files.enable = true;
+                detect-private-keys.enable = true;
+                check-merge-conflicts.enable = true;
+                check-json.enable = true;
+                check-yaml.enable = true;
 
-              # === Secrets detection ===
-              gitleaks = {
-                enable = true;
-                pass_filenames = false;
-              };
+                # === Secrets detection ===
+                gitleaks = {
+                  enable = true;
+                  pass_filenames = false;
+                };
 
-              # === GitHub Actions linters ===
-              actionlint.enable = true;
+                # === GitHub Actions linters ===
+                actionlint.enable = true;
 
-              actions-lock = {
-                enable = true;
-                entry = "${pkgs.writeShellScript "actions-lock-verify-local" ''
-                  export GH_ACTIONS_LOCK_REPO_ROOT="$PWD"
-                  exec ${actionsLock}/bin/gh-actions-lock --verify-local
-                ''}";
-                files = "^\\.github/workflows/(.*\\.(yml|yaml)|actions\\.lock)$";
-                pass_filenames = false;
-              };
+                actions-lock = {
+                  enable = true;
+                  entry = "${pkgs.writeShellScript "actions-lock-verify-local" ''
+                    export GH_ACTIONS_LOCK_REPO_ROOT="$PWD"
+                    exec ${actionsLock}/bin/gh-actions-lock --verify-local
+                  ''}";
+                  files = "^\\.github/workflows/(.*\\.(yml|yaml)|actions\\.lock)$";
+                  pass_filenames = false;
+                };
 
-              ghalint = {
-                enable = true;
-                entry = "${pkgs.ghalint}/bin/ghalint run";
-                files = ghWorkflowFiles;
-              };
+                ghalint = {
+                  enable = true;
+                  entry = "${pkgs.ghalint}/bin/ghalint run";
+                  files = ghWorkflowFiles;
+                };
 
-              pinact = {
-                enable = true;
-                entry = "${pkgs.pinact}/bin/pinact run";
-                files = ghWorkflowFiles;
-              };
+                pinact = {
+                  enable = true;
+                  entry = "${pkgs.pinact}/bin/pinact run";
+                  files = ghWorkflowFiles;
+                };
 
-              zizmor = {
-                enable = true;
-                entry = "${pkgs.zizmor}/bin/zizmor --config ${zizmorConfig}";
-                files = ghWorkflowFiles;
-              };
+                zizmor = {
+                  enable = true;
+                  entry = "${pkgs.zizmor}/bin/zizmor --config ${zizmorConfig}";
+                  files = ghWorkflowFiles;
+                };
 
-              # === Nix linter ===
-              statix = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c '${pkgs.statix}/bin/statix check flake.nix'";
-                pass_filenames = false;
-              };
-              deadnix.enable = true;
+                # === Nix linter ===
+                statix = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c '${pkgs.statix}/bin/statix check flake.nix'";
+                  pass_filenames = false;
+                };
+                deadnix.enable = true;
 
-              # === Markdown linter ===
-              rumdl-check = {
-                enable = true;
-                entry = "${pkgs.rumdl}/bin/rumdl check --config ${rumdlConfig}";
-                types = [ "markdown" ];
-              };
-              # Apply markdown-formatter uniformly to repository Markdown.
-              # Generated hook config is ignored output and not a policy surface.
-              markdown-formatter = {
-                enable = true;
-                name = "markdown-formatter (all tracked markdown)";
-                entry = "${markdownFormatter} --write";
-                types = [ "markdown" ];
-              };
+                # === Markdown linter ===
+                rumdl-check = {
+                  enable = true;
+                  entry = "${pkgs.rumdl}/bin/rumdl check --config ${rumdlConfig}";
+                  types = [ "markdown" ];
+                };
+                # Apply markdown-formatter uniformly to repository Markdown.
+                # Generated hook config is ignored output and not a policy surface.
+                markdown-formatter = {
+                  enable = true;
+                  name = "markdown-formatter (all tracked markdown)";
+                  entry = "${markdownFormatter} --write";
+                  types = [ "markdown" ];
+                };
 
-              go-toolchain = {
-                enable = true;
-                name = "check selected Go toolchain";
-                entry = "${pkgs.coreutils}/bin/env PATH=${
-                  pkgs.lib.makeBinPath [ goToolchain ]
-                } ${pkgs.bash}/bin/bash scripts/validation/check-go-toolchain.sh";
-                files = "^(go\\.mod|flake\\.(nix|lock)|scripts/validation/check-go-toolchain\\.sh)$";
-                pass_filenames = false;
-              };
+                # === Agent skills ===
+                skill-metadata = {
+                  enable = true;
+                  name = "validate agent skill metadata";
+                  entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills'";
+                  files = "^(skills)/[^/]+/SKILL\\.md$";
+                  pass_filenames = false;
+                };
+                skill-waza = {
+                  enable = true;
+                  name = "Waza skill readiness";
+                  entry = "${skillWazaCheck}";
+                  files = "^(skills/)";
+                  require_serial = true;
+                };
+                skill-triggers = {
+                  enable = true;
+                  name = "deterministic skill triggers";
+                  entry = "${skillTriggerCheck}/bin/skill-trigger-check";
+                  files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
+                  pass_filenames = false;
+                  require_serial = true;
+                };
 
-              # === Agent skills ===
-              skill-metadata = {
-                enable = true;
-                name = "validate agent skill metadata";
-                entry = "${pkgs.bash}/bin/bash -c '${skillMetadataCheck} skills'";
-                files = "^(skills)/[^/]+/SKILL\\.md$";
-                pass_filenames = false;
-              };
-              skill-waza = {
-                enable = true;
-                name = "Waza skill readiness";
-                entry = "${skillWazaCheck}";
-                files = "^(skills/)";
-                require_serial = true;
-              };
-              skill-triggers = {
-                enable = true;
-                name = "deterministic skill triggers";
-                entry = "${skillTriggerCheck}/bin/skill-trigger-check";
-                files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
-                pass_filenames = false;
-                require_serial = true;
-              };
+                # === Shell ===
+                shellcheck.enable = true;
 
-              # === Shell ===
-              shellcheck.enable = true;
+                # === Unified formatter ===
+                # Skip in sandbox (treefmt-nix already runs treefmt-check separately)
+                treefmt = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.nix}/bin/nix fmt'";
+                  pass_filenames = false;
+                  always_run = true;
+                };
 
-              # === Unified formatter ===
-              # Skip in sandbox (treefmt-nix already runs treefmt-check separately)
-              treefmt = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.nix}/bin/nix fmt'";
-                pass_filenames = false;
-                always_run = true;
-              };
-
-              # === Language-specific linters ===
-              # Go
-              govet = {
-                enable = true;
-                entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${goToolchain}/bin/go vet ./...'";
-                pass_filenames = false;
-                types = [ "go" ];
+                # === Language-specific linters ===
+                # Go
+                govet = {
+                  enable = true;
+                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.go}/bin/go vet ./...'";
+                  pass_filenames = false;
+                  types = [ "go" ];
+                };
               };
             };
           };

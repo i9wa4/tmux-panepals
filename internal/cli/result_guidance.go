@@ -25,7 +25,7 @@ func resultGuidance(self workspace.NodeStatus, operation string, success, claime
 		}
 	}
 	if self.InboundCount != nil && *self.InboundCount > 0 {
-		parts = append(parts, "Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count.")
+		parts = append(parts, "Received requests lack exact reply references (self.inbound_count), including unread requests. Answers sent separately may already cover the work. Check before acting. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count.")
 	}
 	if externalPending {
 		parts = append(parts, "External decisions are pending in channel.pending. Follow the exact channel decision procedure and filenames; a pending report is not an ordinary reply or approval.")
@@ -33,7 +33,7 @@ func resultGuidance(self workspace.NodeStatus, operation string, success, claime
 	if !suppressNextPop && self.OutboundCount != nil && *self.OutboundCount > 0 &&
 		self.UnreadCount != nil && *self.UnreadCount == 0 &&
 		self.InboundCount != nil && *self.InboundCount == 0 && !externalPending && !externalMore {
-		parts = append(parts, "Sent requests await responses (self.outbound_count). Wait for a genuine reply while continuing any other work; do not resend, request status, or poll merely to clear this count.")
+		parts = append(parts, "Sent requests lack exact reply references (self.outbound_count). A separate answer may already exist. Wait for a genuine reply only where still needed and continue independent work; do not resend, request status, or poll merely to clear this count.")
 	}
 	return strings.Join(parts, " ")
 }

@@ -70,7 +70,7 @@ func TestApproveRefusalLeavesTheWaitingRequestDecidable(t *testing.T) {
 	}
 	req := f.waitRequest()
 	operation := approvalFixtureOperation(t, req)
-	claim, err := f.run(f.peer, "", "pop", "--config", f.config)
+	claim, err := f.run(f.peer, "", "pop")
 	if err != nil || !claim.Success || claim.MessageID != req.ID || claim.NextSkill != "review" || claim.MarkdownPath != nil {
 		t.Fatal("request was not staged", claim, err)
 	}
@@ -97,7 +97,7 @@ func TestApproveRefusalLeavesTheWaitingRequestDecidable(t *testing.T) {
 	refuse := func(to, reason, expectedTarget string, diagnostics ...string) {
 		t.Helper()
 		assertPending()
-		args := []string{"approve", "--config", f.config, "--to", to, "--reason", reason}
+		args := []string{"approve", "--to", to, "--reason", reason}
 		result, err := f.run(f.peer, "", args...)
 		if err == nil || result.Success || !strings.Contains(result.Reason, "Nothing was decided by this command") {
 			t.Fatal("expected refusal", result, err)
@@ -124,7 +124,7 @@ func TestApproveRefusalLeavesTheWaitingRequestDecidable(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.stateRoot(), "work", "skill-loads")); !os.IsNotExist(err) {
 		t.Fatal("claim or refusal created Skill load state", err)
 	}
-	loaded, err := f.child(ctx, f.peer, "--config", f.config, "skill", "load", req.ID).Output()
+	loaded, err := f.child(ctx, f.peer, "skill", "load", req.ID).Output()
 	archive := filepath.Join(f.box("peer", "read"), req.ID+".md")
 	if err != nil || !bytes.Contains(loaded, []byte(archive)) || readProtocolArchive(t, archive).ID != req.ID {
 		t.Fatal("load did not release the request archive", string(loaded), err)
@@ -169,7 +169,7 @@ func TestDeclineWithShortReasonStillWorks(t *testing.T) {
 	req := f.waitRequest()
 	operation := approvalFixtureOperation(t, req)
 	f.claimRequest(req)
-	decision, err := f.run(f.peer, "", "decline", "--config", f.config, "--to", req.ID, "--reason", "no")
+	decision, err := f.run(f.peer, "", "decline", "--to", req.ID, "--reason", "no")
 	if err != nil || !decision.Success {
 		t.Fatal("short decline refused", decision, err)
 	}
@@ -258,6 +258,9 @@ func assertDecisionTargets(t *testing.T, diagnostic, expected, rejected string) 
 		t.Fatal("missing, unexpected or malformed decision suggestion", diagnostic)
 	}
 	for _, match := range matches {
+		if strings.Contains(match[0], "--config") {
+			t.Fatal("suggestion includes an obsolete configuration override", diagnostic)
+		}
 		if match[1] != expected || (rejected != "" && strings.Contains(match[0], rejected)) {
 			t.Fatal("suggestion includes an unverified ID", diagnostic)
 		}

@@ -1,8 +1,8 @@
 # launch-agents — expand one explicit agent-team preset, then exit
 
 ```sh
-panepals launch-agents <preset> [--config /absolute/panepals.md] [--dry-run]
-panepals launch-agents --list [--config /absolute/panepals.md]
+panepals launch-agents <preset> [--dry-run]
+panepals launch-agents --list
 ```
 
 YAML presets contain ordered columns. Agent panes have existing role/command
@@ -11,6 +11,11 @@ an ordinary interactive shell. It is not a mail recipient. All presets are
 validated before tmux mutation. --list and --dry-run are inert: no commands,
 tmux creation, state registration or persistent logs. Commands are explicit
 user shell source, not words to split or message policy.
+
+Each agent pane gets a pane-local `@panepals_role` from the preset's `role`.
+A display title change preserves that role. Title-only panes get no option.
+Without an option, discovery uses the pane title. Within a session and
+workspace, the lowest numeric live pane ID for each role wins.
 
 Launch uses the current working directory and the server in `TMUX`. The
 directory must resolve within `HOME`. From a verified `TMUX_PANE`, it creates a
@@ -34,14 +39,8 @@ shell. A custom command that uses `exec` or `exit` can replace or end it.
 A title-only pane receives no command. See `help launching` for startup
 requirements and YAML quoting.
 
-With a custom file, new consoles inherit PANEPALS_CONFIG as its absolute
-routing/policy selection. With the builtin team, it is explicitly empty and
-XDG_CONFIG_HOME retains the selected automatic location, overriding stale server
-values without creating a default file. Operational CLI precedence is explicit
---config, this inherited
-selection, then the normal XDG/HOME default. Commands which clear inherited
-environment must preserve it or pass --config. Both status getters remain
-cache-only and ignore configuration selection. No generated config is needed.
+All consoles use the same XDG configuration directory as the launcher.
+If the shared file is absent, PanePals uses the built-in team.
 
 There is no initial role message, PING, synthetic mail, supervisor or respawn
 loop. For role panes, `started` reports that tmux accepted the initial input.

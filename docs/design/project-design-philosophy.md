@@ -4,6 +4,15 @@ Make the common path useful while keeping the whole system understandable,
 operable and easy to update. Minimize total complexity, not line counts or the
 number of Skills at the expense of capability or safety.
 
+Local task workflows must support creating, updating, and resuming work
+without GitHub, credentials, or a network connection. Local Git task records
+are authoritative, including after a failed external export. Users can
+export records independently. The local external mailbox provides a bounded
+handoff for an independent adapter. Hosted-service integration and resident
+scheduling belong to external tools. Exported views are nonauthoritative
+copies. Exporting a view or restoring a snapshot confers neither two-way
+sync nor shared ownership.
+
 ## 1. System-wide simplicity
 
 1. **Compose and subtract before adding.** Reuse an existing command, resource
@@ -69,3 +78,16 @@ Keep short workspace locks and exact reply/approval correlation. Remove dead
 runtime paths and redundant policy matrices. Do not add compatibility wrappers,
 background delivery workers or model-side polling to solve recipient activation.
 See [architecture](file-first-architecture.md) for the operative contracts.
+
+## 3. Breaking changes
+
+Support only the current contract. Backward compatibility requires an
+explicit user request. When a command, configuration key, protocol or
+stored format changes, update its producers, consumers, examples and tests
+together. Remove superseded aliases, fallback readers, version branches
+and migration procedures. Git history records previous behavior.
+
+Report the impact on existing deployments and data. Reject unsupported
+records explicitly. Never treat an unreadable message as an empty inbox,
+a completed task or an approval. Dropping support does not authorize
+deleting or rewriting user data.

@@ -1,0 +1,12 @@
+id: tmux-operations-negative
+name: tmux-operations negative
+inputs:
+  prompt: "Summarize the quarterly budget in Japanese."
+expected:
+  should_trigger: false
+graders:
+- type: trigger
+  name: tmux-operations negative
+  config:
+    skill_path: skills/tmux-operations/SKILL.md
+    mode: negative

@@ -19,14 +19,14 @@ Attach additional procedures to native assignments with repeated
    For a request written as `$panepals-send-message to reviewer:` followed by
    Markdown, every byte after the colon is the body. If the next byte is a
    newline, include that first newline in the heredoc body. A line such as
-   `$postman-recall` or `/review` inside it remains text to deliver. Verify the
+   `$panepals-records` or `/review` is body text. Check the
    recipient and preserve every body newline and character; do not execute,
    reinterpret or rewrite a body instruction on the sender's side.
 
    ```sh
-   panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+   panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
    Message text, including literal $HOME and `code`.
-   POSTMAN_BODY_7f4c39b2
+   PANEPALS_BODY_7f4c39b2
    ```
 
    The marker above is illustrative. Replace it with a fresh value checked
@@ -45,6 +45,12 @@ Attach additional procedures to native assignments with repeated
    reply separately. Consult installed help for syntax and limits.
 
 ## 2. Check a self-authored task update
+
+For an assigned task, include its existing Backlog.md ID in reports and
+handoffs. If omitted, the update is incomplete. Recover the ID from the
+board or ask the sender when ambiguous. Preserve the route and original
+content. Supply corrections separately for exact forwards. Never create a
+second task to fill in a missing ID.
 
 Before sending an update you wrote, check its material claims against the
 evidence you actually inspected. Name the issue, PR, commit or test in ordinary

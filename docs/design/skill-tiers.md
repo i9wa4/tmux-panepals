@@ -20,3 +20,5 @@ the receiving role.
   requests.
 - `create-pr-review-comment`: draft Japanese GitHub review comments for a pull
   request.
+- `backlog-md`: track and review shared tasks in Backlog.md.
+- `tmux-operations`: inspect existing panes and monitor running commands.

@@ -11,6 +11,8 @@ ships with the binary. Procedures live in installed Skill packages. See
 | Command                    | Purpose                                                      |
 | -------------------------- | ------------------------------------------------------------ |
 | `launch-agents`            | Explicitly create one preset team in a new window or session |
+| `save-roles FILE`          | Append pane roles to a fresh tmux-resurrect snapshot         |
+| `restore-roles FILE`       | Apply roles to matching panes before process restore         |
 | `get-status --refresh`     | Collect one finite shared server snapshot                    |
 | `get-status`               | Read the saved explicit-server JSON snapshot                 |
 | `get-status --oneline`     | Render the same saved server snapshot as one human line      |
@@ -29,12 +31,10 @@ credentials, extraction or runtime mutation. `help <name>` and
 `help <name> <ref>` also read embedded workflows and references; the consumer's
 Skill manager owns installation and updates. See `panepals help skills`.
 
-Operational commands accept `--config <absolute-panepals.md>` and `--help`.
-Without an explicit override, the inherited absolute
-`PANEPALS_CONFIG` selection takes precedence over
+Operational commands accept `--help` and use the shared file at
 `$XDG_CONFIG_HOME/panepals/panepals.md`, or
 `$HOME/.config/panepals/panepals.md` when XDG_CONFIG_HOME is unset.
-The top-level `--config` selects the same configuration. Relative or duplicate
+Duplicate
 options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
@@ -45,8 +45,7 @@ See `panepals help external` for the adapter protocol.
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
 server context and no pane, the workspace and preset determine a dedicated
 session name. `--dry-run` previews the directory, socket, placement and layout.
-`launch-agents --list` lists validated presets. An absolute `--config` selects
-a custom configuration. See
+`launch-agents --list` lists validated presets. See
 `panepals help launching` for exact selection, shell initialization,
 config inheritance, native ownership, partial starts, and cleanup. It never
 injects initial mail or supervises consoles. Other commands never invoke it.
@@ -81,7 +80,8 @@ or durable identity. `as_of` is when mail facts were aggregated; it is not a
 capture timestamp.
 Missing or unverifiable values are `null` with a useful reason, never invented
 zero counts. A failed supplemental observation does not undo a committed send,
-claim, decision or completed command.
+claim, decision or completed command. Check `success`, the message ID, the
+claim path or `executed` before considering any retry.
 
 ## 2. Common node summary
 
@@ -148,8 +148,7 @@ bar.
 
 All three commands require explicit `TMUX=absolute-socket,PID,index`; PID 0 is
 unknown. Split at the last two commas. A known PID mismatch is rejected. They
-need no role/TMUX_PANE. `--config` is accepted but not read and cannot select
-server membership. Configuration attribution comes from provenance saved in
+need no role/TMUX_PANE. Configuration attribution comes from provenance saved in
 verified normal operations, with conflicting/changed inputs explicitly unknown.
 
 The versioned document has `server`, `started_at`, `as_of`, `coverage` and
@@ -269,9 +268,9 @@ most 256 entries/32 KiB, durable intents at most 60 KiB and complete archives at
 most 64 KiB. Exceeding a bound fails rather than truncating role instructions.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Please check the change and reply with the result.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 For every send, choose a fresh quoted delimiter absent as a complete body
@@ -284,13 +283,20 @@ A claimed original reply-required request ID replies to that request's exact
 sender and return route; the CLI recovers correlation from its read archive and
 receipt. An ordinary reply's message ID is rejected as a reply target. To
 continue after an ordinary reply, send a fresh request to a configured node.
+Cross-session exact replies use the archived session names. After a complete
+native lookup that finds no session under the archived sender name, the CLI
+reports that escaped name and stops before publication. A tmux server restart
+begins a new incarnation, so a native session ID alone cannot establish
+continuity across a restart. See `panepals help send-heredoc` for recovery
+steps.
+
 An exact reply creates no new obligation. Mid-task questions are new
 node-addressed requests and leave the original obligation open.
 
 ```sh
-panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'POSTMAN_BODY_a9d2e806'
+panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'PANEPALS_BODY_a9d2e806'
 The check is complete.
-POSTMAN_BODY_a9d2e806
+PANEPALS_BODY_a9d2e806
 ```
 
 Comma-separated claimed original reply-required request IDs create one combined
@@ -386,9 +392,9 @@ matching source line ends the heredoc early and can execute following lines
 in your shell outside PanePals' approval boundary.
 
 ```sh
-panepals execute-heredoc --reason 'Check the change for regressions' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --reason 'Check the change for regressions' <<'PANEPALS_COMMAND_EXAMPLE'
 go test ./...
-POSTMAN_COMMAND_EXAMPLE
+PANEPALS_COMMAND_EXAMPLE
 ```
 
 Source is literal quoted heredoc stdin; --command is removed. The source,
@@ -472,18 +478,18 @@ replacement, change clocks and retained history. Shell tests cover real Bash/Zsh
 startup, aliases/functions, first-prompt hooks, approved direnv/project PATH and
 streams.
 
-`TestNotificationDrivenTerminalAgents` and `nix run .#notification-smoke` use
+`TestNotificationDrivenTerminalAgents` and `nix run '.#notification-smoke'` use
 the same twenty-case deterministic fixture, including four senders submitting
 eight simultaneous requests to one approver. The receiver alone runs POP, reads
 the archive and replies. Additional cases preserve the production-shaped
 numbered Markdown configuration. Optional real Codex TUI checks replace model
 decisions with a local fixed-response server; production never uses that API.
 
-Required integrated checks are `go test ./...`, `nix flake check`, `nix build`,
-Go linting and skill validation. See the PR's validation results and CI for the
-exact tested revision and platform evidence. Claude model behavior is not
-asserted by terminal fixtures, and screen observations never prove
-comprehension.
+Required integrated checks are `go test ./... -timeout=15m`, `nix flake check`,
+`nix build`, Go linting and skill validation. See the PR's validation results
+and CI for the exact tested revision and platform evidence. Claude model
+behavior is not asserted by terminal fixtures, and screen observations never
+prove comprehension.
 
 ## 10. Complete interface and logging inventory
 
@@ -505,7 +511,6 @@ main interface before this change; removed syntax is intentionally rejected.
 | `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin                    | Exact multiline source, cwd and initialized shell form one reviewable request            |
 | `approve`, `decline`                                                         | Add fixed actions with `--to` and `--reason`                         | Approvers choose one action without JSON/code copies or boolean ambiguity                |
 | Decision/helper stdin                                                        | Reject nonempty stdin                                                | Reasons and target are explicit flags; source is never copied by the approver            |
-| `--config`                                                                   | Keep one absolute override, before or after the command              | Operators/fixtures need explicit topology; defaults are cwd-independent                  |
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
 | `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
 | `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; Skills use configured roots                 |
@@ -520,7 +525,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                               | Use an external scheduler for recurring tasks                                            |
 | Unused related capture-registration ledger                                   | Remove dormant code                                                  | Deferred state-machine work must not masquerade as current authority                     |
 | Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action               | Preserve reusable parsing without coupling mail/notification to a model                  |
-| `nix run .#notification-smoke` and Python smoke options                      | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
+| `nix run '.#notification-smoke'` and Python smoke options                    | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
 | Nix update-toolchain, skill-check/publish and release helpers                | Keep explicit development/release tools                              | They do not add PanePals operational commands; publishing remains user/release-owned     |
 
 ### 10.2. Outputs
@@ -679,7 +684,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_screen_change_at": null
   },
   "markdown_absolute_path": "/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md",
-  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Own required responses remain (self.inbound_count), including unread requests. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
+  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Received requests lack exact reply references (self.inbound_count), including unread requests. Answers sent separately may already cover the work. Check before acting. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
 }
 ```
 
@@ -725,7 +730,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_capture_at": null,
     "last_screen_change_at": null
   },
-  "instruction": "Sent requests await responses (self.outbound_count). Wait for a genuine reply while continuing any other work; do not resend, request status, or poll merely to clear this count.",
+  "instruction": "Sent requests lack exact reply references (self.outbound_count). A separate answer may already exist. Wait for a genuine reply only where still needed and continue independent work; do not resend, request status, or poll merely to clear this count.",
   "notification": {
     "status": "unknown",
     "pane": "%2",
@@ -842,6 +847,9 @@ node fields in §2 and configuration attribution defined in the server contract.
 ```
 
 ### 11.9. Successful POP with unavailable supplemental mail facts
+
+Even if stderr also warns of a refresh timeout, read the returned archive.
+A null unread count gives no reason to POP again.
 
 ```json
 {

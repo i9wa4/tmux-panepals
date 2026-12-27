@@ -4,7 +4,7 @@
 panepals approve --to <POP'd-request-id> --reason '<what you checked and why it is allowed>'
 ```
 
-Optional: `--config <absolute-path>`. No stdin, positional arguments, boolean
+No stdin, positional arguments, boolean
 decision flags or command copy. Read the complete archived request first.
 Only the configured approver can decide its own POP'd execution request.
 

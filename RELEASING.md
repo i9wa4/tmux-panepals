@@ -26,7 +26,7 @@ or `gh skill publish skills --dry-run`.
    nix flake check
    nix build
    nix run '.#skill-check'
-   nix develop .#cd --command goreleaser check
+   nix develop '.#cd' --command goreleaser check
    ```
 
 3. Check for local changes after the checks.
@@ -102,3 +102,6 @@ After release, confirm install discovery works:
 ```bash
 gh skill preview i9wa4/tmux-panepals panepals-send-message@vX.Y.Z
 ```
+
+[nix-overlay](https://github.com/i9wa4/nix-overlay) checks stable releases
+daily. Its update PR pins the binaries and the same tag's commit for Skills.

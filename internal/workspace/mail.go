@@ -636,7 +636,7 @@ func (m Mail) Claim(ctx context.Context, rt Runtime, selected string) (*Claimed,
 		if err := m.begin(ws, tx); err != nil {
 			return err
 		}
-		name, err := ReadableName(s.Root)
+		name, err := Name(s.Root)
 		if err != nil {
 			return err
 		}
