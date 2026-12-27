@@ -1,17 +1,17 @@
 {
-  "version": "0.28.1",
+  "version": "0.28.2",
   "assets": {
     "aarch64-darwin": {
       "platform": "darwin_arm64",
-      "sha256": "951e66625207b16f11864bd58063d6c3f7e169bfa46f4af8d594953b2d516bcf"
+      "sha256": "05826da8ac012cc0627e9c5e135e8c3d0dbeecbd5ca8309d2bb290bc8d4c6ff9"
     },
     "aarch64-linux": {
       "platform": "linux_arm64",
-      "sha256": "6c0218f0b001436798a5bd95f5581fa92b1b69cadf49d3f95d10286d1f976a14"
+      "sha256": "35b3048c0749483482e321e94f04da01135070243183f28acd48cb9ebafc50e3"
     },
     "x86_64-linux": {
       "platform": "linux_amd64",
-      "sha256": "052a8c4720e37d7476e1a78398e28ea0f2ce526a5c8a7a642030238fe865ce4a"
+      "sha256": "af267a0d00fa25559a3a49058e16329f17192e018c6e5d8887b7799306fb2d87"
     }
   }
 }
