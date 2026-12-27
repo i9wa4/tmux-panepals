@@ -154,8 +154,8 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 		if sessionID != origin.Caller.Owner.Session || root != origin.Root {
 			var scope *StatusScope
 			var roles []string
-			saved, scope, roles, err = s.readStatusAttribution(ctx, root,
-				Owner{Server: origin.Caller.Owner.Server, Incarnation: origin.Caller.Owner.Incarnation, Session: sessionID}, native)
+			saved, scope, roles, err = s.readAttribution(ctx, root,
+				Owner{Server: origin.Caller.Owner.Server, Incarnation: origin.Caller.Owner.Incarnation, Session: sessionID}, native, true)
 			if errors.Is(err, errUnregisteredWorkspace) {
 				if root == targetRoot {
 					return nil, ErrUnknown // An addressed interface must be registered.
@@ -195,7 +195,13 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			continue
 		}
 		if sessionID != origin.Caller.Owner.Session || root != origin.Root {
-			if !slices.Contains(saved.Bindings, selected) {
+			if !sameServer(saved.Owner, selected.Owner) {
+				// After restart a matching title alone cannot register a new endpoint.
+				explicit, err := tmuxOutput(ctx, t.Socket, "show-options", "-pqv", "-t", selected.Owner.Pane, "@panepals_role")
+				if err != nil || strings.TrimSuffix(explicit, "\n") != role {
+					return nil, ErrUnknown
+				}
+			} else if !slices.Contains(saved.Bindings, selected) {
 				return nil, ErrUnknown
 			}
 		}
