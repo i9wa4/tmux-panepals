@@ -36,21 +36,9 @@ func TestWorkspaceTopologyPathXDGRejectsOverrides(t *testing.T) {
 	if _, err := newWorkspaceFlags("pop").parse([]string{"--config", explicit}); err == nil {
 		t.Fatal("removed --config accepted")
 	}
-	if _, err := newWorkspaceFlags("pop").parse([]string{"--config", explicit, "--postman-md", explicit}); err == nil {
-		t.Fatal("removed alias accepted")
-	}
-	if _, err := newWorkspaceFlags("pop").parse([]string{"--config", explicit, "--config", explicit}); err == nil {
-		t.Fatal("duplicate config accepted")
-	}
-	if _, err := newWorkspaceFlags("pop").parse([]string{"--config", "relative.md"}); err == nil {
-		t.Fatal("relative explicit path accepted")
-	}
 	t.Setenv("XDG_CONFIG_HOME", "relative-xdg")
 	if _, err := newWorkspaceFlags("pop").parse(nil); err == nil {
 		t.Fatal("relative XDG directory accepted")
-	}
-	if _, err := newWorkspaceFlags("pop").parse([]string{"--config", explicit}); err == nil {
-		t.Fatal("removed --config accepted")
 	}
 }
 
