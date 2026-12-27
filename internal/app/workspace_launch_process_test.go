@@ -155,23 +155,19 @@ func launchShellWord(value string) string {
 
 func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	parentConfig := f.config
-	if err := os.WriteFile(parentConfig, []byte("---\ninterface_node: worker\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n## `worker`\nWorker\n## `peer`\nPeer\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	childRoot := filepath.Join(f.home, "work", "child")
 	if err := os.MkdirAll(childRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	childConfig := filepath.Join(f.home, "preset-child.md")
-	childSource := "---\ninterface_node: messenger\npresets:\n  child:\n    columns:\n      - panes:\n          - role: messenger\n            command: 'exec sleep 120'\n---\n## `edges`\n```mermaid\ngraph LR\nmessenger --- helper\n```\n## `messenger`\nMessenger\n## `helper`\nHelper\n"
+	childConfig := f.config
+	childSource := "---\ninterface_node: worker\npresets:\n  child:\n    columns:\n      - panes:\n          - role: worker\n            command: 'exec sleep 120'\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- helper\n```\n## `worker`\nWorker\n## `helper`\nHelper\n"
 	if err := os.WriteFile(childConfig, []byte(childSource), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if result, err := f.withXDG(parentConfig).run(f.worker, "", "pop"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, "", "pop"); err != nil || !result.Success {
 		t.Fatal("parent registration", result, err)
 	}
-	launched, err := launchCLI(t, f, "", childRoot, f.withXDG(childConfig).config, "launch-agents", "child")
+	launched, err := launchCLI(t, f, "", childRoot, childConfig, "launch-agents", "child")
 	if err != nil || !launched.Success || len(launched.Launch.Panes) != 1 {
 		t.Fatal("child launch", launched, err)
 	}
@@ -182,10 +178,10 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 	// No recipient POP, refresh or warm-up send before the first real task.
 	f.tmux("select-pane", "-t", child, "-T", "editing docs")
 	requestBody := "preset child task\n"
-	if result, err := f.withXDG(parentConfig).run(f.worker, requestBody, "send-heredoc", "--to", launched.Launch.Session+":messenger"); err != nil || !result.Success {
+	if result, err := f.run(f.worker, requestBody, "send-heredoc", "--to", launched.Launch.Session+":worker"); err != nil || !result.Success {
 		t.Fatal("first parent task", result, err)
 	}
-	pop, err := f.withXDG(childConfig).run(child, "", "pop")
+	pop, err := f.run(child, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("child POP", pop, err)
 	}
@@ -194,14 +190,14 @@ func TestPresetChildDirectoryFirstTaskAndExactReply(t *testing.T) {
 		t.Fatal("complete child archive", err)
 	}
 	request := readProtocolArchive(t, *pop.MarkdownPath)
-	if request.From != "worker" || request.To != "messenger" || request.FromSession != "work" || request.ToSession != launched.Launch.Session {
+	if request.From != "worker" || request.To != "worker" || request.FromSession != "work" || request.ToSession != launched.Launch.Session {
 		t.Fatal(request)
 	}
 	answerBody := "preset child answer\n"
-	if result, err := f.withXDG(childConfig).run(child, answerBody, "send-heredoc", "--to", request.ID); err != nil || !result.Success {
+	if result, err := f.run(child, answerBody, "send-heredoc", "--to", request.ID); err != nil || !result.Success {
 		t.Fatal("child exact reply", result, err)
 	}
-	pop, err = f.withXDG(parentConfig).run(f.worker, "", "pop")
+	pop, err = f.run(f.worker, "", "pop")
 	if err != nil || !pop.Success || pop.MarkdownPath == nil {
 		t.Fatal("parent POP", pop, err)
 	}

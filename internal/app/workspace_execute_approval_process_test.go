@@ -132,23 +132,6 @@ func (f *publicApprovalFixture) tmux(args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// Give a test CLI its own XDG home. Keep the path stable across invocations.
-func (f *publicApprovalFixture) withXDG(path string) *publicApprovalFixture {
-	f.t.Helper()
-	if path == f.config {
-		return f
-	}
-	copy := *f
-	copy.config = filepath.Join(path+".xdg", "panepals", "panepals.md")
-	if err := os.MkdirAll(filepath.Dir(copy.config), 0o700); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := os.Symlink(path, copy.config); err != nil && !os.IsExist(err) {
-		f.t.Fatal(err)
-	}
-	return &copy
-}
-
 func (f *publicApprovalFixture) child(ctx context.Context, pane string, args ...string) *exec.Cmd {
 	f.t.Helper()
 	raw, err := json.Marshal(args)

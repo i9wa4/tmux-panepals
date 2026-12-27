@@ -161,8 +161,7 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 		var saved runtimeRecord
 		if legacyPeer {
 			var scope *StatusScope
-			var roles []string
-			saved, scope, roles, err = s.readStatusAttribution(ctx, root,
+			saved, scope, _, err = s.readStatusAttribution(ctx, root,
 				Owner{Server: origin.Caller.Owner.Server, Incarnation: origin.Caller.Owner.Incarnation, Session: sessionID}, native)
 			if errors.Is(err, errUnregisteredWorkspace) {
 				if root == targetRoot {
@@ -185,11 +184,10 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 			if targetRoot != "" && errors.Is(err, errRegisteredConfigChanged) {
 				return nil, fmt.Errorf("addressed native route has %w; run panepals pop in that live role pane to refresh its registration, then retry", err)
 			}
-			if err != nil || scope == nil || !binding.ValidateNodeName(scope.Interface) {
+			if err != nil || scope == nil || scope.Interface != sourceRole || scope.Fingerprint != t.ConfigFingerprint ||
+				scope.Config != t.ConfigPath || scope.Builtin != t.BuiltinConfig {
 				return nil, ErrUnknown
 			}
-			role = scope.Interface
-			peer.Roles, peer.ConfigPath, peer.BuiltinConfig, peer.ConfigFingerprint = roles, scope.Config, scope.Builtin, scope.Fingerprint
 		}
 		var selected Binding
 		for _, candidate := range native {
