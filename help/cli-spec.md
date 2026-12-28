@@ -23,7 +23,7 @@ ships with the binary. Procedures live in installed Skill packages. See
 | `approve`                  | Send approval for one claimed execution request              |
 | `decline`                  | Send rejection for one claimed execution request             |
 | `help [topic [reference]]` | Explain commands without initializing workspace state        |
-| `version`                  | Print name, version and commit as JSON                       |
+| `version`                  | Print one build version line                                 |
 | `skill [name [reference]]` | Read an installed Skill or reference                         |
 
 `help` and command help read Markdown directly without configuration, tmux,
@@ -67,21 +67,20 @@ recovering earlier mail. Unknown ownership never grants permission to mutate or
 execute. No daemon startup, registration, model API or recurring POP loop is
 required.
 
-Except for Markdown help, execution's child streams and
-the human `get-status --oneline` view,
-outputs are JSON. Canonical timestamp fields (`as_of`, saved status, IDs and
-archive paths) remain UTC RFC3339 and timezone-independent. Operational mail,
-execution and external-channel JSON also carries `display_as_of` in the
-machine-local timezone with a numeric UTC offset; it represents the same
-instant as `as_of`. A claimed POP additionally carries `display_created_at`
-for the claimed archive’s validated creation instant. An empty POP has no
-message display time. Display fields are for people, never sorting, correlation
-or durable identity. `as_of` is when mail facts were aggregated; it is not a
-capture timestamp.
-Missing or unverifiable values are `null` with a useful reason, never invented
-zero counts. A failed supplemental observation does not undo a committed send,
-claim, decision or completed command. Check `success`, the message ID, the
-claim path or `executed` before considering any retry.
+Operational outputs are JSON. Markdown help, `get-status --oneline` and the two
+version forms use text. Execution child streams preserve their raw bytes.
+Canonical timestamp fields (`as_of`, saved status, IDs and archive paths) remain
+UTC RFC3339 and timezone-independent. Operational mail, execution and
+external-channel JSON also carries `display_as_of` in the machine-local timezone
+with a numeric UTC offset; it represents the same instant as `as_of`. A claimed
+POP additionally carries `display_created_at` for the claimed archive’s
+validated creation instant. An empty POP has no message display time. Display
+fields are for people, never sorting, correlation or durable identity. `as_of`
+is when mail facts were aggregated; it is not a capture timestamp. Missing or
+unverifiable values are `null` with a useful reason, never invented zero counts.
+A failed supplemental observation does not undo a committed send, claim,
+decision or completed command. Check `success`, the message ID, the claim path
+or `executed` before considering any retry.
 
 ## 2. Common node summary
 
@@ -507,7 +506,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
 | `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
 | `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; Skills use configured roots                 |
-| `version`, top-level `--version`                                             | Keep compact name/version/commit JSON                                | Operators need the actual installed revision                                             |
+| `version`, top-level `--version`                                             | Print one human-readable version line                                | Development builds show the short revision when available                                |
 | Bare executable                                                              | Keep usage display, no mutation                                      | No implicit startup operation                                                            |
 | Duplicate/unknown flags and extra positionals                                | Reject before mail publication/execution                             | No last-value-wins decisions or hidden compatibility branches                            |
 | HOME and XDG_CONFIG_HOME                                                     | Keep absolute, canonical ownership/config sources                    | Agents/operators use normal XDG layout; relative values fail                             |
@@ -557,7 +556,7 @@ boundaries, privacy, limits and measured cost.
 
 | Destination                                                                    | Purpose, audience and decision                                                                                                                                                |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| stdout, operational CLI                                                        | One compact JSON result for agents, except the human get-status --oneline view; no banners, raw mail or debug prose                                                           |
+| stdout, operational CLI                                                        | Compact JSON for agents. Version and get-status --oneline are text. No banners, raw mail or debug prose.                                                                      |
 | stdout, execution child                                                        | Exact child stream for user pipelines; no PanePals prose                                                                                                                      |
 | stderr, execution                                                              | Exact child stream plus short waiting notice and final JSON line; add only a necessary line boundary                                                                          |
 | stderr, global/help/output errors                                              | One human diagnostic when structured output cannot be emitted or parsing is global; no duplicate emoji/error line after JSON                                                  |
