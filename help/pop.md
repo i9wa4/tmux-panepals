@@ -37,6 +37,13 @@ path and a durable matching .pop.json receipt. The path remains valid after
 claim; failed stdout cannot resurrect delivery. Known positive inbound
 obligations may still produce response guidance on empty or failed POP.
 
+Run `panepals pop` by itself. Keep its short JSON separate from longer
+tool output. If caller output hides a committed claim's ID or archive path,
+use only the exact matching `.pop.json` receipt in your verified own `read`
+directory to recover the ID and locate the archive. Follow the same claim's
+Skill and direct archive-reading instructions. If the receipt cannot be
+matched, leave the claim unresolved. Do not guess or claim again to recover it.
+
 A truncated view, summary, notification or metadata cannot replace the complete
 archive. Read through EOF before acting on the message. Each message includes
 the common recipient instructions so role, routing, and reply rules travel with
