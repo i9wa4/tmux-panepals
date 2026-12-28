@@ -31,3 +31,6 @@ Preserve requests and corrections with source, route, time and wording.
 Changed criteria invalidate prior submissions. Follow the
 [review loop](references/review-loop.md) for submission, return and
 acceptance. Only a decision bound to a submission proves acceptance.
+
+For an assigned handover, use the
+[assignment readback](references/assignment-readback.md).
