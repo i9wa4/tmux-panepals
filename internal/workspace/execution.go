@@ -464,7 +464,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 				return fail("unavailable", err)
 			}
 			defer func() {
-				defer waiter.Close()
+				defer func() { _ = waiter.Close() }()
 				if terminalAuditSaved && exactDecision != nil {
 					_ = e.Mail.retireExecutionWaiter(ctx, pinned, waiter, req, *exactDecision, result)
 				}

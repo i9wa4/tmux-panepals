@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"time"
 
 	"github.com/i9wa4/tmux-panepals/internal/diagnostic"
@@ -21,7 +22,7 @@ func invocationDiagnostic(command string) *diagnostic.Recorder {
 func (c *workspaceCommand) attachDiagnostic(ctx context.Context, r *diagnostic.Recorder) {
 	c.trace = r
 	c.mail.Diagnostics = r
-	if r == nil || r.Failed() {
+	if r == nil || r.Failed() || os.Getenv("PANEPALS_INVOCATION_DIAGNOSTICS") != "1" {
 		return
 	}
 	span := r.Start("diagnostic_destination")

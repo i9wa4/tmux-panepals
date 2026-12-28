@@ -249,13 +249,13 @@ func (m Mail) retireExecutionWaiter(ctx context.Context, rt Runtime, owner *os.F
 		if err != nil {
 			return err
 		}
-		defer dir.Close()
+		defer func() { _ = dir.Close() }()
 		name := request.ID + ".json"
 		probe, err := dir.OpenFile(name, os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return err
 		}
-		defer probe.Close()
+		defer func() { _ = probe.Close() }()
 		current, err := probe.Stat()
 		if err != nil || !privateInfo(current, false) || !os.SameFile(ownerInfo, current) ||
 			!errors.Is(syscall.Flock(int(probe.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK) {
@@ -277,7 +277,7 @@ func (m Mail) retireExecutionWaiter(ctx context.Context, rt Runtime, owner *os.F
 		if err != nil {
 			return err
 		}
-		defer read.Close()
+		defer func() { _ = read.Close() }()
 		archived, err := readMessage(read, reply.ID+".md")
 		var receipt ClaimReceipt
 		if err != nil || !sameMessage(archived, reply) || readJSON(read, reply.ID+".pop.json", &receipt) != nil ||
@@ -288,7 +288,7 @@ func (m Mail) retireExecutionWaiter(ctx context.Context, rt Runtime, owner *os.F
 		if err != nil {
 			return err
 		}
-		defer box.Close()
+		defer func() { _ = box.Close() }()
 		var saved ExecutionResult
 		if err := readJSON(box, result.OperationID+".json", &saved); err != nil {
 			return err
