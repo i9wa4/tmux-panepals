@@ -112,7 +112,7 @@ type StatusCapture struct {
 	At          string  `json:"at"`
 	ChangedAt   *string `json:"changed_at"`
 	Fingerprint string  `json:"fingerprint"`
-	File        string  `json:"file"`
+	File        string  `json:"file,omitempty"` // Legacy version 1 snapshots only.
 }
 
 // Scope is saved configuration attribution, not permission to manage/send/read.
@@ -240,8 +240,11 @@ func decodeStatus(raw []byte, server ServerContext) (ServerStatus, error) {
 				if pane.Capture != nil {
 					c := pane.Capture
 					at, e := time.Parse(time.RFC3339Nano, c.At)
-					if e != nil || !strings.HasPrefix(c.Fingerprint, "sha256:") || len(c.Fingerprint) != 71 || filepath.Base(c.File) != c.File || !strings.HasSuffix(c.File, ".json") {
+					if e != nil || !strings.HasPrefix(c.Fingerprint, "sha256:") || len(c.Fingerprint) != 71 {
 						return value, errors.New("invalid saved capture")
+					}
+					if c.File != "" && (filepath.Base(c.File) != c.File || !strings.HasSuffix(c.File, ".json")) {
+						return value, errors.New("invalid saved capture filename")
 					}
 					if c.ChangedAt != nil {
 						changed, e := time.Parse(time.RFC3339Nano, *c.ChangedAt)

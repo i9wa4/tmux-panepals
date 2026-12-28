@@ -378,7 +378,7 @@ Busy skips immediately. Primary operation success, IDs, recovery and verified
 operation-local self remain authoritative even if observation fails.
 Notification confirmation still uses synchronous live recipient-only safety
 captures; it never uses the cache or waits for its lock. See §3's contract for
-cadence, coverage, raw history retention, limits and exact call sites.
+cadence, coverage, capture fingerprints, limits and exact call sites.
 Logs/snapshots remain until manually deleted; no automatic expiry or pruning
 occurs.
 
@@ -466,7 +466,7 @@ combined replies, read-only status, claim concurrency and lost stdout,
 unavailable interfaces, capture failure, exact approval decisions, cancellation,
 reviewer loss, late decisions and independent repeated execution. Session tests
 cover all-window native text, unconfigured panes, linked-window exclusion,
-replacement, change clocks and retained history. Shell tests cover real Bash/Zsh
+replacement, change clocks and legacy history. Shell tests cover real Bash/Zsh
 startup, aliases/functions, first-prompt hooks, approved direnv/project PATH and
 streams.
 
@@ -569,7 +569,7 @@ boundaries, privacy, limits and measured cost.
 | `runtime/notices/*.json`                                                       | Per-message input attempt/receipt prevents replay; accepted/unknown are separate from POP                                                                                     |
 | `runtime/notice-locks/*`, `runtime/input-guards/*`                             | Historical only: retained untouched, never read/written or used to block current notification input                                                                           |
 | `runtime/observations/s-*.json`                                                | Immutable native text and coverage, private; no role/model identity invention                                                                                                 |
-| `runtime/observations/index.json`, capture lock                                | Historical files retained; no current writer; server %status snapshot/history replaces them                                                                                   |
+| `runtime/observations/index.json`, capture lock                                | Historical files retained; no current writer; server %status snapshot replaces them                                                                                           |
 | `agents/*/executions/<operation>.json`                                         | Minimal invocation, pinned parties, decision and outcome; never a reusable grant or automatic retry                                                                           |
 | `agents/<verified-node>/logs/YYYY-MM-DD/inv-<random-id>.jsonl`                 | Versioned timing/outcome/correlation diagnostics; invocation UTC start-date partition, 0700/0600, no expiry, no content/stream copies; recording failures never grant retries |
 | execution `decisions/` and `waiters/`                                          | Immutable reserved choice and exact waiter metadata; waiter authority additionally requires its live OS lock                                                                  |
