@@ -39,7 +39,26 @@ Task edits commit themselves. Commit by hand only what Backlog.md does not
 
 ## 4. Revision binding
 
-A decision names the task and the submitted hash. Compare the hash with the task
+Read the current revision with task, draft, document or decision view before
+replacing content. Pass that value as `--revision` on the edit. Without the
+flag, the CLI can overwrite newer text. A stale token causes the CLI to
+refuse the write. Reread the record and check the intended change against
+the new content before deciding whether to retry.
+
+Read the current holder before assigning a task. If the CLI requires a
+`--take-over` confirmation, including when the requested assignee already
+holds the task, review the printed holder and obtain applicable authority
+before confirming the transfer.
+
+For documents, `backlog doc view <id> --json` returns schema 3,
+`kind: document-view`, and `document.revision`. Then use
+`backlog doc edit <id> --content "<updated text>" --revision <revision>`.
+The edit prints text. Verify the persisted body with a new document view.
+For a nested ordinary Markdown file, use its exact `./` path under the
+configured document folder. Use the document ID for a managed record.
+
+Use the Git commit of a submission for acceptance. A decision names the task
+and the submitted hash. Compare the hash with the task
 file's latest commit (`git log -1 --format=%H -- "<task file>"`). A stale or
 duplicate decision after an edit, title change, return, reassignment or reopen
 differs and is rejected. Commits that touch other tasks do not matter.

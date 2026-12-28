@@ -19,11 +19,12 @@ Share one local Git board at `$HOME/backlog` per trust boundary. Use one
 working tree on `main`. Keep the internal loop offline. Link project issues
 and PRs as evidence.
 
-Read [bootstrap](references/bootstrap.md) on first use or missing setup,
-[safeguards](references/safeguards.md) before writes and
-[recovery](references/recovery.md) after interruptions or missed notices.
-Run `backlog` from the board folder. Creates and edits commit themselves.
-Stop and report missing commits or other unmet guarantees.
+Check the board and CLI version in [bootstrap](references/bootstrap.md)
+before running Backlog.md commands. Read [safeguards](references/safeguards.md)
+before writes and [recovery](references/recovery.md) after interruptions or
+missed notices. Run `backlog` from the verified board folder. Creates and
+edits commit themselves. Stop and report missing commits or other unmet
+guarantees.
 
 For each assigned outcome, record one task with team, project if applicable,
 assignee, independent acceptor, dependencies, criteria and next action.

@@ -1,9 +1,8 @@
 # Bootstrap and scope
 
-Every Backlog.md command and setting below was checked with Backlog.md 1.57.4
-via the pinned nix run, in a throwaway folder outside every repository. Agents
-call `backlog` plainly. Confirm with `backlog --version`, and with
-`backlog <command> --help` before relying on a flag.
+Identify the pinned Backlog.md executable and check that it reports 2.1.1
+from outside any board with `BACKLOG_CWD` unset. Use that same executable
+for each command in this guide.
 
 ## 1. Place
 
@@ -21,8 +20,8 @@ current folder, looks upward for the board's configuration, and otherwise falls
 back to the Git top level. Directory ancestry helps locate sessions but grants
 no authority. Do not depend on ghq.
 
-The directory must be new or empty. Create it, then check that it is not inside
-another repository, before `git init`:
+For first setup, use a new or empty directory. Before `git init`, check that
+it is outside every other repository.
 
 ```sh
 mkdir -p "$HOME/backlog"
@@ -36,23 +35,40 @@ inside another repository and must not be used. In the second case remove the
 empty directories you just created, deepest first, with `rmdir` (it refuses a
 non-empty one). Never initialize or commit in an enclosing project repository.
 
-## 2. Initialize on first use only
+## 2. Verify the board before using the CLI
 
-Backlog.md steps (checked with Backlog.md 1.57.4 via the pinned nix run):
+Before every command, identify its effective board from the working directory,
+`BACKLOG_CWD` and any `--project` selection. A matching `BACKLOG_CWD` is fine.
+Run the examples on the verified single board. A workspace-wide command can
+reach child boards. Verify the coordinator's cutover for every existing board
+the command can reach, including a selected child.
+
+Inspect the configuration and Git checkpoint without using Backlog.md. The
+migration marker is `backlog_data_version: v2.0.2`. It records the data upgrade
+independently of the CLI version. A board created with 2.1.1 can use the
+recorded setup instead. Use the [read-only mode](#5-read-only-mode) if the
+board, version or cutover is uncertain. A v2 command such as `backlog task list`
+can upgrade a v1 board automatically. Follow the staged cutover in the
+[upstream migration guide][migration].
+
+On a verified board, `backlog agent-instructions` prints the upstream CLI
+guide. Use this Skill for the shared board and PanePals workflow.
+
+## 3. Initialize a new board
+
+Before `init`, verify that the effective target is the confirmed new or
+empty directory. Use no project override.
 
 ```sh
 git -C "$HOME/backlog" init -b main
 cd "$HOME/backlog"
-backlog init <name> --defaults --integration-mode none \
-  --check-branches false --include-remote false --auto-open-browser false \
-  --backlog-dir all-projects
+backlog init <name> --defaults --no-agent-instructions
 ```
 
-The board lives in `all-projects/` (created with the first task) and the
-settings in `backlog.config.yml` at the root. Keep the generated file and set
-the values below. The default of Backlog.md 1.57.4 has no `In Review` status and
-has `auto_commit: false`, so this step changes those two; the other values were
-already the defaults. For repository work, list each repository:
+Fresh `--defaults` omits `In Review`, sets `auto_commit` to `false` and
+enables remote operations and active-branch checks. Set and verify the
+following values in the generated configuration before creating or editing
+records. Preserve upgraded boards' verified configuration and layout.
 
 ```yaml
 statuses: ["To Do", "In Progress", "In Review", "Done"]
@@ -61,41 +77,37 @@ auto_commit: true
 remote_operations: false
 check_active_branches: false
 filesystem_only: false
-projects: ["<repo>"]
 ```
 
 With `auto_commit: true`, each task create or edit commits itself, but `init`
-and edits to `backlog.config.yml` do not. Commit the initial configuration
+and direct configuration edits do not. Commit the initial configuration
 locally, with explicit paths. On a rerun, if
 `$HOME/backlog` already is its own repository root with this configuration,
 change nothing; preserve existing settings and report any difference instead of
 overwriting it. Copy default policy or a sanitized config template only when
 the corresponding file is absent.
 
-## 3. Projects and labels
+## 4. Projects and labels
 
-Omit project and team when unknown. Set `-l team:<team>` on assignment
-and use `--project <repo>` for repository work. Backlog.md rejects a
-project that is not in `projects:` ("Invalid project"). Add a new repository to
-`projects:` first (for example `projects: ["project-a", "project-b"]`) and
-commit `backlog.config.yml` with explicit paths. Task files are named
-`task-<n> - <title>.md` under `all-projects/tasks/`; the names contain spaces,
-so quote every path.
+Use `-l team:<team>` when creating a task with a known team. Use `--add-label`
+to add one label to an existing task. In v2, `projects` configures child
+backlog paths in a workspace. For categories carried over from v1, use their
+migrated labels. Quote record paths with spaces.
 
-## 4. Read-only mode
+## 5. Read-only mode
 
-Use it only when the board is missing, is not its own repository, or the
-`backlog` command is missing or is not 1.57.4. Then read with `git` and `cat`
-and write nothing. If `backlog` is not installed, the board stays readable with
-`git` and plain file reads.
+Use `git` and plain file reads when the board or pinned CLI is unavailable,
+its scope is uncertain, or the cutover has yet to be verified. Inspect the
+configured task, completed and archive paths as needed. Preserve all files
+and report any gap.
 
-## 5. Keep private data private
+## 6. Keep private data private
 
 Generic team policy and a sanitized template may live in public dotfiles.
 Actual records, evidence, identities and remote configuration stay private. A
 remote backup, if any, is user-managed and never on the write path.
 
-## 6. Scope
+## 7. Scope
 
 Agents stay in their source checkout. To read, change into the board in its own
 step, `cd "$HOME/backlog"`, then run `backlog task list --plain`,
@@ -106,10 +118,9 @@ folder: each create or edit commits itself. Address Git with
 `git -C "$HOME/backlog"`. One backlog is shared across tmux sessions, roles and
 project worktrees; one agent may own several tasks.
 
-## 7. Check the setup
+## 8. Check the setup
 
-After a first setup, or when unsure, run these from the board folder. The
-output was checked with Backlog.md 1.57.4 via the pinned nix run:
+After verifying a fresh setup or completed cutover, check the board:
 
 - `git -C "$HOME/backlog" log --oneline` shows the configuration commit and,
   after the first task, a create commit for it (`Create task <id>`). Each later
@@ -119,3 +130,5 @@ output was checked with Backlog.md 1.57.4 via the pinned nix run:
 - `backlog doctor` reports no duplicate IDs, self-referential dependencies or
   dependency cycles.
 - `git -C "$HOME/backlog" status --porcelain` is empty.
+
+[migration]: https://github.com/MrLesk/Backlog.md/blob/v2.1.1/MIGRATING-TO-2.0.md
