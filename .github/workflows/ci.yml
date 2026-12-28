@@ -74,6 +74,7 @@ jobs:
         if: matrix.lane == 'package'
         run: |
           nix develop .#ci --command bash -eu <<'EOF'
+            go version
             go mod tidy -diff
             go mod verify
             go mod vendor -o "$RUNNER_TEMP/vendor"
