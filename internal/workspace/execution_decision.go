@@ -29,8 +29,8 @@ func decodeExecutionRequest(msg Message) (ApprovalRequest, error) {
 // derives immutable correlation from one archive and reserves the choice before
 // publication. A crash leaves a reviewable reservation, never a second decision.
 func (m Mail) DecideExecution(ctx context.Context, rt Runtime, id, reason string, approve bool) (Message, error) {
-	if strings.TrimSpace(reason) == "" || len(reason) > 4096 {
-		return Message{}, errors.New("execution decision requires a reason of 1 to 4096 bytes")
+	if problem := ExecutionDecisionReasonProblem(reason, approve); problem != "" {
+		return Message{}, errors.New(problem + ". Nothing was decided by this command.")
 	}
 	sources, err := m.ReplySources(ctx, rt, []string{id})
 	if err != nil {

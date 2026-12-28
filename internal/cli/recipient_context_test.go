@@ -121,7 +121,12 @@ func TestDirectoryContactLabelsUseVerifiedDirectRelationship(t *testing.T) {
 func TestExecutionContextShowsFixedDecisionActionsAndNoOrdinaryReply(t *testing.T) {
 	msg := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", Kind: "execution-request", NeedsReply: true, GuidanceVersion: 4}
 	text := renderRecipientContext(config.RecipientPolicy{}, config.WorkspaceTopology{}, "/tmp/config 'quoted'.md", "session", msg)
-	for _, want := range []string{"approve --to", "decline --to", " --to " + msg.ID, "The requesting CLI waits"} {
+	for _, want := range []string{
+		"approve --to " + msg.ID,
+		"decline --to " + msg.ID,
+		"The requesting CLI waits",
+		"The --to value is the message ID of this archive; the operation_id in the request body is information only and is not a message ID.",
+	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("execution context missing %q", want)
 		}

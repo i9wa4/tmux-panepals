@@ -230,7 +230,7 @@ func runExecutionDecision(args []string, approve bool) (retErr error) {
 		return err
 	}
 	ids, isReply, err := replyTarget(*to)
-	if err != nil || !isReply || len(ids) != 1 || f.fs.NArg() != 0 || strings.TrimSpace(*reason) == "" {
+	if err != nil || !isReply || len(ids) != 1 || f.fs.NArg() != 0 {
 		return errors.New(name + " requires --to <one POP'd execution request ID> and --reason")
 	}
 	// Probe before the command deadline starts, so a silent pipe never spends
@@ -255,17 +255,43 @@ func runExecutionDecision(args []string, approve bool) (retErr error) {
 	if c.topology.Reviewer != c.caller.Caller.Role {
 		return errors.New("caller is not the configured command approver")
 	}
-	sources, err := c.mail.ReplySources(ctx, c.boundRuntime(), ids)
+	problem := workspace.ExecutionDecisionReasonProblem(*reason, approve)
+	request, operationTarget, err := c.mail.ExecutionDecisionSource(ctx, c.boundRuntime(), ids[0])
 	if err != nil {
-		return err
+		return decisionDiagnostic(name, joinDecisionProblems(problem, err.Error()),
+			"Claim the execution request and read the complete archive through EOF.")
 	}
-	if err := c.prepareRecipientContext(ctx, sources[0].From, false); err != nil {
+	if operationTarget {
+		problem = joinDecisionProblems(problem, "--to names an operation ID; use the request's message ID")
+	}
+	policy, err := c.topology.Skills(c.topologyPath)
+	if err != nil {
+		return decisionDiagnostic(name, joinDecisionProblems(problem, "request archive readiness could not be verified"),
+			"Complete any required Skill loads and read the entire claimed request archive.")
+	}
+	next, err := c.previewSkills(ctx, request, policy)
+	if err != nil {
+		return decisionDiagnostic(name, joinDecisionProblems(problem, "request archive readiness could not be verified"),
+			"Complete any required Skill loads and read the entire claimed request archive.")
+	}
+	if next != "" {
+		return decisionDiagnostic(name, joinDecisionProblems(problem, "request archive is not ready"), c.loadInstruction(request.ID))
+	}
+	if problem != "" {
+		form := "<why it is declined>"
+		if approve {
+			form = workspace.ApproveReasonForm
+		}
+		command := "panepals " + name + " --to " + request.ID + " --reason '" + form + "'"
+		return decisionDiagnostic(name, problem, "Read the complete archive, then fill in the form: "+command)
+	}
+	if err := c.prepareRecipientContext(ctx, request.From, false); err != nil {
 		return err
 	}
 	var msg workspace.Message
 	err = retryWorkspaceAdmission(ctx, func() (bool, error) {
 		var err error
-		msg, err = c.mail.DecideExecution(ctx, c.boundRuntime(), ids[0], *reason, approve)
+		msg, err = c.mail.DecideExecution(ctx, c.boundRuntime(), request.ID, *reason, approve)
 		return msg.ID == "", err
 	})
 	if err != nil {
@@ -288,6 +314,17 @@ func runExecutionDecision(args []string, approve bool) (retErr error) {
 		}
 	}
 	return nil
+}
+
+func joinDecisionProblems(first, second string) string {
+	if first == "" {
+		return second
+	}
+	return first + ". " + second
+}
+
+func decisionDiagnostic(action, problem, guidance string) error {
+	return errors.New(action + " refused: " + problem + ". Nothing was decided by this command. " + guidance)
 }
 
 type reportedError struct{ error }

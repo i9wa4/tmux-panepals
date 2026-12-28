@@ -127,16 +127,7 @@ func RunWorkspacePop(args []string) (retErr error) {
 		if err != nil {
 			return err
 		}
-		names, loadErr := requiredSkills(policy, claim.Message)
-		if loadErr != nil {
-			return loadErr
-		}
-		if len(names) == 0 {
-			path = &claim.Path
-			out.Instruction = popReadInstruction(claim.Path, os.Getenv)
-			return nil
-		}
-		_, next, loadErr := c.advanceSkills(ctx, out.MessageID, nil)
+		next, loadErr := c.previewSkills(ctx, claim.Message, policy)
 		out.NextSkill = next
 		if loadErr != nil {
 			return loadErr

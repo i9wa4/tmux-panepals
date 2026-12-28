@@ -286,7 +286,7 @@
               # recipient and launch behavior in the internal packages.
               postCheck = ''
                 go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI' \
+                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|Approve(RefusalLeavesTheWaitingRequestDecidable|RefusesWeakReasonsAndRecordsNothing|AcceptsTwelveCharactersOfAnyLanguage)|Decline(WithShortReasonStillWorks|KeepsItsRuleAndNeverGetsHarder)' \
                   ./internal/config ./internal/cli ./internal/workspace ./internal/app
               '';
               ldflags = [

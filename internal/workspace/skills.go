@@ -54,12 +54,7 @@ func (m Mail) WithSkillClaim(ctx context.Context, rt Runtime, id string, fn func
 			return err
 		}
 		claim = Claimed{Message: msg, Path: filepath.Join(m.Store.StateRoot, name, "agents", caller.Role, "read", id+".md"), Receipt: receipt}
-		root, err := privateDir(ws, "skill-loads", true)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = root.Close() }()
-		state, err = privateDir(root, caller.Role, true)
+		state, err = openSkillState(ws, caller.Role, true)
 		return err
 	})
 	if state != nil {
@@ -71,25 +66,63 @@ func (m Mail) WithSkillClaim(ctx context.Context, rt Runtime, id string, fn func
 	return fn(state, caller, claim)
 }
 
+// NextRequiredSkill observes progress for a verified caller without creating
+// directories or registering a workspace mutation. Missing state is unloaded.
+func (m Mail) NextRequiredSkill(ctx context.Context, rt Runtime, id string, names []string, interval time.Duration, now time.Time, read func(string) ([]byte, error)) (next string, err error) {
+	if len(names) == 0 {
+		return "", nil
+	}
+	err = retryNoticeAdmission(ctx, func() error {
+		return m.Store.withView(ctx, rt, func(ws *os.Root, s Snapshot) error {
+			state, err := openSkillState(ws, s.Caller.Role, false)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if state != nil {
+				defer func() { _ = state.Close() }()
+			}
+			next, err = AdvanceSkills(state, s.Caller, id, names, interval, now, read, nil)
+			return err
+		})
+	})
+	return next, err
+}
+
+func openSkillState(ws *os.Root, role string, create bool) (*os.Root, error) {
+	root, err := privateDir(ws, "skill-loads", create)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return privateDir(root, role, create)
+}
+
 // AdvanceSkills previews the next required name with a nil writer. Otherwise
 // emit exactly one package, recording progress only after a successful write.
 func AdvanceSkills(dir *os.Root, caller Binding, id string, names []string, interval time.Duration, now time.Time, read func(string) ([]byte, error), out io.Writer) (string, error) {
 	if !messageID(id) {
 		return "", errors.New("invalid claim ID")
 	}
-	lock, err := dir.Open(".")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = lock.Close() }()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return "", err
+	if out != nil {
+		if dir == nil {
+			return "", errors.New("missing Skill load state")
+		}
+		lock, err := dir.Open(".")
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = lock.Close() }()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+			return "", err
+		}
 	}
 	var history skillHistory
 	var progress skillProgress
-	for file, v := range map[string]any{"recent.json": &history, id + ".json": &progress} {
-		if err := readJSON(dir, file, v); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return "", err
+	if dir != nil {
+		for file, v := range map[string]any{"recent.json": &history, id + ".json": &progress} {
+			if err := readJSON(dir, file, v); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return "", err
+			}
 		}
 	}
 	if history.Caller != caller || history.Loaded == nil {
