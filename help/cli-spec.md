@@ -548,7 +548,8 @@ its archive. A notification never exposes the body.
 
 Operational `send-heredoc`, `pop` (including empty), `execute-heredoc`,
 `approve` and `decline` also write best-effort private
-per-invocation diagnostics after verified native identity. These logs never own
+per-invocation diagnostics after verified native identity when
+`PANEPALS_INVOCATION_DIAGNOSTICS=1`. These logs never own
 mail or execution recovery. Read-only/status/help/version/usage commands create
 no logs. See the
 `panepals help invocation-diagnostics` for

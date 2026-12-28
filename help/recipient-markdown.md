@@ -146,10 +146,10 @@ intermediate child lacks current configuration provenance, and a stale
 grandchild cannot veto its parent's own direct contacts. An ordinary
 never-registered pane is outside the interface set. For a cross-session send
 that fails on native enumeration timeout, retry once when the server is
-responsive and inspect invocation diagnostics if it repeats. For locally
-delivered mail with unavailable directory contacts, verify those contacts before
-using parent or child routes. Registration advice applies to provenance failures
-instead.
+responsive. Set `PANEPALS_INVOCATION_DIAGNOSTICS=1` on that retry to collect
+logs, then inspect them if the timeout repeats. For locally delivered mail with
+unavailable directory contacts, verify those contacts before using parent or
+child routes. Registration advice applies to provenance failures instead.
 
 The generated context has one H1, `Message`. Metadata and Reading Instructions
 are always the first two H2 sections. Common Instructions, Available Skills,
