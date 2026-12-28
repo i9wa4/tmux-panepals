@@ -13,7 +13,7 @@ import (
 
 func TestStatusGettersUseIdenticalSnapshotWithoutTmuxOrPersistentDiagnostics(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	if _, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil {
+	if _, err := f.run(f.worker, "", "pop"); err != nil {
 		t.Fatal(err)
 	}
 	before := statusTree(t, f.stateRoot())
@@ -26,7 +26,8 @@ func TestStatusGettersUseIdenticalSnapshotWithoutTmuxOrPersistentDiagnostics(t *
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		cmd := f.child(ctx, "", append(strings.Fields(command), "--config", config)...)
+		cmd := f.child(ctx, "", strings.Fields(command)...)
+		cmd.Env = append(cmd.Env, "PANEPALS_CONFIG="+config)
 		cmd.Dir = t.TempDir()
 		cmd.Env = append(cmd.Env, "PATH="+proxy, "XDG_CONFIG_HOME=relative-and-unused")
 		var out, diagnostic bytes.Buffer

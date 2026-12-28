@@ -63,7 +63,7 @@ func newRebuiltCLIFixture(t *testing.T) *rebuiltCLIFixture {
 	f := &rebuiltCLIFixture{
 		t: t, dir: dir, bin: filepath.Join(dir, "postman-cli"),
 		tmuxFixture: rt, home: filepath.Join(dir, "home"),
-		stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "home", "work", "panepals.md"),
+		stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "config", "panepals", "panepals.md"),
 	}
 	t.Cleanup(func() {
 		if err := f.cleanModCache(); err != nil {
@@ -71,7 +71,7 @@ func newRebuiltCLIFixture(t *testing.T) *rebuiltCLIFixture {
 		}
 	})
 	work := filepath.Join(f.home, "work")
-	for _, path := range []string{work, f.stateHome} {
+	for _, path := range []string{work, f.stateHome, filepath.Dir(f.config)} {
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -176,18 +176,18 @@ func (f *rebuiltCLIFixture) jsonResult(t *testing.T, got rebuiltCLIResult) proto
 
 func (f *rebuiltCLIFixture) exerciseFourCommands(t *testing.T, phase string) {
 	body := "rebuilt CLI payload " + phase + "\n"
-	send := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker")
+	send := f.run(f.peer, body, "send-heredoc", "--to", "worker")
 	sent := f.jsonResult(t, send)
 	if send.exit != 0 || !sent.Success {
 		t.Fatal(send, sent)
 	}
-	status := f.run(f.worker, "", "get-status", "--config", f.config)
+	status := f.run(f.worker, "", "get-status")
 	known := f.jsonResult(t, status)
 	worker := findStatusPane(t, known.Sessions, f.worker).StatusValue()
 	if status.exit != 0 || worker.UnreadCount == nil || *worker.UnreadCount != 1 {
 		t.Fatal(status, known)
 	}
-	pop := f.run(f.worker, "", "pop", "--config", f.config)
+	pop := f.run(f.worker, "", "pop")
 	claimed := f.jsonResult(t, pop)
 	if pop.exit != 0 || !claimed.Success || claimed.MarkdownPath == nil {
 		t.Fatal(pop, claimed)
@@ -201,7 +201,7 @@ func (f *rebuiltCLIFixture) exerciseFourCommands(t *testing.T, phase string) {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(f.dir, phase+"-executed")
-	execution := f.run(f.worker, "printf executed > "+marker, "execute-heredoc", "--config", f.config, "--reason", "rebuild test")
+	execution := f.run(f.worker, "printf executed > "+marker, "execute-heredoc", "--reason", "rebuild test")
 	result := decodeExecutionOutput(t, execution.stderr)
 	if execution.exit != 0 || !result.Success || result.Executed == nil || !*result.Executed {
 		t.Fatalf("execution: %+v %q", result, execution.stderr)
@@ -274,7 +274,7 @@ func TestWorkspaceRebuiltCLIFourNoDaemonCommands(t *testing.T) {
 		t.Setenv(key, outside)
 	}
 	// Every core invocation must ignore even malformed obsolete TOML and the
-	// fixture's distinct POSTMAN_HOME. Only explicit Markdown and XDG state count.
+	// fixture's distinct POSTMAN_HOME. Only shared Markdown and XDG state count.
 	configDir := filepath.Join(f.dir, "config", "panepals")
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		t.Fatal(err)

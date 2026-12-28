@@ -70,9 +70,16 @@ jobs:
         with:
           primary-key: nix-${{ runner.os }}-${{ runner.arch }}-${{ matrix.lane }}-${{ hashFiles('**/*.nix', 'flake.lock') }}
 
-      - name: Check selected Go toolchain
+      - name: Verify Go dependencies
         if: matrix.lane == 'package'
-        run: nix develop .#ci --command bash scripts/validation/check-go-toolchain.sh
+        run: |
+          nix develop .#ci --command bash -eu <<'EOF'
+            go version
+            go mod tidy -diff
+            go mod verify
+            go mod vendor -o "$RUNNER_TEMP/vendor"
+            diff -r vendor "$RUNNER_TEMP/vendor"
+          EOF
 
       - name: Evaluate nix flake checks
         run: nix flake check --no-build

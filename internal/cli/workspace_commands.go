@@ -66,54 +66,34 @@ func (c workspaceCommand) namedCaller(ctx context.Context) (workspace.NamedRunti
 }
 
 type workspaceFlagSet struct {
-	fs   *flag.FlagSet
-	path *string
+	fs *flag.FlagSet
 }
 
 func newWorkspaceFlags(name string) workspaceFlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	path := fs.String("config", "", "absolute path to panepals.md")
-	return workspaceFlagSet{fs: fs, path: path}
+	return workspaceFlagSet{fs: fs}
 }
 
 func (f workspaceFlagSet) parse(args []string) (string, error) {
-	fs, path := f.fs, f.path
+	fs := f.fs
 	if err := ValidateFlagDuplicates(fs, args); err != nil {
 		return "", err
 	}
 	if err := fs.Parse(args); err != nil {
 		return "", err
 	}
-	provided := false
-	fs.Visit(func(option *flag.Flag) {
-		if option.Name == "config" {
-			provided = true
+	base := os.Getenv("XDG_CONFIG_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil || !filepath.IsAbs(home) {
+			return "", errors.New("cannot resolve absolute HOME for default panepals.md")
 		}
-	})
-	if provided && *path == "" {
-		return "", errors.New("--config requires an absolute file path")
+		base = filepath.Join(home, ".config")
+	} else if !filepath.IsAbs(base) {
+		return "", errors.New("XDG_CONFIG_HOME must be absolute")
 	}
-	if *path == "" {
-		*path = os.Getenv("PANEPALS_CONFIG")
-	}
-	if *path == "" {
-		base := os.Getenv("XDG_CONFIG_HOME")
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil || !filepath.IsAbs(home) {
-				return "", errors.New("cannot resolve absolute HOME for default panepals.md")
-			}
-			base = filepath.Join(home, ".config")
-		} else if !filepath.IsAbs(base) {
-			return "", errors.New("XDG_CONFIG_HOME must be absolute")
-		}
-		*path = filepath.Join(base, "panepals", "panepals.md")
-	}
-	if !filepath.IsAbs(*path) {
-		return "", errors.New("panepals.md path must be absolute")
-	}
-	return *path, nil
+	return filepath.Join(base, "panepals", "panepals.md"), nil
 }
 
 func (f workspaceFlagSet) source(args []string) (config.Source, error) {
@@ -121,20 +101,11 @@ func (f workspaceFlagSet) source(args []string) (config.Source, error) {
 	if err != nil {
 		return config.Source{}, err
 	}
-	explicit := os.Getenv("PANEPALS_CONFIG") != ""
-	f.fs.Visit(func(option *flag.Flag) {
-		if option.Name == "config" {
-			explicit = true
-		}
-	})
 	source := config.Source{Path: path}
-	if !explicit {
-		_, err := os.Lstat(path)
-		if errors.Is(err, os.ErrNotExist) {
-			source.Builtin = true
-		} else if err != nil {
-			return source, err
-		}
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		source.Builtin = true
+	} else if err != nil {
+		return source, err
 	}
 	return source, nil
 }

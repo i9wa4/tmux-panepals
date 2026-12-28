@@ -114,6 +114,38 @@ func TestServerRefreshCadenceWithoutHistoryAndReplacement(t *testing.T) {
 	}
 }
 
+func TestServerRefreshCadenceRecapturesRejectedPrior(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	at := time.Now().UTC()
+	snapshot := refreshFixture(t, m, f, at)
+	server := ServerContext{Socket: f.socket}
+	dir, err := m.Store.statusDir(server, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+
+	old := firstStatusPane(t, snapshot).Capture
+	if old == nil || snapshot.Coverage.Captured != 1 {
+		t.Fatal(snapshot)
+	}
+	old.File = "legacy.txt"
+	if err := replaceJSON(dir, "status.json", snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.Store.ReadServerStatus(server); err == nil {
+		t.Fatal("expected prior capture to fail status validation")
+	}
+
+	next := at.Add(time.Second)
+	fresh := refreshFixture(t, m, f, next)
+	capture := firstStatusPane(t, fresh).Capture
+	if fresh.Coverage.Captured != 1 || fresh.Coverage.Reused != 0 || capture == nil || capture.File != "" || capture.At != next.Format(time.RFC3339Nano) {
+		t.Fatalf("rejected prior capture was reused: %+v, capture %+v", fresh.Coverage, capture)
+	}
+}
+
 func TestServerRefreshPreservesLegacyHistory(t *testing.T) {
 	f := newTmuxFixture(t)
 	m := mailFixture(t)
@@ -686,5 +718,17 @@ func TestServerRefreshBusyMailboxKeepsVerifiedScopeWithUnknownCounts(t *testing.
 	pane := firstStatusPane(t, snapshot)
 	if pane.Scope == nil || pane.Status == nil || pane.Status.Node != "worker" || pane.Status.UnreadCount != nil || !strings.Contains(pane.Status.Reason, "busy") {
 		t.Fatal("busy mail erased verified scope or invented counts", pane)
+	}
+}
+
+func TestStatusKeepsDisplayTitleSeparateFromRole(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	configuredStatusFixture(t, f, m)
+	f.run(t, "set-option", "-p", "-t", f.pane, "@panepals_role", "worker")
+	f.run(t, "select-pane", "-t", f.pane, "-T", "writing docs")
+	p := firstStatusPane(t, refreshFixture(t, m, f, time.Now().UTC()))
+	if p.Title != "writing docs" || p.role() != "worker" || p.Status == nil || p.Status.Node != "worker" || p.Scope == nil {
+		t.Fatal(p)
 	}
 }

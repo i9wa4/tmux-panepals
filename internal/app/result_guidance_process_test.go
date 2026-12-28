@@ -13,11 +13,11 @@ import (
 func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	for _, body := range []string{"first required request", "second required request"} {
-		if result, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !result.Success {
+		if result, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !result.Success {
 			t.Fatal("peer send", result, err)
 		}
 	}
-	sent, err := f.run(f.worker, "own request", "send-heredoc", "--config", f.config, "--to", "peer")
+	sent, err := f.run(f.worker, "own request", "send-heredoc", "--to", "peer")
 	if err != nil || !sent.Success || sent.Self.UnreadCount == nil || *sent.Self.UnreadCount != 2 ||
 		sent.Self.InboundCount == nil || *sent.Self.InboundCount != 2 || sent.Self.OutboundCount == nil || *sent.Self.OutboundCount != 1 ||
 		!strings.Contains(sent.Instruction, "panepals pop") || !strings.Contains(sent.Instruction, "Received requests lack exact reply references") ||
@@ -25,7 +25,7 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 		t.Fatal("mixed post-send guidance", sent, err)
 	}
 	for remaining := 1; remaining >= 0; remaining-- {
-		claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+		claimed, err := f.run(f.worker, "", "pop")
 		if err != nil || !claimed.Success || claimed.MarkdownPath == nil || claimed.Self.UnreadCount == nil || *claimed.Self.UnreadCount != remaining {
 			t.Fatal("claimed POP", claimed, err)
 		}
@@ -37,13 +37,13 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 		}
 		request := readProtocolArchive(t, *claimed.MarkdownPath)
 		if remaining == 0 {
-			empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+			empty, err := f.run(f.worker, "", "pop")
 			if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Self.InboundCount == nil || *empty.Self.InboundCount != 1 ||
 				!strings.Contains(empty.Instruction, "Received requests lack exact reply references") || strings.Contains(empty.Instruction, "panepals pop") {
 				t.Fatal("empty POP lost claimed reply obligation or suggested another POP", empty, err)
 			}
 		}
-		replied, err := f.run(f.worker, "substantive result", "send-heredoc", "--config", f.config, "--to", request.ID)
+		replied, err := f.run(f.worker, "substantive result", "send-heredoc", "--to", request.ID)
 		if err != nil || !replied.Success {
 			t.Fatal("exact response", replied, err)
 		}
@@ -51,17 +51,17 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 			t.Fatal("reply did not surface remaining unread", replied)
 		}
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Instruction != "" {
 		t.Fatal("empty POP urged another action", empty, err)
 	}
 	f.writeConfig(false)
-	if result, err := f.run(f.peer, "new required request", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !result.Success {
+	if result, err := f.run(f.peer, "new required request", "send-heredoc", "--to", "worker"); err != nil || !result.Success {
 		t.Fatal("peer send before execution", result, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	cmd := f.child(ctx, f.worker, "execute-heredoc", "--config", f.config, "--reason", "verify output streams")
+	cmd := f.child(ctx, f.worker, "execute-heredoc", "--reason", "verify output streams")
 	cmd.Stdin = strings.NewReader("printf child-stdout; printf child-stderr >&2")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -76,7 +76,7 @@ func TestPostOperationGuidanceNativeMailAndExecution(t *testing.T) {
 		!strings.Contains(stderr.String(), "child-stderr") {
 		t.Fatal("execution final JSON or guidance", stderr.String(), execution)
 	}
-	failed := f.child(ctx, f.worker, "execute-heredoc", "--config", f.config, "--reason", "verify child exit")
+	failed := f.child(ctx, f.worker, "execute-heredoc", "--reason", "verify child exit")
 	failed.Stdin = strings.NewReader("printf failed-stdout; exit 7")
 	stdout.Reset()
 	stderr.Reset()
@@ -109,7 +109,7 @@ func TestPostOperationGuidanceTypedDecisions(t *testing.T) {
 			}
 			request := f.waitRequest()
 			f.claimRequest(request)
-			if result, err := f.run(f.worker, "another ordinary request", "send-heredoc", "--config", f.config, "--to", "peer"); err != nil || !result.Success {
+			if result, err := f.run(f.worker, "another ordinary request", "send-heredoc", "--to", "peer"); err != nil || !result.Success {
 				t.Fatal("send while execution waits", result, err)
 			}
 			decision, err := f.decide(request, approve)

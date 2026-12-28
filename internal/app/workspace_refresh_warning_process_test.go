@@ -17,20 +17,20 @@ func TestWorkspacePopAndOtherResultsSurviveRefreshTimeout(t *testing.T) {
 		t.Run(op, func(t *testing.T) {
 			f := newPublicApprovalFixture(t)
 			f.writeConfig(false)
-			args := []string{"send-heredoc", "--config", f.config, "--to", "peer"}
+			args := []string{"send-heredoc", "--to", "peer"}
 			body := "test supplemental status warning"
 			var id string
 			switch op {
 			case "pop":
-				sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker")
+				sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker")
 				if err != nil || !sent.Success {
 					t.Fatal(sent, err)
 				}
 				id = f.sent("peer", body).ID
-				args = []string{"pop", "--config", f.config}
+				args = []string{"pop"}
 				body = ""
 			case "execute", "failed exit":
-				args = []string{"execute-heredoc", "--config", f.config, "--reason", "verify the exit status survives a refresh timeout"}
+				args = []string{"execute-heredoc", "--reason", "verify the exit status survives a refresh timeout"}
 				body = "exit 0\n"
 				if op == "failed exit" {
 					body = "exit 7\n"
@@ -46,7 +46,7 @@ func TestWorkspacePopAndOtherResultsSurviveRefreshTimeout(t *testing.T) {
 			bin := t.TempDir()
 			shim := `#!/bin/sh
 case "$*" in
-  *postman-status-server*) : > "$HOME/refresh-started"; exec sleep 30 ;;
+  *panepals-status-server*) : > "$HOME/refresh-started"; exec sleep 30 ;;
 esac
 if test -f "$HOME/refresh-started"; then exit 1; fi
 exec "$REAL_TMUX" "$@"

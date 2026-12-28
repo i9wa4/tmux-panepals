@@ -563,6 +563,61 @@ func TestDirectDirectoryPeerUsesComponentsAndNearestLiveLevel(t *testing.T) {
 	}
 }
 
+func TestDirectoryInterfacesVerifyFirstSendAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	f := newTmuxFixture(t)
+	root := filepath.Join(f.repo, "child")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	start := func(server tmuxFixture, session, dir string) string {
+		pane := server.run(t, "new-session", "-d", "-s", session, "-c", dir, "-P", "-F", "#{pane_id}", "exec sleep 120")
+		server.run(t, "select-pane", "-t", pane, "-T", "worker")
+		return pane
+	}
+	adapter := directoryConfiguredAdapter(t, f)
+	m := mailFixture(t)
+	registerDirectoryPane(t, m.Store, adapter, start(f, "child", root))
+	f.run(t, "kill-server")
+
+	next := newTmuxFixture(t)
+	adapter.Socket = next.socket
+	adapter.Pane = start(next, "parent", f.repo)
+	pane := start(next, "child", root)
+	route := func() ([]DirectoryInterface, error) {
+		return m.Store.VerifiedDirectoryInterfacesOnRoute(ctx, adapter, "worker", "~/repo/child")
+	}
+	if _, err := route(); err == nil {
+		t.Fatal("title alone restored a previous server's interface")
+	}
+	next.run(t, "set-option", "-p", "-t", pane, "@panepals_role", "worker")
+	next.run(t, "select-pane", "-t", pane, "-T", "unrelated title")
+	if _, err := route(); err != nil {
+		t.Fatal("stale registration blocked the restored role", err)
+	}
+	// A new workspace without any registration also accepts its first send.
+	m = mailFixture(t)
+	interfaces, err := route()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := DirectDirectoryPeer(interfaces, "parent", "child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := adapter.NamedCaller(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := m.SendCrossWithReply(ctx, parent, child.Runtime.WithDirectoryRoute(), "first message", "", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claim, err := m.Claim(ctx, child.Runtime, msg.ID); err != nil || claim == nil || !sameMessage(claim.Message, msg) {
+		t.Fatalf("first delivery without registration pop: %+v %v", claim, err)
+	}
+}
+
 func TestDirectoryInterfacesVerifyNativeRootsAndRejectAmbiguity(t *testing.T) {
 	f := newTmuxFixture(t)
 	childRoot := filepath.Join(f.repo, "child")
@@ -648,8 +703,8 @@ func TestDirectoryInterfacesVerifyNativeRootsAndRejectAmbiguity(t *testing.T) {
 	second := f.run(t, "split-window", "-d", "-t", "child", "-c", childRoot,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
 	f.run(t, "select-pane", "-t", second, "-T", "worker")
-	if _, err := f.adapter().DirectoryInterfaces(ctx, "worker"); err == nil {
-		t.Fatal("ambiguous live interface role accepted")
+	if interfaces, err := f.adapter().DirectoryInterfaces(ctx, "worker"); err != nil || len(interfaces) != 3 {
+		t.Fatal("duplicate in same workspace changed interfaces", interfaces, err)
 	}
 }
 

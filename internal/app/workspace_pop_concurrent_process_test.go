@@ -8,7 +8,7 @@ import (
 
 func TestWorkspacePopProcessConcurrentClaim(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	if got, err := f.run(f.peer, "race payload", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "race payload", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	sent := f.sent("peer", "race payload")
@@ -21,7 +21,7 @@ func TestWorkspacePopProcessConcurrentClaim(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			out, err := f.run(f.worker, "", "pop", "--config", f.config)
+			out, err := f.run(f.worker, "", "pop")
 			results <- result{out, err}
 		}()
 	}

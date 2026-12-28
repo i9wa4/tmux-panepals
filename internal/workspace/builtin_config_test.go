@@ -111,7 +111,7 @@ func TestBuiltinLaunchOverridesStaleServerConfigWithoutRoleMessage(t *testing.T)
 			}
 			f.run(t, "set-option", "-g", "default-shell", fixtureShell)
 			f.run(t, "set-environment", "-g", "PATH", bin+":"+os.Getenv("PATH"))
-			f.run(t, "set-environment", "-g", LaunchConfigEnvironment, "/stale/server/panepals.md")
+			f.run(t, "set-environment", "-g", "PANEPALS_CONFIG", "/stale/server/panepals.md")
 			f.run(t, "set-environment", "-g", "XDG_CONFIG_HOME", "/stale/server/xdg")
 			result, err := mailFixture(t).Store.LaunchAgents(context.Background(), plan)
 			if err != nil {
@@ -122,7 +122,7 @@ func TestBuiltinLaunchOverridesStaleServerConfigWithoutRoleMessage(t *testing.T)
 			}
 			for _, pane := range result.Panes {
 				path := filepath.Join(plan.CWD, "env-"+pane.Pane)
-				want := "\n" + filepath.Dir(filepath.Dir(plan.Config)) + "\n"
+				want := "/stale/server/panepals.md\n" + filepath.Dir(filepath.Dir(plan.Config)) + "\n"
 				deadline := time.Now().Add(3 * time.Second)
 				var raw []byte
 				for {

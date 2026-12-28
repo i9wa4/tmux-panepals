@@ -19,7 +19,7 @@ func operatorLine(t *testing.T, f *publicApprovalFixture) (string, string, error
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	command := f.child(ctx, "", "get-status", "--oneline", "--config", f.config)
+	command := f.child(ctx, "", "get-status", "--oneline")
 	var out, diagnostic bytes.Buffer
 	command.Stdout, command.Stderr = &out, &diagnostic
 	err := command.Run()
@@ -87,11 +87,11 @@ func TestStatusOnelineReadsAllSessionsAndWindowsWithoutMutatingMail(t *testing.T
 	if err := os.WriteFile(f.config, []byte(configuration), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if output, err := f.run(f.peer, "unread request\n", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !output.Success {
+	if output, err := f.run(f.peer, "unread request\n", "send-heredoc", "--to", "worker"); err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
 	for _, pane := range []string{other, child} {
-		if output, err := f.run(pane, "", "pop", "--config", f.config); err != nil || !output.Success {
+		if output, err := f.run(pane, "", "pop"); err != nil || !output.Success {
 			t.Fatal(output, err)
 		}
 	}
@@ -117,10 +117,10 @@ func TestStatusOnelineReadsAllSessionsAndWindowsWithoutMutatingMail(t *testing.T
 
 func TestStatusOnelineRenamedOrReplacedPaneCannotKeepHealthyCounts(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	if output, err := f.run(f.peer, "", "pop", "--config", f.config); err != nil || !output.Success {
+	if output, err := f.run(f.peer, "", "pop"); err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
-	if output, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil || !output.Success {
+	if output, err := f.run(f.worker, "", "pop"); err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
 	f.tmux("select-pane", "-t", f.worker, "-T", "editor")
@@ -136,7 +136,7 @@ func TestStatusOnelineRenamedOrReplacedPaneCannotKeepHealthyCounts(t *testing.T)
 	if err != nil || line != "[0]?⚫\n" {
 		t.Fatal("pane replacement reused an old role identity", line, diagnostic, err)
 	}
-	if output, err := f.run(f.worker, "", "pop", "--config", f.config); err != nil || !output.Success {
+	if output, err := f.run(f.worker, "", "pop"); err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
 	line, diagnostic, err = operatorLine(t, f)
@@ -153,7 +153,7 @@ func TestStatusOnelineActualTmuxStatusJobAndEmojiPresentation(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	wrong := newPublicApprovalFixture(t)
 	rebuilt := newRebuiltCLIFixture(t)
-	if output, err := f.run(f.peer, "unread request\n", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !output.Success {
+	if output, err := f.run(f.peer, "unread request\n", "send-heredoc", "--to", "worker"); err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
 	before := statusTree(t, f.stateRoot())

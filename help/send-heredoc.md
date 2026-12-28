@@ -13,9 +13,9 @@ Shell commands use `execute-heredoc`. Execution requests use
 `approve` or `decline`.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Literal Markdown, including $HOME and `code`.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 The marker is illustrative. Before constructing any send command, choose a
@@ -28,7 +28,7 @@ Required: --to <node|session:node|POP'd-message-id[,POP'd-message-id...]>.
 An own-session `session:node` address follows the same local route as `node` for
 any sender that can reach that node by its bare name. A different-session
 address still requires the verified interface route.
-Optional: `--config <absolute-path>`. No positional arguments or reply flags.
+No positional arguments or reply flags.
 The nonterminal stdin body is 1–61440 bytes; JSON escaping and recovery metadata
 must also fit the durable-record limit, so some bodies have a smaller limit.
 

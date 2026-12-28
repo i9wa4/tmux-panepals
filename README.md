@@ -105,6 +105,11 @@ from the [GitHub Releases](https://github.com/i9wa4/tmux-panepals/releases)
 page and put `panepals` on your `PATH`. This README tracks `main` and can be
 ahead of the latest release. Consult installed Help for that version.
 
+Run the packaged release with
+`nix run 'github:i9wa4/nix-overlay#panepals' -- version`.
+To build an exact tag from source, run
+`nix run 'github:i9wa4/tmux-panepals/vX.Y.Z' -- version`.
+
 With `go install`, add Go's install directory (`GOBIN`, or `GOPATH/bin` when
 `GOBIN` is unset) to your consoles' `PATH`. Then check the installed version:
 
@@ -147,6 +152,69 @@ Read `help config` to export a custom copy and select it.
 Follow the [first exchange](help/quickstart.md) and
 the [configuration reference](help/panepals-md.md) to choose roles and routes.
 
+### 3.1. Assign a pane role manually
+
+`launch-agents` sets the pane-local tmux option `@panepals_role` from each
+preset's `role` in `panepals.md`. No extra configuration is needed. To assign
+a configured role to a manually started pane, find its ID, set the option
+and check it. Replace `%3` and `builder` with your pane and role.
+
+```sh
+tmux list-panes -s -F '#{pane_id} #{@panepals_role} #{pane_title}'
+tmux set-option -p -t %3 @panepals_role builder
+tmux show-options -p -v -t %3 @panepals_role
+```
+
+You can now change the display title without changing the role. To return to
+title-based discovery, remove the option.
+
+```sh
+tmux set-option -p -u -t %3 @panepals_role
+```
+
+When live panes share a role in one session and workspace, the lowest numeric
+pane ID wins (`%2` before `%10`). Assigning a role does not grant a route or
+transfer an approval. Keep role options local to individual panes.
+
+### 3.2. Restore pane roles after a restart
+
+Use PanePals in one tmux server at a time per machine. You can run other
+tmux servers alongside it. Within the active server, each workspace belongs
+to one live session. After a restart, the first session to open the workspace
+takes ownership automatically. Unread mail stays in the workspace.
+
+If you use [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect),
+add these hooks to your tmux configuration. Make sure the tmux server can
+find `panepals` on PATH. Keep the single quotes.
+
+```tmux
+set -g @resurrect-hook-post-save-layout 'panepals save-roles'
+set -g @resurrect-hook-pre-restore-pane-processes 'is_restoring_from_scratch && panepals restore-roles "$(last_resurrect_file)"'
+```
+
+1. Reload your configuration. Press the tmux prefix, then `Ctrl-s` to save.
+   Earlier snapshots have no role data.
+
+2. After restarting tmux, start with one pane. Press the prefix, then
+   `Ctrl-r` to restore using the default bindings.
+
+3. Check the restored roles and display titles:
+
+   ```sh
+   tmux list-panes -a -F '#{pane_id} #{@panepals_role} #{pane_title}'
+   ```
+
+The hooks work for both manual and launched roles. tmux-resurrect restores
+the layout and titles. PanePals sets roles before the clients start, even
+when pane IDs change. See the [matching rules](help/restore-roles.md).
+
+All panes use the shared `$XDG_CONFIG_HOME/panepals/panepals.md` (default
+`~/.config/panepals/panepals.md`) or the built-in team if the file is absent.
+Set `@panepals_role` on the interface pane to receive the first parent or
+child message without a registration `pop`, including after a restart.
+
+### 3.3. Repository layout
+
 The repository mirrors the installed interface:
 
 ```text
@@ -174,9 +242,9 @@ testdata/                test-only fixtures
 - [Canonical Skills](skills/) include the procedure and its resources.
 - Core Skills: `panepals-send-message` and `panepals-records`
   ([Skill tiers](docs/design/skill-tiers.md)).
-- Optional Skills:
-  `subagent-review`, `development-workflow`, `stay-lazy`,
-  `git-github-operations`, `create-pr-review-comment` and `backlog-md`.
+- Optional Skills: `subagent-review`, `development-workflow`, `stay-lazy`,
+  `git-github-operations`, `create-pr-review-comment`, `backlog-md` and
+  `tmux-operations`.
 - [Skill use](help/skills.md),
   [records](skills/panepals-records/references/records.md), and
   [review](skills/subagent-review/references/report.md): installed package usage

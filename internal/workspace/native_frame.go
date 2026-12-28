@@ -70,7 +70,7 @@ func (t Tmux) readFrame(ctx context.Context, target nativePane, history bool) (p
 	if err != nil {
 		return frame, err
 	}
-	prefix := "postman-frame-" + strings.TrimPrefix(nonce, ".new-") + "\t"
+	prefix := "panepals-frame-" + strings.TrimPrefix(nonce, ".new-") + "\t"
 	format := prefix + "#{socket_path}\t#{pid}\t#{start_time}\t#{session_id}\t#{pane_id}\t#{pane_pid}\t#{window_id}\t#{window_linked}\t#{pane_dead}\t#{pane_in_mode}\t#{pane_width}\t#{pane_height}\t#{cursor_x}\t#{cursor_y}\t#{cursor_flag}"
 	// Native, synchronous commands share one tmux command list. Neither shell
 	// execution nor an intervening capture helper can swap targets between them.

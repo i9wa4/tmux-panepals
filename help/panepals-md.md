@@ -6,8 +6,7 @@ Policy is saved in each delivered archive, not injected on console startup.
 
 ## 1. Selection and anatomy
 
-Operational CLI selection is one absolute `--config`, then the documented
-inherited `PANEPALS_CONFIG`, then
+All panes use the shared file at
 `$XDG_CONFIG_HOME/panepals/panepals.md` or
 `$HOME/.config/panepals/panepals.md`. Relative selections fail; cwd does
 not select a config. Both status getters read a saved cache and ignore
@@ -79,7 +78,7 @@ Continue with `{reply_command} {reply_arguments}` and a quoted heredoc body.
 Allowed contacts: {can_talk_to}.
 ````
 
-Create consoles with unique native titles `manager`, `builder`, `reviewer`, in
+Create consoles for the roles `manager`, `builder` and `reviewer` in
 one canonical workspace directory below HOME. Role prose is cooperative policy.
 Routes and exact command decisions are enforced by PanePals; runtime sandbox
 permissions and human authorization remain separate. A review designation is
@@ -89,7 +88,7 @@ The strict Mermaid subset accepts `graph`/`flowchart` directions, `---` edges,
 simple labels/classes, `class` and `classDef`. It rejects other edge operators
 and malformed or duplicate sections. Role names start alphanumeric, contain only
 alphanumeric characters/hyphens, are at most 64 characters, and cannot be
-`panepals` or the legacy reserved name `postman`. A class cannot invent an
+`panepals` or `postman`. Both names are reserved. A class cannot invent an
 unknown node. There is at most one designated reviewer and one local interface.
 Legacy frontmatter `command_approver_node` is rejected; put that designation in
 Mermaid. Explanatory README diagrams use broader Mermaid syntax and are not
@@ -193,7 +192,7 @@ the saved return address subject to the same current route check.
 For example, give `parent` at `~/team` a `panepals.md` with
 `interface_node: gateway` and give `alpha` at `~/team/alpha` a separate
 `panepals.md` with `interface_node: messenger`. Start the live panes with those
-exact titles and register each configuration by a normal configured operation
+roles and register each configuration by a normal configured operation
 (such as `pop`); a preset launch registers its live panes after startup. The
 parent addresses `alpha:messenger`, and alpha addresses `parent:gateway`.
 Neither config needs a parent declaration or a `workspace_tree` override.
@@ -254,9 +253,14 @@ commands. Unknown YAML is not an executable extension mechanism. Legacy TOML
 overlays, other daemon policy keys, notifier registration and automatic PING are
 not setup.
 
-Receiving roles must be existing consoles accepting text/paste and `C-m` in
-uniquely titled panes. Codex's `tui.terminal_title = []` preserves titles. Shell
-prompts and tmux copy/input modes are not receiving consoles. Notification
+`launch-agents` sets the pane-local tmux option `@panepals_role` from each
+agent's existing preset role. For a manual pane, run
+`tmux set-option -p -t %3 @panepals_role builder` with its ID and role.
+Without the option, the pane title supplies the role. The lowest numeric live
+pane ID wins within one session and workspace for each role.
+
+Receiving consoles must accept text/paste and `C-m`. Shell prompts and tmux
+copy/input modes are not receiving consoles. Notification
 failure leaves mail durable and never grants command approval. Consult installed
 `help config`, `help send-heredoc` and `help execute-heredoc` for exact
 commands.

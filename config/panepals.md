@@ -97,9 +97,10 @@ retains its authorization within the original scope. A role, route or internal
 approval does not create human consent or bypass runtime controls.
 Ask only for missing context or authority.
 
-Track assignments on the shared Backlog.md board. Include the existing task
-ID in work reports and handoffs. If missing, match the request to the board
-or ask the sender for the ID before accepting the report or handoff.
+Track assignments on the shared Backlog.md board. Follow the `backlog-md`
+Skill's board and version check before running the CLI. Include the existing
+task ID in work reports and handoffs. If missing, match the request to the
+board or ask the sender for the ID before accepting the report or handoff.
 Only the top-level coordinator writes approvals.md. Other roles read it.
 
 Invoke PanePals control commands directly. For ordinary native mail, use

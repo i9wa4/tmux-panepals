@@ -51,7 +51,7 @@ func TestWorkspaceNamesCannotCollide(t *testing.T) {
 			t.Fatalf("unsafe name %q", name)
 		}
 	}
-	if name, _ := Name("~/a-b/c"); name != "a%2Db-c" {
+	if name, _ := Name("~/a-b/c"); name != "a-b--c" {
 		t.Fatalf("unreadable name %q", name)
 	}
 	for _, root := range []string{"", "relative", "~/a/../b", "~/a//b", "~/a/", "/outside"} {
@@ -63,7 +63,8 @@ func TestWorkspaceNamesCannotCollide(t *testing.T) {
 
 func TestOwnershipFailsClosedAndRetainsHistory(t *testing.T) {
 	old := Owner{Server: "socket-a", Incarnation: "boot-a", Session: "$1", Pane: "%1"}
-	next := Owner{Server: "socket-b", Incarnation: "boot-b", Session: "$2", Pane: "%2"}
+	next := old
+	next.Session = "$2"
 	calls := 0
 	probe := func(got Owner) (Liveness, error) {
 		calls++
@@ -75,6 +76,14 @@ func TestOwnershipFailsClosedAndRetainsHistory(t *testing.T) {
 	current, changed, err := ResolveOwner(&old, old, probe)
 	if err != nil || changed || current != old || calls != 0 {
 		t.Fatalf("same owner: %v %v %v", current, changed, err)
+	}
+	for _, replacement := range []Owner{
+		{Server: "socket-a", Incarnation: "boot-b", Session: "$2", Pane: "%2"},
+		{Server: "socket-b", Incarnation: "boot-a", Session: "$2", Pane: "%2"},
+	} {
+		if got, changed, err := ResolveOwner(&old, replacement, probe); err != nil || !changed || got != replacement || calls != 0 {
+			t.Fatalf("previous server probed: %v %v %v", got, changed, err)
+		}
 	}
 	if _, _, err := ResolveOwner(&old, next, probe); !errors.Is(err, ErrOwned) {
 		t.Fatalf("live owner accepted: %v", err)

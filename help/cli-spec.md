@@ -11,6 +11,8 @@ ships with the binary. Procedures live in installed Skill packages. See
 | Command                    | Purpose                                                      |
 | -------------------------- | ------------------------------------------------------------ |
 | `launch-agents`            | Explicitly create one preset team in a new window or session |
+| `save-roles FILE`          | Append pane roles to a fresh tmux-resurrect snapshot         |
+| `restore-roles FILE`       | Apply roles to matching panes before process restore         |
 | `get-status --refresh`     | Collect one finite shared server snapshot                    |
 | `get-status`               | Read the saved explicit-server JSON snapshot                 |
 | `get-status --oneline`     | Render the same saved server snapshot as one human line      |
@@ -21,7 +23,7 @@ ships with the binary. Procedures live in installed Skill packages. See
 | `approve`                  | Send approval for one claimed execution request              |
 | `decline`                  | Send rejection for one claimed execution request             |
 | `help [topic [reference]]` | Explain commands without initializing workspace state        |
-| `version`                  | Print name, version and commit as JSON                       |
+| `version`                  | Print one build version line                                 |
 | `skill [name [reference]]` | Read an installed Skill or reference                         |
 
 `help` and command help read Markdown directly without configuration, tmux,
@@ -29,12 +31,10 @@ credentials, extraction or runtime mutation. `help <name>` and
 `help <name> <ref>` also read embedded workflows and references; the consumer's
 Skill manager owns installation and updates. See `panepals help skills`.
 
-Operational commands accept `--config <absolute-panepals.md>` and `--help`.
-Without an explicit override, the inherited absolute
-`PANEPALS_CONFIG` selection takes precedence over
+Operational commands accept `--help` and use the shared file at
 `$XDG_CONFIG_HOME/panepals/panepals.md`, or
 `$HOME/.config/panepals/panepals.md` when XDG_CONFIG_HOME is unset.
-The top-level `--config` selects the same configuration. Relative or duplicate
+Duplicate
 options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's
 similarly named fixture-copy option is a separate development interface.
@@ -45,8 +45,7 @@ See `panepals help external` for the adapter protocol.
 server. A verified `TMUX_PANE` selects a new window in its session. With a valid
 server context and no pane, the workspace and preset determine a dedicated
 session name. `--dry-run` previews the directory, socket, placement and layout.
-`launch-agents --list` lists validated presets. An absolute `--config` selects
-a custom configuration. See
+`launch-agents --list` lists validated presets. See
 `panepals help launching` for exact selection, shell initialization,
 config inheritance, native ownership, partial starts, and cleanup. It never
 injects initial mail or supervises consoles. Other commands never invoke it.
@@ -68,21 +67,20 @@ recovering earlier mail. Unknown ownership never grants permission to mutate or
 execute. No daemon startup, registration, model API or recurring POP loop is
 required.
 
-Except for Markdown help, execution's child streams and
-the human `get-status --oneline` view,
-outputs are JSON. Canonical timestamp fields (`as_of`, saved status, IDs and
-archive paths) remain UTC RFC3339 and timezone-independent. Operational mail,
-execution and external-channel JSON also carries `display_as_of` in the
-machine-local timezone with a numeric UTC offset; it represents the same
-instant as `as_of`. A claimed POP additionally carries `display_created_at`
-for the claimed archive’s validated creation instant. An empty POP has no
-message display time. Display fields are for people, never sorting, correlation
-or durable identity. `as_of` is when mail facts were aggregated; it is not a
-capture timestamp.
-Missing or unverifiable values are `null` with a useful reason, never invented
-zero counts. A failed supplemental observation does not undo a committed send,
-claim, decision or completed command. Check `success`, the message ID, the
-claim path or `executed` before considering any retry.
+Operational outputs are JSON. Markdown help, `get-status --oneline` and the two
+version forms use text. Execution child streams preserve their raw bytes.
+Canonical timestamp fields (`as_of`, saved status, IDs and archive paths) remain
+UTC RFC3339 and timezone-independent. Operational mail, execution and
+external-channel JSON also carries `display_as_of` in the machine-local timezone
+with a numeric UTC offset; it represents the same instant as `as_of`. A claimed
+POP additionally carries `display_created_at` for the claimed archive’s
+validated creation instant. An empty POP has no message display time. Display
+fields are for people, never sorting, correlation or durable identity. `as_of`
+is when mail facts were aggregated; it is not a capture timestamp. Missing or
+unverifiable values are `null` with a useful reason, never invented zero counts.
+A failed supplemental observation does not undo a committed send, claim,
+decision or completed command. Check `success`, the message ID, the claim path
+or `executed` before considering any retry.
 
 ## 2. Common node summary
 
@@ -149,8 +147,7 @@ bar.
 
 All three commands require explicit `TMUX=absolute-socket,PID,index`; PID 0 is
 unknown. Split at the last two commas. A known PID mismatch is rejected. They
-need no role/TMUX_PANE. `--config` is accepted but not read and cannot select
-server membership. Configuration attribution comes from provenance saved in
+need no role/TMUX_PANE. Configuration attribution comes from provenance saved in
 verified normal operations, with conflicting/changed inputs explicitly unknown.
 
 The versioned document has `server`, `started_at`, `as_of`, `coverage` and
@@ -270,9 +267,9 @@ most 256 entries/32 KiB, durable intents at most 60 KiB and complete archives at
 most 64 KiB. Exceeding a bound fails rather than truncating role instructions.
 
 ```sh
-panepals send-heredoc --to builder <<'POSTMAN_BODY_7f4c39b2'
+panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
 Please check the change and reply with the result.
-POSTMAN_BODY_7f4c39b2
+PANEPALS_BODY_7f4c39b2
 ```
 
 For every send, choose a fresh quoted delimiter absent as a complete body
@@ -296,9 +293,9 @@ An exact reply creates no new obligation. Mid-task questions are new
 node-addressed requests and leave the original obligation open.
 
 ```sh
-panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'POSTMAN_BODY_a9d2e806'
+panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'PANEPALS_BODY_a9d2e806'
 The check is complete.
-POSTMAN_BODY_a9d2e806
+PANEPALS_BODY_a9d2e806
 ```
 
 Comma-separated claimed original reply-required request IDs create one combined
@@ -394,9 +391,9 @@ matching source line ends the heredoc early and can execute following lines
 in your shell outside PanePals' approval boundary.
 
 ```sh
-panepals execute-heredoc --reason 'Check the change for regressions' <<'POSTMAN_COMMAND_EXAMPLE'
+panepals execute-heredoc --reason 'Check the change for regressions' <<'PANEPALS_COMMAND_EXAMPLE'
 go test ./...
-POSTMAN_COMMAND_EXAMPLE
+PANEPALS_COMMAND_EXAMPLE
 ```
 
 Source is literal quoted heredoc stdin; --command is removed. The source,
@@ -473,7 +470,7 @@ replacement, change clocks and legacy history. Shell tests cover real Bash/Zsh
 startup, aliases/functions, first-prompt hooks, approved direnv/project PATH and
 streams.
 
-`TestNotificationDrivenTerminalAgents` and `nix run .#notification-smoke` use
+`TestNotificationDrivenTerminalAgents` and `nix run '.#notification-smoke'` use
 the same twenty-case deterministic fixture, including four senders submitting
 eight simultaneous requests to one approver. The receiver alone runs POP, reads
 the archive and replies. Additional cases preserve the production-shaped
@@ -506,11 +503,10 @@ main interface before this change; removed syntax is intentionally rejected.
 | `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin                    | Exact multiline source, cwd and initialized shell form one reviewable request            |
 | `approve`, `decline`                                                         | Add fixed actions with `--to` and `--reason`                         | Approvers choose one action without JSON/code copies or boolean ambiguity                |
 | Decision/helper stdin                                                        | Reject nonempty stdin                                                | Reasons and target are explicit flags; source is never copied by the approver            |
-| `--config`                                                                   | Keep one absolute override, before or after the command              | Operators/fixtures need explicit topology; defaults are cwd-independent                  |
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
 | `--capture-related-panes`                                                    | Remove; valid send/POP always trigger bounded session capture        | Visibility should not depend on each agent remembering a flag                            |
 | `help [topic [reference]]`, `<command> --help`, top-level `--help`           | Keep without runtime state; reject extra help arguments              | Markdown HelpDocs own syntax and procedures; Skills use configured roots                 |
-| `version`, top-level `--version`                                             | Keep compact name/version/commit JSON                                | Operators need the actual installed revision                                             |
+| `version`, top-level `--version`                                             | Print one human-readable version line                                | Development builds show the short revision when available                                |
 | Bare executable                                                              | Keep usage display, no mutation                                      | No implicit startup operation                                                            |
 | Duplicate/unknown flags and extra positionals                                | Reject before mail publication/execution                             | No last-value-wins decisions or hidden compatibility branches                            |
 | HOME and XDG_CONFIG_HOME                                                     | Keep absolute, canonical ownership/config sources                    | Agents/operators use normal XDG layout; relative values fail                             |
@@ -521,7 +517,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                               | Use an external scheduler for recurring tasks                                            |
 | Unused related capture-registration ledger                                   | Remove dormant code                                                  | Deferred state-machine work must not masquerade as current authority                     |
 | Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action               | Preserve reusable parsing without coupling mail/notification to a model                  |
-| `nix run .#notification-smoke` and Python smoke options                      | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
+| `nix run '.#notification-smoke'` and Python smoke options                    | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
 | Nix update-toolchain, skill-check/publish and release helpers                | Keep explicit development/release tools                              | They do not add PanePals operational commands; publishing remains user/release-owned     |
 
 ### 10.2. Outputs
@@ -560,7 +556,7 @@ boundaries, privacy, limits and measured cost.
 
 | Destination                                                                    | Purpose, audience and decision                                                                                                                                                |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| stdout, operational CLI                                                        | One compact JSON result for agents, except the human get-status --oneline view; no banners, raw mail or debug prose                                                           |
+| stdout, operational CLI                                                        | Compact JSON for agents. Version and get-status --oneline are text. No banners, raw mail or debug prose.                                                                      |
 | stdout, execution child                                                        | Exact child stream for user pipelines; no PanePals prose                                                                                                                      |
 | stderr, execution                                                              | Exact child stream plus short waiting notice and final JSON line; add only a necessary line boundary                                                                          |
 | stderr, global/help/output errors                                              | One human diagnostic when structured output cannot be emitted or parsing is global; no duplicate emoji/error line after JSON                                                  |

@@ -16,12 +16,9 @@ import (
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
-// --config remains accepted for common invocation compatibility, but is never
-// opened or used as a server membership filter by any status command.
 func statusContext(command string, args []string) (workspace.Store, workspace.ServerContext, string, error) {
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	_ = fs.String("config", "", "accepted for compatibility; status uses saved per-workspace configuration provenance")
 	if err := ValidateFlagDuplicates(fs, args); err != nil {
 		return workspace.Store{}, workspace.ServerContext{}, "", err
 	}

@@ -34,12 +34,12 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 		t.Fatal(err)
 	}
 	body := "# Exact sender Markdown\n\n$HOME `code` 日本語\n<!-- end postman recipient context v1 -->\n\n---\n\nEOF\n\n"
-	output, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker")
+	output, err := f.run(f.peer, body, "send-heredoc", "--to", "worker")
 	if err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
 	sent := f.sent("peer", body)
-	claimed, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claimed, err := f.run(f.worker, "", "pop")
 	if err != nil || !claimed.Success || claimed.MarkdownPath == nil || claimed.Instruction == "" {
 		t.Fatal(claimed, err)
 	}
@@ -53,7 +53,7 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 		"```sh\n# keep code headings literal\n```", "WORKER_POLICY through final worker instruction.",
 		"\n## Common Instructions\n", "\n## worker instructions\n", "\n## Available Skills\n", "- `alpha`: First description line and its continuation.", "- `zeta`:",
 		"You can talk to:\n\n- guardian: Final review owner.\n- peer: Command reviewer and sender.",
-		"send-heredoc --config '", " --to " + sent.ID, "Configured note for " + sent.ID,
+		"send-heredoc --to", " --to " + sent.ID, "Configured note for " + sent.ID,
 		"\n## Sender Message\n", "Read this complete archived Markdown through EOF", "Invoke `send-heredoc` directly for new mail and exact-ID replies", "You may run `cat` directly only for the exact archive path returned by your own successful `pop`",
 	} {
 		if !strings.Contains(context, wanted) {
@@ -69,7 +69,7 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 		t.Fatal("skill catalog order is unstable")
 	}
 	replyBody := "Exact material result\n"
-	output, err = f.run(f.worker, replyBody, "send-heredoc", "--config", f.config, "--to", sent.ID)
+	output, err = f.run(f.worker, replyBody, "send-heredoc", "--to", sent.ID)
 	if err != nil || !output.Success {
 		t.Fatal(output, err)
 	}
@@ -77,7 +77,7 @@ func TestWorkspaceMailRetainsRecipientPolicyCatalogContactsAndLiteralBody(t *tes
 	if reply.NeedsReply || reply.Context == nil || len(reply.Replies) != 1 || reply.Replies[0].MessageID != sent.ID ||
 		!strings.Contains(reply.Context.Markdown, "PEER_POLICY") || strings.Contains(reply.Context.Markdown, "WORKER_POLICY") ||
 		!strings.Contains(reply.Context.Markdown, "No reply is required") ||
-		!strings.Contains(reply.Context.Markdown, "send-heredoc --config '") ||
+		!strings.Contains(reply.Context.Markdown, "send-heredoc --to") ||
 		!strings.Contains(reply.Context.Markdown, " --to <configured-role>") ||
 		regexp.MustCompile(`--to\s+`+regexp.QuoteMeta(reply.ID)+`\b`).MatchString(reply.Context.Markdown) {
 		t.Fatal("exact reply lost recipient policy or created a new obligation", reply)
@@ -106,10 +106,10 @@ func TestJSONClaimBeforeOrderedSkillLoads(t *testing.T) {
 	}
 	body := strings.Repeat("日本語 long request\n", 1400)
 	for attempt := range 2 {
-		if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker", "--skill", "extra", "--skill", "common"); err != nil || !sent.Success {
+		if sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker", "--skill", "extra", "--skill", "common"); err != nil || !sent.Success {
 			t.Fatal(sent, err)
 		}
-		claim, err := f.run(f.worker, "", "pop", "--config", f.config)
+		claim, err := f.run(f.worker, "", "pop")
 		if err != nil || !claim.Success || claim.MessageID == "" {
 			t.Fatal(claim, err)
 		}
@@ -125,7 +125,7 @@ func TestJSONClaimBeforeOrderedSkillLoads(t *testing.T) {
 			t.Fatal(claim)
 		}
 		for i, name := range []string{"common", "role", "extra"} {
-			data, err := f.child(t.Context(), f.worker, "--config", f.config, "skill", "load", claim.MessageID).Output()
+			data, err := f.child(t.Context(), f.worker, "skill", "load", claim.MessageID).Output()
 			if err != nil || !strings.Contains(string(data), "Procedure "+name) || strings.Contains(string(data), claim.MessageID+".md") != (i == 2) {
 				t.Fatal(i, string(data), err)
 			}

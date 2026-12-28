@@ -1,12 +1,11 @@
 # get-status — return the saved server snapshot verbatim
 
 ```sh
-panepals get-status [--oneline | --refresh] [--config <ignored-path>]
+panepals get-status [--oneline | --refresh]
 ```
 
 TMUX selects the explicit socket,PID,index; no agent caller is inferred and
 TMUX_PANE is unnecessary. The PID, when nonzero, must match the saved PID.
---config is accepted but never opened and never changes the server's membership.
 
 Returns exactly the saved status.json bytes, including its original as_of.
 version/server/started_at/as_of/coverage/sessions describe one collection.
@@ -35,7 +34,7 @@ the exact contract.
 ## 1. `--oneline`
 
 ```sh
-panepals get-status --oneline [--config <absolute-path>]
+panepals get-status --oneline
 ```
 
 TMUX selects the native
@@ -81,7 +80,7 @@ saved native session still displays its [N], including sessions without agents.
 Missing/malformed/incompatible cache emits '?' and exits nonzero, with stderr.
 Partial coverage and per-node uncertainty have stderr diagnostics. Valid stale
 snapshots remain dated; current time only ages glyph color, never changes as_of.
---config is accepted but never read. No tmux, discovery, mail scan, state
+No tmux, discovery, mail scan, state
 writes, locks, invocation logs or hidden refresh occurs. Reading cannot verify a
 current server incarnation. See the refresh section below.
 
@@ -92,8 +91,7 @@ Display width depends on tmux/terminal/font; no byte/column truncation is done.
 
 Collect one finite snapshot of the explicitly selected TMUX server, across all
 sessions/windows/panes. TMUX must contain socket,PID,index; PID 0 means unknown.
-No caller role or TMUX_PANE is required. --config is accepted for compatibility
-but never read or used to choose membership. Configuration attribution comes
+No caller role or TMUX_PANE is required. Configuration attribution comes
 from provenance saved by verified normal operations in each workspace.
 
 One nonblocking OS advisory lock protects refresh; busy returns skipped_busy

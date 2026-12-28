@@ -52,7 +52,7 @@ For example:
 - A verified request authorizes a PR. A later request adds a merge. Continue
   the PR work and hold the merge pending authorization.
 
-In Backlog.md 1.57.4, reserve `--due-date YYYY-MM-DD` for real deadlines.
+Reserve `--due-date YYYY-MM-DD` for real deadlines.
 Use `--notes` on creation and `--append-notes` on edits for the next review,
 source timezone and changes. Use the latest confirmed value in the history.
 
@@ -63,6 +63,22 @@ Source M42, Monday: check draft. Tuesday correction: due Friday noon JST.
 Waiting for the author to send the file Wednesday. Review Wednesday JST.
 Next: check the file on receipt and return findings to the author.
 ```
+
+### 1.1. Read task evidence
+
+For structured reads, require `schemaVersion: 3` and the expected `kind`.
+Read `tasks` from `task-list` and `task` from `task-view`. Filter task lists
+with `--labels` and read `labels` from tasks and documents. An empty
+`task.questions[].answers` array means an open question. Keep replies in the
+order recorded and verify the source and scope of any answer. Use Questions
+and Answers for task-specific choices. `backlog task ask` and
+`backlog task answer` append records without `--revision`. Link a Decision
+only when a verified answer applies to future work, with its source and scope
+intact. Task answers and decisions do not confer approval or replace exact
+PanePals replies or the Git submission check.
+
+Use `backlog task flow` when dependency order matters. Check the task and its
+prerequisites before using that order to schedule work.
 
 ## 2. Draft when a reply is useful
 

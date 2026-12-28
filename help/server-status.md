@@ -12,9 +12,7 @@ invocation diagnostics.
 TMUX is `absolute-socket,PID,index`, split at the last two commas so socket
 paths can contain commas. PID 0 explicitly means unknown. A nonzero caller PID
 must match the saved/native server PID. No TMUX_PANE, cwd or guessed agent
-identity is needed. `--config` is accepted for invocation compatibility but
-never loaded by these three commands and cannot select a subset of a shared
-server cache.
+identity is needed.
 
 The version 1 document contains:
 
@@ -28,8 +26,9 @@ The version 1 document contains:
   row reasons explain missing facts. Either makes the standalone result partial.
 - `sessions[]`: native `id` (`$N`), name and `windows[]`; windows retain native
   `id` (`@N`), numeric index, name, layout and physically ordered `panes[]`.
-- Each pane: native `id` (`%N`), process `pid`, title, canonical HOME-relative
-  `workspace` when available, top/left, dead/linked flags, `capture`, `status`,
+- Each pane: native `id` (`%N`), process `pid`, title, optional `role_option`,
+  canonical HOME-relative `workspace` when available, top/left, dead/linked
+  flags, `capture`, `status`,
   `scope` and optional reason. All sessions and ordinary panes remain visible.
 - `capture`: actual `at`, nullable `changed_at` and a SHA-256 `fingerprint`.
   The value is null until the first capture. A failed capture can retain the
@@ -66,15 +65,15 @@ atomic private runtime records; mail counts separately require a shared
 workspace lock and rechecked binding. A busy mail writer leaves counts unknown
 without erasing independently verified scope. Different/conflicting or changed
 input is explicit unknown until normal operations establish consistent
-provenance. The refresh caller cannot choose a global winner with `--config` or
-cwd.
+provenance.
 
 This adds no registry, mailbox, fake caller, send route or management grant.
 New/legacy registrations lacking configuration provenance remain unknown until
 a normal configured operation. Ordinary pane captures never create agent state.
 A known node summary requires the exact saved binding, live server incarnation,
-session, pane PID, root and unique matching configured title. Linked, dead,
-renamed, ambiguous or unbound panes cannot inherit healthy facts.
+session, pane PID, root and selected role. A pane-local `@panepals_role` takes
+precedence over the display title. Linked, dead, unselected or unbound panes
+cannot inherit healthy facts.
 
 Consumers first match their assigned server/session/native pane/workspace, then
 use the attributed status/scope. Role names alone are ambiguous across sessions.
@@ -95,10 +94,10 @@ aggregation, final full native verification and publication. Native frames
 retain the existing 200ms/60-KiB limit. At most 64 due panes are attempted per
 sweep; missing/oldest observations go first. Each pane has a 30-second capture
 cadence. Mail counts/layout are collected each successful admission, including
-idle refreshes. Only an unchanged server/session/window/pane PID/root/title can
-reuse an observation. Restarts, replacements and backwards clock observations
-reset the comparison baseline. First/equal samples do not invent a change
-timestamp.
+idle refreshes. Only an unchanged server/session/window/pane PID/root/title/role
+can reuse an observation. Restarts, replacements and backwards clock
+observations reset the comparison baseline. First/equal samples do not invent a
+change timestamp.
 
 Automatic window-name changes are display metadata, taken from the closing
 frame. They never waive native process, role, session, directory or geometry

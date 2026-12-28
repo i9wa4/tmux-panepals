@@ -16,21 +16,21 @@ import (
 
 func TestWorkspaceStatusProcessIsReadOnlyAndReportsSavedFacts(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	missing, err := f.run(f.worker, "", "get-status", "--config", f.config)
+	missing, err := f.run(f.worker, "", "get-status")
 	if err == nil || missing.Reason == "" || len(missing.Sessions) != 0 {
 		t.Fatal("missing state not unknown", missing, err)
 	}
 	if _, err := os.Stat(f.stateRoot()); !os.IsNotExist(err) {
 		t.Fatal("read-only status initialized state", err)
 	}
-	if got, err := f.run(f.peer, "private status body", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "private status body", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	before, err := snapshotRegularFiles(f.stateRoot())
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, err := f.run(f.worker, "", "get-status", "--config", f.config)
+	status, err := f.run(f.worker, "", "get-status")
 	if err != nil {
 		t.Fatal(status, err)
 	}
@@ -49,7 +49,7 @@ func TestWorkspaceStatusProcessIsReadOnlyAndReportsSavedFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	refreshPublicStatus(t, f)
-	status, err = f.run(f.worker, "", "get-status", "--config", f.config)
+	status, err = f.run(f.worker, "", "get-status")
 	if err != nil {
 		t.Fatal(status, err)
 	}
@@ -93,7 +93,7 @@ func TestWorkspaceRefreshStatusDisplaysLocalInstantWithoutChangingSavedStatus(t 
 
 func TestWorkspaceCaptureFailureDoesNotUndoMail(t *testing.T) {
 	f := newPublicApprovalFixture(t)
-	if got, err := f.run(f.peer, "capture failure must not lose mail", "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !got.Success {
+	if got, err := f.run(f.peer, "capture failure must not lose mail", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
 		t.Fatal(got, err)
 	}
 	entries, err := os.ReadDir(filepath.Join(f.stateRoot(), "%status"))
@@ -116,7 +116,7 @@ func TestWorkspaceCaptureFailureDoesNotUndoMail(t *testing.T) {
 	if err := os.Symlink(outside, lockPath); err != nil {
 		t.Fatal(err)
 	}
-	got, err := f.run(f.worker, "", "pop", "--config", f.config)
+	got, err := f.run(f.worker, "", "pop")
 	if err != nil || !got.Success || got.MarkdownPath == nil || got.Self.LastPopAt == nil {
 		t.Fatal("supplemental capture reversed claim", got, err)
 	}

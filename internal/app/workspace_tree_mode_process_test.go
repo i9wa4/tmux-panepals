@@ -54,12 +54,12 @@ func TestWorkspacePopAfterTreeMode(t *testing.T) {
 	}
 
 	body := "verify the submitted revision\n"
-	if sent, err := f.run(f.peer, body, "send-heredoc", "--config", f.config, "--to", "worker"); err != nil || !sent.Success {
+	if sent, err := f.run(f.peer, body, "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
 		t.Fatal(sent, err)
 	}
 	id := f.sent("peer", body).ID
 	for range 2 {
-		status, err := f.run(f.worker, "", "get-status", "--config", f.config)
+		status, err := f.run(f.worker, "", "get-status")
 		if err != nil {
 			t.Fatal(status, err)
 		}
@@ -76,14 +76,14 @@ func TestWorkspacePopAfterTreeMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	wait("chooser exit", func() bool { return mode() == "" })
-	claim, err := f.run(f.worker, "", "pop", "--config", f.config)
+	claim, err := f.run(f.worker, "", "pop")
 	if err != nil || !claim.Success || claim.MarkdownPath == nil {
 		t.Fatal(claim, err)
 	}
 	if msg := readProtocolArchive(t, *claim.MarkdownPath); msg.ID != id || msg.Body != body {
 		t.Fatal("lost original request", msg)
 	}
-	empty, err := f.run(f.worker, "", "pop", "--config", f.config)
+	empty, err := f.run(f.worker, "", "pop")
 	if err != nil || !empty.Success || empty.MarkdownPath != nil || empty.Self.UnreadCount == nil || *empty.Self.UnreadCount != 0 {
 		t.Fatal("expected no further claims", empty, err)
 	}

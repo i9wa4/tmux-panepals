@@ -65,7 +65,7 @@ func (t Tmux) DirectoryInterfaces(ctx context.Context, role string) ([]Directory
 			return nil, ErrUnknown
 		}
 		panes, err := tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", sessionID,
-			"-F", "#{session_id}\t#{pane_id}\t#{pane_title}\t#{pane_dead}\t#{pane_pid}")
+			"-F", "#{session_id}\t#{pane_id}\t"+paneRoleFormat+"\t#{pane_dead}\t#{pane_pid}")
 		if err != nil {
 			return nil, err
 		}
@@ -90,8 +90,18 @@ func (t Tmux) DirectoryInterfaces(ctx context.Context, role string) ([]Directory
 			return nil, ErrUnknown
 		}
 		seenNames[name] = true
-		if count != 1 {
-			return nil, errors.New("ambiguous interface role binding")
+		if count > 1 && sessionID != origin.Caller.Owner.Session {
+			match, err := t.FindNamedPeer(ctx, name, role)
+			if err != nil {
+				return nil, err
+			}
+			interfacePane, interfacePID = match.tmux.Pane, match.panePID
+		} else if count > 1 {
+			for _, b := range origin.Bindings {
+				if b.Role == role {
+					interfacePane, interfacePID = b.Owner.Pane, b.PanePID
+				}
+			}
 		}
 		peer := t
 		peer.Pane = interfacePane
@@ -275,7 +285,7 @@ func (t Tmux) FindNamedPeer(ctx context.Context, sessionName, role string) (Name
 		return NamedRuntime{}, errors.New("peer session is the caller session")
 	}
 	out, err = tmuxOutput(ctx, t.Socket, "list-panes", "-s", "-t", selected,
-		"-F", "#{session_id}\t#{pane_id}\t#{==:#{pane_title},"+role+"}\t#{pane_dead}\t#{pane_pid}\t#{window_index}\t#{pane_index}")
+		"-F", "#{session_id}\t#{pane_id}\t#{==:"+paneRoleFormat+","+role+"}\t#{pane_dead}\t#{pane_pid}\t#{window_index}\t#{pane_index}")
 	if err != nil {
 		return NamedRuntime{}, err
 	}
@@ -286,10 +296,25 @@ func (t Tmux) FindNamedPeer(ctx context.Context, sessionName, role string) (Name
 	if len(panes) == 0 {
 		return NamedRuntime{}, errors.New("peer interface role is absent")
 	}
-	if len(panes) > 1 {
-		return NamedRuntime{}, ambiguousPeerRoleBinding(t.Socket, sessionName, panes)
-	}
 	pane := panes[0]
+	if len(panes) > 1 {
+		// A session name alone cannot choose between different workspaces.
+		var root string
+		for _, p := range panes {
+			d, err := t.describe(ctx, t.Socket, p.id)
+			if err != nil || d.owner.Session != selected || d.panePID != p.pid || d.role != role {
+				return NamedRuntime{}, ErrUnknown
+			}
+			dir, err := CanonicalRoot(d.root, t.Home)
+			if err != nil || (root != "" && dir != root) {
+				return NamedRuntime{}, ambiguousPeerRoleBinding(t.Socket, sessionName, panes)
+			}
+			root = dir
+			if earlierPane(p.id, pane.id) {
+				pane = p
+			}
+		}
+	}
 	peer := t
 	peer.Pane = pane.id
 	owner := caller.Caller.Owner

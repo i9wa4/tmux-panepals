@@ -21,8 +21,8 @@ role = os.environ["POSTMAN_SMOKE_ROLE"]
 session = os.environ["POSTMAN_TEAM_SESSION"]
 evidence = pathlib.Path(os.environ["POSTMAN_SMOKE_EVIDENCE"])
 work = pathlib.Path.cwd().resolve()
-config = os.environ["PANEPALS_CONFIG"]
-config_args = ["--config", config] if config else []
+shared = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "panepals/panepals.md"
+config = shared if shared.exists() else None
 postman = os.environ["POSTMAN_BIN"]
 state_path = evidence / (role + ".state.json")
 state = (
@@ -69,7 +69,7 @@ def save():
 
 def cli(args, body=None, allow_failure=False):
     result = subprocess.run(
-        [postman, *args, *config_args],
+        [postman, *args],
         check=False,
         input=body,
         capture_output=True,
@@ -279,7 +279,6 @@ def worker_run(task):
         [
             postman,
             "execute-heredoc",
-            *config_args,
             "--reason",
             "fixture " + task["root_id"],
         ],

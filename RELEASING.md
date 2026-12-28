@@ -26,7 +26,7 @@ or `gh skill publish skills --dry-run`.
    nix flake check
    nix build
    nix run '.#skill-check'
-   nix develop .#cd --command goreleaser check
+   nix develop '.#cd' --command goreleaser check
    ```
 
 3. Check for local changes after the checks.
@@ -60,10 +60,12 @@ enough for `gh skill install` to resolve versions.
 
 ## 2. Version behavior
 
-- Tag must match `v[0-9]*` pattern (e.g., v0.2.0, v1.0.0)
-- Local builds: show `git-abc1234` (commit hash) - Nix limitation
-- GitHub Nix builds: show `vX.Y.Z` (semantic version) via `self.ref`
-- GitHub GoReleaser builds: show `vX.Y.Z` via `{{.Tag}}` ldflag
+- Release workflow tags match `v[0-9]*` (for example, `v1.0.0`).
+- GoReleaser embeds the selected tag. The version line is `panepals vX.Y.Z`.
+- Nix source builds use the selected release tag when Nix supplies it as
+  `self.ref`.
+- Development builds print `panepals dev (abc1234)` when a source revision is
+  available, or `panepals dev (unknown)` otherwise.
 
 ## 3. Tag ruleset
 
@@ -102,3 +104,6 @@ After release, confirm install discovery works:
 ```bash
 gh skill preview i9wa4/tmux-panepals panepals-send-message@vX.Y.Z
 ```
+
+[nix-overlay](https://github.com/i9wa4/nix-overlay) checks stable releases
+daily. Its update PR pins the binaries and the same tag's commit for Skills.
