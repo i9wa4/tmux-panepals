@@ -77,9 +77,11 @@ inactivity. Screen movement can be a spinner or pasted input.
 Rows with saved agent status produce glyphs. Unbound, dead, linked, renamed or
 ambiguous role panes have unknown counts. Ordinary panes add no glyph; every
 saved native session still displays its [N], including sessions without agents.
-Missing/malformed/incompatible cache emits '?' and exits nonzero, with stderr.
-Partial coverage and per-node uncertainty have stderr diagnostics. Valid stale
-snapshots remain dated; current time only ages glyph color, never changes as_of.
+A valid summary writes one line to stdout, including with partial coverage.
+Run panepals get-status for saved coverage and per-node reasons, counts and
+timestamps. Missing, malformed or incompatible cache gives one stderr line
+with the cause and exits nonzero. Stale snapshots keep their saved as_of.
+Current time only ages the glyph color.
 No tmux, discovery, mail scan, state
 writes, locks, invocation logs or hidden refresh occurs. Reading cannot verify a
 current server incarnation. See the refresh section below.
