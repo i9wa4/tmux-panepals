@@ -28,6 +28,8 @@ type executionOutput struct {
 	Success             bool                    `json:"success"`
 	Executed            *bool                   `json:"executed"`
 	ExitCode            *int                    `json:"exit_code"`
+	OperationID         string                  `json:"operation_id,omitempty"`
+	RequestID           string                  `json:"request_id,omitempty"`
 	Approval            *approvalOutput         `json:"approval"`
 	Self                workspace.NodeStatus    `json:"self"`
 	Instruction         string                  `json:"instruction,omitempty"`
@@ -152,6 +154,7 @@ func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
 		facts.Notification = result.Notice.Status
 	}
 	out.Executed, out.ExitCode, out.Reason = result.Executed, result.ExitStatus, result.Reason
+	out.OperationID, out.RequestID = result.OperationID, result.RequestID
 	if result.Executed == nil {
 		out.RecoveryOperationID = result.OperationID
 	}

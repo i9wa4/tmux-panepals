@@ -64,6 +64,12 @@ optional instruction and reason. display_as_of shows the same instant in the
 machine-local timezone with a numeric UTC offset; as_of remains canonical UTC.
 Instruction concerns known own mail and response obligations; it does not
 authorize repeating a possibly started command.
+
+When available, `operation_id` correlates the execution with its expected
+local audit location. The audit may be missing or incomplete even when this
+ID is present. `request_id` identifies the typed approval request message.
+Each field is omitted if its ID is unavailable. These IDs are for
+correlation only.
 A separating newline is added if child stderr has no final newline. Waiting
 progress also goes to stderr. A nonzero command exit is forwarded. An uncertain
 possibly started command has executed=null and must not be blindly repeated.
