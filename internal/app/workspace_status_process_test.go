@@ -100,8 +100,12 @@ func TestWorkspaceCaptureFailureDoesNotUndoMail(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Fatal(entries, err)
 	}
-	observations := filepath.Join(f.stateRoot(), "%status", entries[0].Name(), "history")
-	if err := os.Rename(observations, observations+".saved"); err != nil {
+	statusDir := filepath.Join(f.stateRoot(), "%status", entries[0].Name())
+	if _, err := os.Lstat(filepath.Join(statusDir, "history")); !os.IsNotExist(err) {
+		t.Fatal("unexpected history directory", err)
+	}
+	lockPath := filepath.Join(statusDir, "refresh.lock")
+	if err := os.Rename(lockPath, lockPath+".saved"); err != nil {
 		t.Fatal(err)
 	}
 	outside := t.TempDir()
@@ -109,7 +113,7 @@ func TestWorkspaceCaptureFailureDoesNotUndoMail(t *testing.T) {
 	if err := os.WriteFile(sentinel, []byte("untouched"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(outside, observations); err != nil {
+	if err := os.Symlink(outside, lockPath); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.run(f.worker, "", "pop")

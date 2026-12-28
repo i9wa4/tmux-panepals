@@ -287,7 +287,7 @@
               # recipient and launch behavior in the internal packages.
               postCheck = ''
                 go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI' \
+                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure' \
                   ./internal/config ./internal/cli ./internal/workspace ./internal/app
               '';
               ldflags = [
@@ -362,7 +362,7 @@
                   import json, sys
                   result = json.load(open(sys.argv[1]))["candidate"]
                   assert result["supports_refresh"] and result["incomplete_logs"] == 0
-                  assert result["raw_capture_files"] > 0
+                  assert result["raw_capture_files"] == 0 and result["raw_capture_bytes"] == 0
                   print(json.dumps(result, indent=2))
                   PYTHON
                 '';

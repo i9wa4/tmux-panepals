@@ -103,11 +103,12 @@ Partial coverage retains actual per-pane times; uncaptured panes remain due.
 Unknown node summaries are counted separately from unavailable captures.
 
 Atomic status.json is under the private state-root %status/socket-hash
-namespace. Raw history remains there until manually deleted. No daemon, timer or
-pruning. The prior snapshot survives prepublication failures. A post-rename sync
-failure reports uncertain durability. Output: updated, skipped_busy, partial or
-error. Partial/error exits nonzero and explains failure on stderr. Mail success
-and notification safety do not depend on this supplemental observation.
+namespace. Refresh saves a fingerprint and timestamps for each capture. It
+leaves existing screen history untouched. The prior snapshot survives failures
+before publication. A post-rename sync failure reports uncertain durability.
+Output: updated, skipped_busy, partial or error. Partial/error exits nonzero
+and explains failure on stderr. Mail success and notification safety do not
+depend on this supplemental observation.
 
 When a snapshot has `as_of`, CLI JSON also includes `display_as_of`: the same
 instant in the machine-local timezone with a numeric offset. Saved status and

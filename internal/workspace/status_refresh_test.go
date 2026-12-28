@@ -52,7 +52,7 @@ func firstStatusPane(t *testing.T, s ServerStatus) StatusPane {
 	return s.Sessions[0].Windows[0].Panes[0]
 }
 
-func TestServerRefreshCadenceHistoryCountsAndReplacement(t *testing.T) {
+func TestServerRefreshCadenceWithoutHistoryAndReplacement(t *testing.T) {
 	f := newTmuxFixture(t)
 	m := mailFixture(t)
 	rt := configuredStatusFixture(t, f, m)
@@ -74,7 +74,8 @@ func TestServerRefreshCadenceHistoryCountsAndReplacement(t *testing.T) {
 	}
 	f.run(t, "send-keys", "-t", f.pane, "-l", "screen changed")
 	c := refreshFixture(t, m, f, at.Add(StatusCaptureInterval))
-	if firstStatusPane(t, c).Capture.ChangedAt == nil {
+	changed := firstStatusPane(t, c).Capture
+	if changed == nil || changed.ChangedAt == nil || *changed.ChangedAt != changed.At || changed.Fingerprint == p.Capture.Fingerprint {
 		t.Fatal(c)
 	}
 	dir, err := m.Store.statusDir(ServerContext{Socket: f.socket}, false)
@@ -82,25 +83,12 @@ func TestServerRefreshCadenceHistoryCountsAndReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = dir.Close() }()
-	history, err := privateDir(dir, "history", false)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := dir.Lstat("history"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unexpected history directory", err)
 	}
-	defer func() { _ = history.Close() }()
-	entries, err := boundedEntries(history)
-	if err != nil || len(entries) != 6 {
-		t.Fatal(len(entries), err)
-	}
-	found := false
-	for _, e := range entries {
-		raw, err := readStatusFile(history, e.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		found = found || strings.Contains(string(raw), "NATIVE_UNCONFIGURED")
-	}
-	if !found {
-		t.Fatal("unconfigured pane text not retained")
+	raw, err := readStatusFile(dir, "status.json")
+	if err != nil || strings.Contains(string(raw), "NATIVE_UNCONFIGURED") || strings.Contains(string(raw), "screen changed") || strings.Contains(string(raw), `"file":`) {
+		t.Fatal("expected only capture metadata", err)
 	}
 	if _, err := os.Stat(filepath.Join(m.Store.StateRoot, "repo", "agents", "ordinary-terminal")); !os.IsNotExist(err) {
 		t.Fatal("manufactured mailbox", err)
@@ -123,6 +111,79 @@ func TestServerRefreshCadenceHistoryCountsAndReplacement(t *testing.T) {
 	rollback := refreshFixture(t, m, f, at.Add(-time.Minute))
 	if rollback.Coverage.Captured != 3 || firstStatusPane(t, rollback).Capture.ChangedAt != nil {
 		t.Fatal(rollback)
+	}
+}
+
+func TestServerRefreshCadenceRecapturesRejectedPrior(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	at := time.Now().UTC()
+	snapshot := refreshFixture(t, m, f, at)
+	server := ServerContext{Socket: f.socket}
+	dir, err := m.Store.statusDir(server, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+
+	old := firstStatusPane(t, snapshot).Capture
+	if old == nil || snapshot.Coverage.Captured != 1 {
+		t.Fatal(snapshot)
+	}
+	old.File = "legacy.txt"
+	if err := replaceJSON(dir, "status.json", snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := m.Store.ReadServerStatus(server); err == nil {
+		t.Fatal("expected prior capture to fail status validation")
+	}
+
+	next := at.Add(time.Second)
+	fresh := refreshFixture(t, m, f, next)
+	capture := firstStatusPane(t, fresh).Capture
+	if fresh.Coverage.Captured != 1 || fresh.Coverage.Reused != 0 || capture == nil || capture.File != "" || capture.At != next.Format(time.RFC3339Nano) {
+		t.Fatalf("rejected prior capture was reused: %+v, capture %+v", fresh.Coverage, capture)
+	}
+}
+
+func TestServerRefreshPreservesLegacyHistory(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	at := time.Now().UTC()
+	snapshot := refreshFixture(t, m, f, at)
+	server := ServerContext{Socket: f.socket}
+	dir, err := m.Store.statusDir(server, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	history, err := privateDir(dir, "history", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = history.Close() }()
+	old := firstStatusPane(t, snapshot).Capture
+	old.File = "legacy.json"
+	if err := history.WriteFile(old.File, []byte("untouched"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishStatus(dir, server, snapshot, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	reused := refreshFixture(t, m, f, at.Add(time.Second))
+	if got := firstStatusPane(t, reused).Capture; reused.Coverage.Reused != 1 || got == nil || got.File != "" || got.At != old.At {
+		t.Fatal(reused)
+	}
+	due := refreshFixture(t, m, f, at.Add(StatusCaptureInterval))
+	if got := firstStatusPane(t, due).Capture; due.Coverage.Captured != 1 || got == nil || got.At == old.At || got.Fingerprint != old.Fingerprint || got.ChangedAt != nil {
+		t.Fatal(due)
+	}
+	if entries, err := boundedEntries(history); err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	if raw, err := history.ReadFile(old.File); err != nil || string(raw) != "untouched" {
+		t.Fatal("legacy history changed", err)
 	}
 }
 

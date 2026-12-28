@@ -32,9 +32,9 @@ func TestSessionCaptureNativeHistoryBoundsAndStaleFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, truncated := snapshotText(frame)
-	if !truncated || len(strings.Split(text, "\n")) > 30 || !strings.Contains(text, "line-120") || strings.Contains(text, "line-090") {
-		t.Fatal("native recent-line bound", text, truncated)
+	text := snapshotText(frame)
+	if len(strings.Split(text, "\n")) != SnapshotLineLimit || !strings.Contains(text, "line-120") || strings.Contains(text, "line-090") {
+		t.Fatal("native recent-line bound", text)
 	}
 	for _, bad := range []nativePane{func() nativePane { p := panes[0]; p.Owner.Incarnation = "old"; return p }(), func() nativePane { p := panes[0]; p.PID = "1"; return p }()} {
 		if got, err := adapter.readPaneHistory(context.Background(), bad); err == nil || got.Screen != "" {
@@ -43,8 +43,8 @@ func TestSessionCaptureNativeHistoryBoundsAndStaleFrames(t *testing.T) {
 	}
 	frame.Screen = strings.Repeat("界", 5000)
 	frame.CursorY = 0
-	text, truncated = snapshotText(frame)
-	if !truncated || len(text) > SnapshotTextLimit || !utf8.ValidString(text) {
-		t.Fatal("invalid UTF-8/byte truncation", len(text), truncated)
+	text = snapshotText(frame)
+	if len(text) == 0 || len(text) > SnapshotTextLimit || !utf8.ValidString(text) {
+		t.Fatal("invalid UTF-8/byte truncation", len(text))
 	}
 }
