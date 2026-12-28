@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -367,12 +368,138 @@ func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 	}
 	for _, args := range [][]string{{"--config=", "launch-agents", "--list"}, {"launch-agents", "--list", "--config="}, {"--config", filepath.Join(home, "missing.md"), "launch-agents", "--list"}} {
 		out, err := run(args...)
-		if err == nil || !bytes.Contains(out, []byte(`"success":false`)) {
-			t.Fatal("explicit configuration fell back", args, string(out), err)
+		if err == nil || !bytes.Contains(out, []byte("flag provided but not defined: -config")) {
+			t.Fatal("unsupported configuration flag was not rejected", args, string(out), err)
 		}
 	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {
 		t.Fatal("preview initialized user configuration/state", entries, err)
+	}
+}
+
+func TestRetiredHeartbeatConfigIsIgnored(t *testing.T) {
+	f := newPublicApprovalFixture(t)
+	configDir := filepath.Dir(f.config)
+	configHome := filepath.Dir(configDir)
+	sentinel := filepath.Join(configDir, "heartbeat.md")
+	marker := filepath.Join(f.home, "retired-sample-ran")
+	const token = "retired-sample-must-be-inert"
+	script := []byte("#!/bin/sh\n# " + token + "\ntouch '" + marker + "'\n")
+	if err := os.WriteFile(sentinel, script, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) ([]byte, error) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := f.child(ctx, "", args...)
+		cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+configHome)
+		out, err := cmd.CombinedOutput()
+		if ctx.Err() != nil || bytes.Contains(out, []byte(token)) {
+			t.Fatalf("%v consulted the retired sample: %q (%v)", args, out, err)
+		}
+		return out, err
+	}
+	if _, err := fs.ReadFile(helpdocs.Assets(), "config/heartbeat.md"); !os.IsNotExist(err) {
+		t.Fatal("retired sample remains in the embedded assets", err)
+	}
+	want, err := os.ReadFile("../../config/panepals.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("help", "config", "default"); err != nil || !bytes.Equal(out, want) {
+		t.Fatalf("default Help changed: %q (%v)", out, err)
+	}
+	for _, args := range [][]string{{"help", "config", "heartbeat"}, {"heartbeat"}} {
+		if out, err := run(args...); err == nil || !bytes.Contains(out, []byte("unknown")) {
+			t.Fatalf("retired surface still accepted %v: %q (%v)", args, out, err)
+		}
+	}
+
+	custom, err := os.ReadFile(f.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(f.config); err != nil {
+		t.Fatal(err)
+	}
+	builtinPresets := []string{"dev", "env-a", "env-b"}
+	requirePresets := func(want []string, args ...string) {
+		t.Helper()
+		out, err := run(args...)
+		var result struct {
+			Success bool     `json:"success"`
+			Presets []string `json:"presets"`
+		}
+		if err != nil || json.Unmarshal(out, &result) != nil || !result.Success ||
+			!reflect.DeepEqual(result.Presets, want) {
+			t.Fatalf("%v did not select the expected topology: %q (%v)", args, out, err)
+		}
+	}
+	requirePresets(builtinPresets, "launch-agents", "--list")
+	if err := os.Remove(sentinel); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(sentinel, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requirePresets(builtinPresets, "launch-agents", "--list")
+	if err := os.Remove(sentinel); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sentinel, script, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.config, want, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requirePresets(builtinPresets, "launch-agents", "--list")
+	if err := os.WriteFile(f.config, []byte("missing topology"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requirePresets([]string{}, "launch-agents", "--list")
+	configHome = filepath.Join(f.home, "override-config")
+	override := filepath.Join(configHome, "panepals", "panepals.md")
+	if err := os.MkdirAll(filepath.Dir(override), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const alternatePreset = "---\npresets:\n  alternate-review:\n    columns:\n      - panes:\n          - role: worker\n            command: \"true\"\n---\n"
+	if err := os.WriteFile(override, append([]byte(alternatePreset), custom...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	requirePresets([]string{"alternate-review"}, "launch-agents", "--list")
+	if err := os.WriteFile(f.config, custom, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := f.run(f.worker, "ordinary request\n", "send-heredoc", "--to", "peer"); err != nil || !out.Success {
+		t.Fatal(out, err)
+	}
+	request := f.sent("worker", "ordinary request\n")
+	claim, err := f.run(f.peer, "", "pop")
+	if err != nil || !claim.Success || claim.MessageID != request.ID || claim.MarkdownPath == nil {
+		t.Fatal(claim, err)
+	}
+	if message := readProtocolArchive(t, *claim.MarkdownPath); message.Body != request.Body {
+		t.Fatal(message.Body)
+	}
+	if out, err := f.run(f.peer, "ordinary reply\n", "send-heredoc", "--to", request.ID); err != nil || !out.Success {
+		t.Fatal(out, err)
+	}
+	reply := f.sent("peer", "ordinary reply\n")
+	response, err := f.run(f.worker, "", "pop")
+	if err != nil || !response.Success || response.MessageID != reply.ID || response.MarkdownPath == nil {
+		t.Fatal(response, err)
+	}
+	if message := readProtocolArchive(t, *response.MarkdownPath); len(message.Replies) != 1 ||
+		message.Replies[0].MessageID != request.ID || message.Replies[0].InputRequestID != request.InputRequestID ||
+		message.Body != reply.Body {
+		t.Fatal(message.Replies, message.Body)
+	}
+	if got, err := os.ReadFile(sentinel); err != nil || !bytes.Equal(got, script) {
+		t.Fatal("retired sample was modified", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("retired sample was executed", err)
 	}
 }
 

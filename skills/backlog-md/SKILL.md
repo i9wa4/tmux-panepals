@@ -13,7 +13,8 @@ description: |
 
 Read [intake](references/intake.md) for unassigned requests, replies and
 daily decisions. PanePals handles mail. Task decisions grant no execution
-authority and cannot discharge mail.
+authority and cannot discharge mail. For a scoped review of a standing matter,
+use [standing review](references/standing-review.md).
 
 Share one local Git board at `$HOME/backlog` per trust boundary. Use one
 working tree on `main`. Keep the internal loop offline. Link project issues

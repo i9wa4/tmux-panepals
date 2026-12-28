@@ -167,6 +167,78 @@ func TestMailSendRecoveryAtEachPublicationBoundary(t *testing.T) {
 	}
 }
 
+func TestMailRecoversOrdinaryDeliveryBesideRetiredKind(t *testing.T) {
+	ctx := context.Background()
+	m := mailFixture(t)
+	worker, peer := mailRuntime("worker"), mailRuntime("peer")
+	interrupt := errors.New("fixture interrupted after inbox publication")
+	m.afterStep = func(step string) error {
+		if step == "send-inbox" {
+			return interrupt
+		}
+		return nil
+	}
+	ordinary, err := m.Send(ctx, worker, "peer", "ordinary request\n", "", true)
+	if !errors.Is(err, interrupt) || ordinary.ID == "" {
+		t.Fatal(ordinary, err)
+	}
+	m.afterStep = nil
+	retired := Message{
+		ID: "m-00000000000000000000000000000000", Kind: "heartbeat", From: "worker", To: "peer",
+		CreatedAt: "2000-01-01T00:00:00Z", Body: "fabricated retired-kind record\n",
+	}
+	if !messageID(retired.ID) || retired.ID >= ordinary.ID {
+		t.Fatal("retired fixture must sort ahead of ordinary delivery", retired.ID, ordinary.ID)
+	}
+	raw, err := marshalMessage(retired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox := mailPath(m, "peer", "inbox", retired.ID)
+	if err := os.WriteFile(inbox, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Recover(ctx, worker); err != nil {
+		t.Fatal("ordinary recovery failed", err)
+	}
+	if recovered, err := readMessageAtPath(mailPath(m, "worker", "sent", ordinary.ID)); err != nil ||
+		recovered.ID != ordinary.ID || recovered.Body != ordinary.Body {
+		t.Fatal("ordinary sender archive did not recover", recovered, err)
+	}
+	if got, err := m.Claim(ctx, peer, retired.ID); !errors.Is(err, errInvalidMessageKind) || got != nil {
+		t.Fatal("exact retired-kind claim did not report the unsupported kind", got, err)
+	}
+	noncanonical := strings.Replace(string(raw), `"kind":"heartbeat"`, `"kind": "heartbeat"`, 1)
+	if noncanonical == string(raw) {
+		t.Fatal("failed to construct noncanonical header")
+	}
+	if _, err := DecodeArchive([]byte(noncanonical)); err == nil || errors.Is(err, errInvalidMessageKind) {
+		t.Fatal("noncanonical unsupported archive was mistaken for an otherwise valid record", err)
+	}
+	got, err := m.Claim(ctx, peer, "")
+	if err != nil || got == nil || got.Message.ID != ordinary.ID || got.Receipt.ID != ordinary.ID {
+		t.Fatal("ordinary claim was blocked by the retired kind", got, err)
+	}
+	reply, err := m.SendWithReply(ctx, peer, "worker", "ordinary answer\n", ordinary.ID, ordinary.InputRequestID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := m.Claim(ctx, worker, reply.ID)
+	if err != nil || answer == nil || answer.Message.ReplyTo != ordinary.ID ||
+		answer.Message.FillsInputRequestID != ordinary.InputRequestID {
+		t.Fatal("ordinary exact reply failed", answer, err)
+	}
+	if saved, err := os.ReadFile(inbox); err != nil || string(saved) != string(raw) {
+		t.Fatal("retired-kind record was changed", err)
+	}
+	if _, err := os.Stat(mailPath(m, "peer", "read", retired.ID)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("retired-kind record was archived", err)
+	}
+	if got, err := m.Claim(ctx, peer, ""); !errors.Is(err, errInvalidMessageKind) || got != nil {
+		t.Fatal("inbox containing only the retired kind did not report its failure", got, err)
+	}
+}
+
 func TestMailClaimRecoveryNeverResurrectsOrReturnsOldClaim(t *testing.T) {
 	failure := errors.New("simulated interrupted claim")
 	for _, point := range []string{"claim-intent", "claim-archived", "claim-receipt"} {

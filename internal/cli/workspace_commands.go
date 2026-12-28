@@ -152,7 +152,7 @@ func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, pane 
 			break
 		}
 	}
-	if !configured && !snapshot.PlainCaller {
+	if !configured {
 		return c, errors.New("caller is not a configured topology node")
 	}
 	return workspaceCommand{topologyPath: source.Path, source: source, topology: topology, runtime: rt, mail: workspace.Mail{Store: store}, caller: snapshot}, nil

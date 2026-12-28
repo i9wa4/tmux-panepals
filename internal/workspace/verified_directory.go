@@ -152,11 +152,6 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 		}
 		role := sourceRole
 		peer := t
-		if peer.HeartbeatTarget.Role != "" {
-			peer.AllowPlainCaller = false
-			peer.HeartbeatTarget = Binding{}
-			peer.HeartbeatCaller = CallerIdentity{}
-		}
 		legacyPeer := !group.explicit && (sessionID != origin.Caller.Owner.Session || root != origin.Root)
 		var saved runtimeRecord
 		if legacyPeer {

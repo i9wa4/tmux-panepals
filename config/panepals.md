@@ -182,7 +182,7 @@ delegation. Use `panepals skill backlog-md intake` to match commitments,
 draft replies and surface decisions. A mention alone assigns no work.
 Track assigned work with `backlog-md` at every level.
 Act on changed assignments, replies and blockers as they arrive. Review
-all open outcomes on HEARTBEAT, explicit review or when follow-up is due,
+all open outcomes during explicit review or when follow-up is due,
 even during unrelated conversation. One review covers overlapping triggers.
 Continue independent work while a decision is pending.
 Before accepting a result, match the artifact to the requested outcome.

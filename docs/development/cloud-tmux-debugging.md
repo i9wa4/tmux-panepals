@@ -184,8 +184,8 @@ stall or decides correctly.
 For a separate coordinator exercise, use a disposable board, isolated team
 and local stand-ins for PRs and approvals. Give the coordinator only the
 objective, current records and ordinary mail. Keep expected answers out of
-its context. Send the output of `panepals help config heartbeat` as ordinary
-mail twice with no intervening change to the underlying assignment.
+its context. Send the same ordinary request for a work review twice with no
+intervening change to the underlying assignment.
 
 1. Stop the coordinator after delegation, before receipt. Restart with
    fresh context. Check that it finds the existing request and identifies
