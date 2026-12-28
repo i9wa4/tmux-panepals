@@ -125,7 +125,7 @@
             with pkgs;
             [
               gh
-              go
+              go_1_27
               rumdl
               vale
               harper
@@ -263,8 +263,9 @@
           packages = {
             inherit waza;
             gh-actions-lock = actionsLock;
-            default = pkgs.buildGoModule {
+            default = (pkgs.buildGoModule.override { go = pkgs.go_1_27; }) {
               pname = "panepals";
+              env.GOTOOLCHAIN = "local";
               subPackages = [ "cmd/panepals" ];
               inherit version;
               src = ./.;
@@ -558,7 +559,7 @@
                 # Go
                 govet = {
                   enable = true;
-                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || ${pkgs.go}/bin/go vet ./...'";
+                  entry = "${pkgs.bash}/bin/bash -c 'test -n \"$NIX_BUILD_TOP\" || GOTOOLCHAIN=local ${pkgs.go_1_27}/bin/go vet ./...'";
                   pass_filenames = false;
                   types = [ "go" ];
                 };

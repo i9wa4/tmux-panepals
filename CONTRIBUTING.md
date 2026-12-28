@@ -196,10 +196,10 @@ Containers must reap orphan processes (for example Docker `--init`). Remove
 only owned fixtures; never kill unrelated tmux servers. Stage new files before
 Nix checks so the flake source includes the complete runtime tests.
 
-Go builds, development shells, CI and releases use the default Go compiler
-from the nixpkgs revision in `flake.lock`. Update it with
-`nix flake update nixpkgs`. The `go` directive in `go.mod` sets the minimum
-supported version. Nix shells disable automatic toolchain downloads.
+Go builds, development shells, CI and releases use `pkgs.go_1_27`. The
+nixpkgs revision in `flake.lock` determines the Go patch version. The
+`go` directive in `go.mod` declares the minimum language version.
+Nix shells and builds set `GOTOOLCHAIN=local`.
 
 Dependabot checks Go modules monthly with a seven-day cooldown. Review
 security updates separately. After changing dependencies or imports, run:
