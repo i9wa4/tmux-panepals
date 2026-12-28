@@ -56,3 +56,18 @@ runs intake. Sending `{}` also scans the inbox and returns retained reports.
 Responses contain `Root` and `Reports`. Deduplicate by report `ID`, post `Body`
 and use `SourceFile` to correlate replies unless `Fresh` is true. Treat process
 failure as uncertain delivery and reconnect with the same destination.
+
+## 3. Outbound delivery state
+
+Adapters that track delivery use the bound root's `.lock`. Finish the native
+`panepals external` invocation before acquiring that lock. While holding it,
+check the report's exact `outbox/<id>.md` bytes and create
+`outbox/.<id>.claim` durably before dispatch. The claim contains the file's
+SHA-256 as 64 lowercase hexadecimal characters followed by a newline.
+
+After a confirmed application response for the report, move the original
+file to `sent/<id>.md` under the same lock and sync both directories before
+removing the claim. Preserve any existing sent file. Keep the claim when
+the delivery outcome is unknown and reconcile the exact route, ID and bytes
+before retrying. PanePals preserves retained native reports and suppresses
+outbox regeneration while the matching claim or sent file exists.

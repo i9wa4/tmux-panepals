@@ -158,5 +158,5 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 		return result, err
 	}
 	defer func() { _ = outbox.Close() }()
-	return result, ensureExternalText(outbox, result.ID+".md", []byte(remoteProjection(result)))
+	return result, projectExternalReport(root, outbox, b, result.ID, []byte(remoteProjection(result)))
 }
