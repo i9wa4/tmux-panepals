@@ -343,6 +343,10 @@ func TestWorkspaceExecuteHeredocPublicApprovalReplies(t *testing.T) {
 			} else if runErr != nil {
 				t.Fatal(runErr, diagnostic.String())
 			}
+			waiter := filepath.Join(f.box("worker", "executions"), "waiters", req.ID+".json")
+			if _, err := os.Lstat(waiter); !os.IsNotExist(err) {
+				t.Fatal("exact terminal waiter was not retired", err)
+			}
 			if _, err := f.decide(req, false); err == nil {
 				t.Fatal("conflicting second decision accepted")
 			}
@@ -542,6 +546,12 @@ func TestWorkspaceExecuteHeredocPublicConcurrentIndependentRequests(t *testing.T
 	}
 	if err := second.Wait(); err != nil {
 		t.Fatal(err, b.String())
+	}
+	for _, id := range []string{req.ID, other.ID} {
+		waiter := filepath.Join(f.box("worker", "executions"), "waiters", id+".json")
+		if _, err := os.Lstat(waiter); !os.IsNotExist(err) {
+			t.Fatal("independent terminal waiter was not retired", id, err)
+		}
 	}
 	raw, err := os.ReadFile(marker)
 	if err != nil || string(raw) != "xx" {
