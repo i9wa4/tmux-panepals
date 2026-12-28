@@ -355,13 +355,13 @@
                 ''
                   export HOME="$TMPDIR/home"
                   mkdir -p "$HOME" "$out"
-                  python3 ${./scripts/validation}/benchmark-invocations.py \
+                  PANEPALS_INVOCATION_DIAGNOSTICS=1 python3 ${./scripts/validation}/benchmark-invocations.py \
                     --candidate ${fixtureBinary}/bin/panepals \
                     --samples 3 --history 10 --concurrency 4 > "$out/results.json"
                   python3 - "$out/results.json" <<'PYTHON'
                   import json, sys
                   result = json.load(open(sys.argv[1]))["candidate"]
-                  assert result["supports_refresh"] and result["incomplete_logs"] == 0
+                  assert result["supports_refresh"] and result["log_files"] > 0 and result["incomplete_logs"] == 0
                   assert result["raw_capture_files"] == 0 and result["raw_capture_bytes"] == 0
                   print(json.dumps(result, indent=2))
                   PYTHON

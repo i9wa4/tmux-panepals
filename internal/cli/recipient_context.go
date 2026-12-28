@@ -162,7 +162,7 @@ func (c *workspaceCommand) verifyLocalRecipientAfterDirectoryDiscovery(ctx conte
 
 func recipientDirectoryContactsError(ctx context.Context, err error) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("verify complete recipient directory contacts timed out: %w; retry once when the native server is responsive, then inspect invocation diagnostics", ctx.Err())
+		return fmt.Errorf("verify complete recipient directory contacts timed out: %w; retry once when the native server is responsive with PANEPALS_INVOCATION_DIAGNOSTICS=1, then inspect invocation diagnostics if the timeout repeats", ctx.Err())
 	}
 	return fmt.Errorf("verify complete recipient directory contacts: %w; retry after the interface registrations are current", err)
 }

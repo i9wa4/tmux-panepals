@@ -9,7 +9,9 @@ close a task, determine agent liveness, or replace mail/approval/audit records.
 The operational handlers `send-heredoc`, `pop` (including empty POP),
 `execute-heredoc`, `approve` and `decline` start a recorder
 in bounded memory before parsing/configuration. Only a successfully verified
-native configured caller can attach a private destination:
+native configured caller can attach a private destination. By default these
+commands create no diagnostic log files or directories. Set
+`PANEPALS_INVOCATION_DIAGNOSTICS=1` in the invoking environment to write logs:
 
 ```text
 ${XDG_STATE_HOME:-$HOME/.local/state}/panepals/

@@ -46,7 +46,27 @@ func invocationEvents(t *testing.T, path string) []diagnostic.Event {
 	return events
 }
 
+func TestInvocationDiagnosticsDefaultSkipsPersistentLogs(t *testing.T) {
+	t.Setenv("PANEPALS_INVOCATION_DIAGNOSTICS", "")
+	f := newPublicApprovalFixture(t)
+	f.writeConfig(false)
+	if got, err := f.run(f.peer, "claim exactly once", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
+		t.Fatalf("send: %+v, %v", got, err)
+	}
+	for range 3 {
+		if got, err := f.run(f.worker, "", "pop"); err != nil || !got.Success {
+			t.Fatalf("pop: %+v, %v", got, err)
+		}
+	}
+	for _, role := range []string{"peer", "worker"} {
+		if _, err := os.Lstat(f.box(role, "logs")); !os.IsNotExist(err) {
+			t.Fatalf("%s diagnostic directory: %v", role, err)
+		}
+	}
+}
+
 func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) {
+	t.Setenv("PANEPALS_INVOCATION_DIAGNOSTICS", "1")
 	f := newPublicApprovalFixture(t)
 	f.writeConfig(false)
 	secret := "PRIVATE_BODY_TOKEN_964"
@@ -118,6 +138,7 @@ func TestInvocationDiagnosticsRealSendPopEmptyAndReadOnlyCommands(t *testing.T) 
 }
 
 func TestInvocationDiagnosticFailureDoesNotUndoClaimOrChangeChildExit(t *testing.T) {
+	t.Setenv("PANEPALS_INVOCATION_DIAGNOSTICS", "1")
 	f := newPublicApprovalFixture(t)
 	f.writeConfig(false)
 	if got, err := f.run(f.peer, "claim exactly once", "send-heredoc", "--to", "worker"); err != nil || !got.Success {
@@ -147,6 +168,7 @@ func TestInvocationDiagnosticFailureDoesNotUndoClaimOrChangeChildExit(t *testing
 }
 
 func TestInvocationDiagnosticParallelProcessesUseSeparateFiles(t *testing.T) {
+	t.Setenv("PANEPALS_INVOCATION_DIAGNOSTICS", "1")
 	f := newPublicApprovalFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -183,6 +205,7 @@ func TestInvocationDiagnosticParallelProcessesUseSeparateFiles(t *testing.T) {
 }
 
 func TestInvocationDiagnosticCrashDuringApprovalLeavesPartialEvidence(t *testing.T) {
+	t.Setenv("PANEPALS_INVOCATION_DIAGNOSTICS", "1")
 	f := newPublicApprovalFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
