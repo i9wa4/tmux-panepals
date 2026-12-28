@@ -3,6 +3,7 @@ package workspace
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -70,6 +71,56 @@ func ensureExternalText(root *os.Root, name string, raw []byte) error {
 		return err
 	}
 	return syncDirectory(root)
+}
+
+// projectExternalReport runs under the binding's external root lock. The
+// transport owns the claim and sent files. Native report retention is independent.
+func projectExternalReport(root, outbox *os.Root, binding ExternalBinding, id string, raw []byte) error {
+	if !messageID(id) {
+		return errors.New("invalid external report ID")
+	}
+	name := id + ".md"
+	if binding.Destination == "" || binding.GitHub {
+		return ensureExternalText(outbox, name, raw)
+	}
+
+	claim := "." + id + ".claim"
+	held, err := matchExternalProjection(outbox, claim, []byte(externalHash(string(raw))+"\n"))
+	if err != nil {
+		return err
+	}
+	sent, err := privateDir(root, "sent", false)
+	delivered := false
+	if err == nil {
+		defer func() { _ = sent.Close() }()
+		delivered, err = matchExternalProjection(sent, name, raw)
+		if err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if held || delivered {
+		// A missing outbox is expected after delivery. A conflicting copy
+		// must remain intact along with the transport's evidence.
+		_, err = matchExternalProjection(outbox, name, raw)
+		return err
+	}
+	return ensureExternalText(outbox, name, raw)
+}
+
+func matchExternalProjection(dir *os.Root, name string, expected []byte) (bool, error) {
+	raw, err := externalText(dir, name)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !bytes.Equal(raw, expected) {
+		return false, fmt.Errorf("external projection conflicts with %q", name)
+	}
+	return true, nil
 }
 
 func openExternalRoot(binding ExternalBinding) (*os.Root, *os.File, error) {

@@ -524,7 +524,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			}
 			for _, report := range reports {
 				raw := []byte(externalReportText(report))
-				if err := ensureExternalText(outbox, report.ID+".md", raw); err != nil {
+				if err := projectExternalReport(root, outbox, b, report.ID, raw); err != nil {
 					return err
 				}
 				out.Published = append(out.Published, report.ID)
@@ -901,7 +901,7 @@ func (m Mail) ReportExternal(ctx context.Context, rt ExternalRuntime, b External
 		return result, err
 	}
 	defer func() { _ = outbox.Close() }()
-	return result, ensureExternalText(outbox, result.ID+".md", []byte(externalReportText(result)))
+	return result, projectExternalReport(root, outbox, b, result.ID, []byte(externalReportText(result)))
 }
 
 // Completion answers every already-claimed transport obligation in this exact

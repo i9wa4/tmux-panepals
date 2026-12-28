@@ -16,13 +16,18 @@ type externalTestRuntime struct{ *storedRuntime }
 func (externalTestRuntime) Name() string { return "team" }
 func externalFixture(t *testing.T) (Mail, externalTestRuntime, ExternalBinding) {
 	t.Helper()
+	return externalFixtureFor(t, "")
+}
+
+func externalFixtureFor(t *testing.T, destination string) (Mail, externalTestRuntime, ExternalBinding) {
+	t.Helper()
 	m := mailFixture(t)
 	rt := externalTestRuntime{storageRuntime()}
 	tempRoot, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := ExternalBinding{Root: filepath.Join(tempRoot, "external"), Workspace: "~/repo", Session: "team", Node: "worker"}
+	b := ExternalBinding{Root: filepath.Join(tempRoot, "external"), Workspace: "~/repo", Session: "team", Node: "worker", Destination: destination}
 	if _, err := m.SyncExternal(context.Background(), rt, b); err != nil {
 		t.Fatal(err)
 	}
@@ -779,5 +784,207 @@ func TestExternalRejectsUnsafeFilesAndForeignBindings(t *testing.T) {
 	}
 	if _, err := m.SyncExternal(context.Background(), rt, other); err == nil {
 		t.Fatal("aliased root accepted")
+	}
+}
+
+func TestExternalProjectionPreservesDeliveryState(t *testing.T) {
+	const id = "m-20260101T000000.000000000Z-Ab12Cd"
+	const body = "PanePals synthetic report.\n"
+	const changed = "PanePals synthetic report changed.\n"
+	digest := externalHash(body) + "\n"
+	for _, tc := range []struct {
+		name    string
+		outbox  string
+		claim   string
+		sent    string
+		want    string
+		wantErr bool
+	}{
+		{name: "pending", want: body},
+		{name: "retryable", outbox: body, want: body},
+		{name: "unknown", outbox: body, claim: digest, want: body},
+		{name: "missing original is still held", claim: digest},
+		{name: "confirmed", sent: body},
+		{name: "confirmed before claim cleanup", claim: digest, sent: body},
+		{name: "same sent and existing outbox", outbox: body, sent: body, want: body},
+		{name: "changed sent", outbox: body, sent: changed, want: body, wantErr: true},
+		{name: "changed original", outbox: changed, claim: digest, want: changed, wantErr: true},
+		{name: "changed claim", outbox: body, claim: externalHash(changed) + "\n", want: body, wantErr: true},
+		{name: "malformed claim", outbox: body, claim: strings.TrimSpace(digest), want: body, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			temp, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			b := ExternalBinding{Root: filepath.Join(temp, "a"), Workspace: "~/repo", Session: "team", Node: "worker", Destination: "synthetic-slack-a"}
+			run := func(b ExternalBinding, outbox, claim, sent, want string, wantErr bool) {
+				t.Helper()
+				root, lock, err := openExternalRoot(b)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = lock.Close(); _ = root.Close() }()
+				out, err := privateDir(root, "outbox", false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = out.Close() }()
+				pendingPath := "outbox/" + id + ".md"
+				claimPath := "outbox/." + id + ".claim"
+				sentPath := "sent/" + id + ".md"
+				legacyPath := "outbox/.slack-sent-" + id
+				if sent != "" {
+					if err := root.Mkdir("sent", 0o700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for name, content := range map[string]string{pendingPath: outbox, claimPath: claim, sentPath: sent} {
+					if content != "" {
+						if err := root.WriteFile(name, []byte(content), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if err := root.WriteFile(legacyPath, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				for range 2 {
+					err := projectExternalReport(root, out, b, id, []byte(body))
+					if (err != nil) != wantErr {
+						t.Fatalf("projection error = %v, want conflict %v", err, wantErr)
+					}
+				}
+				for name, expected := range map[string]string{pendingPath: want, claimPath: claim, sentPath: sent} {
+					got, err := root.ReadFile(name)
+					if expected == "" {
+						if !errors.Is(err, os.ErrNotExist) {
+							t.Fatalf("%s unexpectedly exists: %q, %v", name, got, err)
+						}
+					} else if err != nil || string(got) != expected {
+						t.Fatalf("%s = %q, %v; want %q", name, got, err, expected)
+					}
+				}
+				if got, err := root.ReadFile(legacyPath); err != nil || len(got) != 0 {
+					t.Fatalf("legacy marker changed: %q, %v", got, err)
+				}
+			}
+			run(b, tc.outbox, tc.claim, tc.sent, tc.want, tc.wantErr)
+			b.Root, b.Destination = filepath.Join(temp, "b"), "synthetic-slack-b"
+			run(b, "", "", "", body, false)
+		})
+	}
+}
+
+func TestExternalDeliveryReplaysAllReportProducers(t *testing.T) {
+	ctx := context.Background()
+	m, rt, b := externalFixtureFor(t, "synthetic-slack-a")
+	publishExternal(t, b, "fixture-request.md", "synthetic inbound\n")
+	if _, err := m.SyncExternal(ctx, rt, b); err != nil {
+		t.Fatal(err)
+	}
+	input := claimExternal(t, m, rt).Message
+	const body = "PanePals synthetic report.\n"
+	report, err := m.ReportExternal(ctx, rt, b, input.ID, "done", "", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := m.ReplyRemote(ctx, rt, b, input.ID, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := m.SendRemote(ctx, rt, b, "", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := []Message{report, reply, fresh}
+	moveToSent := func() {
+		t.Helper()
+		root, lock, err := openExternalRoot(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lock.Close(); _ = root.Close() }()
+		if err := root.Mkdir("sent", 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, msg := range original {
+			if err := root.Rename("outbox/"+msg.ID+".md", "sent/"+msg.ID+".md"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedClaims := func() {
+		root, lock, err := openExternalRoot(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = lock.Close(); _ = root.Close() }()
+		outbox, err := privateDir(root, "outbox", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = outbox.Close() }()
+		for _, msg := range original {
+			raw, err := outbox.ReadFile(msg.ID + ".md")
+			if err != nil || string(raw) != externalReportText(msg) {
+				t.Fatalf("original %s: %q, %v", msg.ID, raw, err)
+			}
+			if err := ensureExternalText(outbox, "."+msg.ID+".claim", []byte(externalHash(string(raw))+"\n")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seedClaims()
+	restarted := Mail{Store: m.Store}
+	replay := func() {
+		t.Helper()
+		if got, err := restarted.ReportExternal(ctx, rt, b, input.ID, "done", "", body); err != nil || got.ID != report.ID {
+			t.Fatalf("report retry = %s, %v; want %s", got.ID, err, report.ID)
+		}
+		if got, err := restarted.ReplyRemote(ctx, rt, b, input.ID, body); err != nil || got.ID != reply.ID {
+			t.Fatalf("remote reply retry = %s, %v; want %s", got.ID, err, reply.ID)
+		}
+		for range 2 {
+			if _, err := restarted.SyncExternal(ctx, rt, b); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	replay()
+	for _, msg := range original {
+		outbox := filepath.Join(b.Root, "outbox")
+		raw, err := os.ReadFile(filepath.Join(outbox, msg.ID+".md"))
+		if err != nil || string(raw) != externalReportText(msg) {
+			t.Fatalf("marked original %s changed: %q, %v", msg.ID, raw, err)
+		}
+		claim, err := os.ReadFile(filepath.Join(outbox, "."+msg.ID+".claim"))
+		if err != nil || string(claim) != externalHash(string(raw))+"\n" {
+			t.Fatalf("claim %s changed: %q, %v", msg.ID, claim, err)
+		}
+	}
+	moveToSent()
+	replay()
+	for _, msg := range original {
+		if _, err := os.Lstat(filepath.Join(b.Root, "outbox", msg.ID+".md")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("sent report %s republished: %v", msg.ID, err)
+		}
+		got, err := os.ReadFile(filepath.Join(b.Root, "sent", msg.ID+".md"))
+		if err != nil || string(got) != externalReportText(msg) {
+			t.Fatalf("sent report %s modified: %q, %v", msg.ID, got, err)
+		}
+	}
+	retained := remoteReports(t, restarted, rt, b)
+	if len(retained) != len(original) {
+		t.Fatalf("retained %d reports, want %d", len(retained), len(original))
+	}
+	for i, msg := range original {
+		if !sameMessage(retained[i], msg) || retained[i].Body != msg.Body {
+			t.Fatalf("retained native report %s changed: %#v", msg.ID, retained[i])
+		}
+	}
+	got, err := os.ReadFile(filepath.Join(b.Root, "read", "fixture-request.md"))
+	if err != nil || string(got) != "synthetic inbound\n" {
+		t.Fatalf("claimed input changed: %q, %v", got, err)
 	}
 }
