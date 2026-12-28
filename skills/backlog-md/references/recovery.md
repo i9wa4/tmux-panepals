@@ -4,17 +4,17 @@ Answer "what was I doing, what changed, and what would prove this is done?"
 without the old conversation. There is no pane restart step: recovery works
 from the board alone.
 
-1. Check the board, `$HOME/backlog`. If it is missing, is not its own
-   repository, or `backlog` is missing or not 1.57.4, use the read-only mode
-   of the bootstrap and write nothing.
+1. Verify the board, CLI and cutover using [bootstrap](bootstrap.md) before
+   running the CLI. Use its read-only mode while anything is uncertain.
 2. Change into the board folder: `cd "$HOME/backlog"`.
 3. List your assigned tasks that are not Done, and the submissions that wait for
    you as acceptor: tasks whose status is In Review, which have no decision
-   after their latest submission. Use `backlog task list --plain`, or
-   `backlog task list -s "In Review" --plain` (checked with Backlog.md 1.57.4
-   via the pinned nix run), and for each task the submitted hash:
-   `git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"`. In read-only
-   mode, read the task files under `all-projects/tasks/` with `cat`.
+   after their latest submission. Use `backlog task list --json`, or
+   `backlog task list -s "In Review" --json`, without a result limit. Plain
+   lists default to 50 results. If you use plain output, read every window
+   with `--max-count` and `--skip` on an unchanged board. Get each submitted
+   hash with `git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"`.
+   In read-only mode, use the paths in the verified board configuration.
 4. For each, read the task in full, its parent and dependency tasks, the latest
    human correction recorded in it, the acceptance criteria, the notes on
    decisions and failed attempts, and the next action.

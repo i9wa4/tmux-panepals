@@ -7,9 +7,8 @@ with its task ID and evidence. The parent checks the exact submission
 before accepting it or returning it for changes.
 
 The reviewer must see the original agreement and one task's changes without
-unrelated work on the same board. Local Git history provides the snapshots;
-there are no tags. The flow was run by hand in a throwaway folder (checked with
-Backlog.md 1.57.4 via the pinned nix run).
+unrelated work on the same board. Local Git history provides the snapshots.
+Use the [board check](bootstrap.md) before any Backlog.md command.
 
 Backlog.md commits each create or edit itself, so agents do not commit task
 edits. Every step below is one `backlog task edit` call, which makes one commit,
@@ -22,7 +21,9 @@ git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"
 Use this, not HEAD: with `auto_commit` on, HEAD may be another task's commit.
 Give the command the file's current path, taken from the `File:` line of
 `backlog task view <id> --plain`, and resolve it again after any title edit. The
-names contain spaces: quote every path.
+names contain spaces: quote every path. Pass the task revision from the same
+view to edits that could overwrite newer work, as described in
+[safeguards](safeguards.md). Keep the submitted Git commit for review.
 
 - Assign: record request A, constraints, criteria, owner and acceptor in
   one edit of an intake task or create an assigned task with those details.
@@ -76,11 +77,13 @@ a new submission:
   the criteria, makes them differ. Commits that touch other tasks do not matter.
 - The evidence in the final summary was reproduced, not just read.
 
-Then one edit writes the decision, the final summary and Done:
+Read the task revision and confirm the submitted Git hash before writing the
+decision. One guarded edit records the decision, final summary and Done:
 
 ```sh
 backlog task edit <id> -s Done --final-summary "<summary>" \
-  --append-notes "Accepted after checking submission <hash>"
+  --append-notes "Accepted after checking submission <hash>" \
+  --revision <revision>
 ```
 
 After it lands, run:
