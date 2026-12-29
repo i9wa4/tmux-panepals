@@ -929,3 +929,105 @@ exit "$status"
 		})
 	}
 }
+
+func TestAddressedHomeWithOrdinaryPaneAtSameRoot(t *testing.T) {
+	for _, competing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("competing=%t", competing), func(t *testing.T) {
+			f := newPublicApprovalFixtureAtHome(t, true)
+			policy := "---\ninterface_node: worker\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n## `worker`\nWorker\n## `peer`\nPeer\n"
+			if err := os.WriteFile(f.config, []byte(policy), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			addHome := func(name string) string {
+				t.Helper()
+				pane := f.tmux("new-session", "-d", "-s", name, "-c", f.home, "-P", "-F", "#{pane_id}", "exec sleep 120")
+				f.tmux("set-option", "-p", "-t", pane, "@panepals_role", "worker")
+				return pane
+			}
+			homePane := addHome("home")
+			readHome := func() protocolOutput {
+				t.Helper()
+				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+				defer cancel()
+				cmd := f.child(ctx, homePane, "pop")
+				cmd.Dir = f.home
+				raw, err := cmd.Output()
+				var result protocolOutput
+				if err != nil || json.Unmarshal(raw, &result) != nil || !result.Success {
+					t.Fatalf("Home POP: %v, %s", err, raw)
+				}
+				return result
+			}
+			if got := readHome(); got.MessageID != "" {
+				t.Fatalf("expected empty registration POP: %+v", got)
+			}
+			if competing {
+				addHome("competing")
+			} else {
+				if sent, err := f.run(f.peer, "local contact probe", "send-heredoc", "--to", "worker"); err != nil || !sent.Success {
+					t.Fatalf("local contact probe: %+v, %v", sent, err)
+				}
+				got, err := f.run(f.worker, "", "pop")
+				if err != nil || !got.Success || got.MarkdownPath == nil {
+					t.Fatalf("local POP: %+v, %v", got, err)
+				}
+				archive := readProtocolArchive(t, *got.MarkdownPath)
+				if archive.Context == nil || !strings.Contains(archive.Context.Markdown, "- home:worker") {
+					t.Fatal("expected verified Home contact")
+				}
+			}
+			const body = "one addressed original"
+			sent, err := f.run(f.worker, body, "send-heredoc", "--to", "home:worker")
+			if competing {
+				if err == nil || sent.Success || sent.MessageID != "" || sent.RecoveryMessageID != "" ||
+					sent.RecoveryOperationID != "" || sent.Reason != "verify addressed directory route: workspace owner liveness is unknown" {
+					t.Fatalf("competing Home should fail route verification before publication: %+v, %v", sent, err)
+				}
+				err = filepath.WalkDir(f.stateRoot(), func(path string, entry os.DirEntry, err error) error {
+					if err != nil || entry.IsDir() {
+						return err
+					}
+					box := filepath.Base(filepath.Dir(path))
+					if (box == "inbox" || box == "read") && (filepath.Ext(path) == ".md" || strings.HasSuffix(path, ".pop.json")) {
+						return fmt.Errorf("unexpected durable recipient record: %s", path)
+					}
+					return nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("competing Home refused without a recovery ID or durable publication: %s", sent.Reason)
+				return
+			}
+			if err != nil || !sent.Success {
+				t.Fatalf("addressed send: %+v, %v", sent, err)
+			}
+			got := readHome()
+			if got.MarkdownPath == nil {
+				t.Fatalf("missing Home archive: %+v", got)
+			}
+			archive := readProtocolArchive(t, *got.MarkdownPath)
+			if archive.ID != got.MessageID || archive.Body != body || archive.FromSession != "work" || archive.ToSession != "home" {
+				t.Fatalf("wrong Home archive: %+v", archive)
+			}
+			receiptPath := strings.TrimSuffix(*got.MarkdownPath, ".md") + ".pop.json"
+			raw, err := os.ReadFile(receiptPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var receipt struct {
+				Version int    `json:"version"`
+				ID      string `json:"id"`
+				Role    string `json:"role"`
+			}
+			if err := json.Unmarshal(raw, &receipt); err != nil || receipt.Version != 1 ||
+				receipt.ID != archive.ID || receipt.Role != archive.To {
+				t.Fatalf("POP receipt does not bind the addressed archive: %+v, %v", receipt, err)
+			}
+			t.Logf("verified Home Contact, addressed original and POP receipt %s", archive.ID)
+			if next := readHome(); next.MessageID != "" {
+				t.Fatalf("duplicate addressed delivery: %+v", next)
+			}
+		})
+	}
+}
