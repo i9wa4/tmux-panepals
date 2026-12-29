@@ -63,6 +63,12 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	parentAlias := filepath.Join(home, "Parent-Alias")
+	if err := os.Symlink(parentRoot, parentAlias); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(parentAlias)
+	t.Setenv("PWD", parentAlias)
 	parentPane := runTmux("-f", "/dev/null", "new-session", "-d", "-s", "parent", "-c", parentRoot,
 		"-P", "-F", "#{pane_id}", "exec sleep 120")
 	runTmux("select-pane", "-t", parentPane, "-T", "coordinator")
@@ -261,9 +267,16 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	if result, err := invoke(childPane, "", RunWorkspacePop); err != nil || !result.Success {
 		t.Fatalf("register child configuration: %+v %v", result, err)
 	}
-	parentName, err := workspace.Name("~/parent")
+	parentName, err := workspace.DirectoryName("~/Parent-Alias", home)
 	if err != nil {
 		t.Fatal(err)
+	}
+	childName, err := workspace.DirectoryName("~/parent/branch/leaf", home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "state", "panepals", childName, "workspace.json")); err != nil {
+		t.Fatal("caller alias affected child storage", err)
 	}
 	parentConfig := filepath.Join(home, "state", "panepals", parentName, "runtime",
 		"status-config-p"+strings.TrimPrefix(parentPane, "%")+".json")
@@ -506,7 +519,7 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		name, err := workspace.Name(canonical)
+		name, err := workspace.DirectoryName(canonical, home)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -531,7 +544,7 @@ func TestDirectoryRouteCLIWithoutTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	betaName, err := workspace.Name(betaCanonical)
+	betaName, err := workspace.DirectoryName(betaCanonical, home)
 	if err != nil {
 		t.Fatal(err)
 	}

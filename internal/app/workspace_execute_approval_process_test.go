@@ -182,7 +182,11 @@ func (f *publicApprovalFixture) stateRoot() string {
 }
 
 func (f *publicApprovalFixture) box(role, box string) string {
-	return filepath.Join(f.stateRoot(), "work", "agents", role, box)
+	name, err := workspace.DirectoryName("~/work", f.home)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return filepath.Join(f.stateRoot(), name, "agents", role, box)
 }
 
 func readProtocolArchive(t *testing.T, path string) workspace.Message {

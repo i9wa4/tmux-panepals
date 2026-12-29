@@ -24,8 +24,9 @@ its file. The invocation ID is fresh and distinct from message and durable
 execution-operation IDs. Each process owns one exclusively created file;
 there is no shared append file, logging lock between processes, or new helper.
 Existing execution/observation goroutines share their process's recorder.
-Readable workspace aliases expose these same files; they never create another
-log stream. Explicit analysis of both paths counts the same physical file once.
+The verified workspace directory contains the log stream. Older absolute paths
+can refer to the prior layout retained as rollback evidence after an
+[offline migration](../docs/development/workspace-directory-migration.md).
 
 Destination admission reuses the normal verified native storage helpers and
 existing workspace binding. An initial operational call can register its real

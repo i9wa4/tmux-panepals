@@ -135,13 +135,15 @@ func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, pane 
 	if err != nil {
 		return c, err
 	}
-	store := workspace.Store{StateRoot: root}
+	visiblePath, _ := os.Getwd()
+	store := workspace.Store{StateRoot: root, Home: home, VisiblePath: visiblePath}
 	identitySpan := diagnostic.From(ctx).Start("identity")
 	snapshot, err := rt.Snapshot(ctx)
 	identitySpan.Error(err)
 	if err != nil {
 		return c, err
 	}
+	store.VisibleRoot = snapshot.Root
 	if server.PID != 0 && !strings.HasPrefix(snapshot.Caller.Owner.Incarnation, fmt.Sprintf("%d:", server.PID)) {
 		return c, errors.New("explicit server PID disagrees with native caller")
 	}

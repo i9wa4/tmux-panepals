@@ -623,10 +623,12 @@ reply/decision targets use the complete ID without `.md`.
 New filenames sort by recorded creation time. Equal timestamps sort by random
 suffix; a clock rollback follows recorded wall time rather than real-world
 submission order. This is not a cross-process FIFO guarantee. Legacy
-`m-<32-lowercase-hex>` IDs and previous timestamped IDs with a 32-hex suffix,
-with their absolute archive paths, remain valid and
-are never renamed; mixed old/new filenames do not provide one chronological
-history. Use archived `created_at` for historical selection.
+`m-<32-lowercase-hex>` IDs and previous timestamped IDs with a 32-hex suffix
+retain their IDs and archive basenames. A workspace directory migration changes
+the containing path. Keep the old layout as rollback evidence for old absolute
+archive paths. See
+[workspace directory migration](../docs/development/workspace-directory-migration.md).
+Use archived `created_at` to order records across filename formats.
 
 Input-request tokens retain `ireq_<32-lowercase-hex>`. Historical IDs keep
 their exact suffix-to-token mapping; new IDs use the first 128 bits of the

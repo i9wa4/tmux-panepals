@@ -60,7 +60,7 @@ func TestWorkspaceExecuteUnknownResultIdentifiesItsAudit(t *testing.T) {
 	if result.Success || result.Executed != nil || result.ExitCode != nil || !strings.HasPrefix(result.RecoveryOperationID, "m-") || out.Len() != 0 {
 		t.Fatal(result, out.String(), diagnostic.String())
 	}
-	path := filepath.Join(f.stateRoot(), "work", "agents", "worker", "executions", result.RecoveryOperationID+".json")
+	path := filepath.Join(f.box("worker", "executions"), result.RecoveryOperationID+".json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal("returned recovery identity has no audit", err)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/i9wa4/tmux-panepals/internal/binding"
 )
@@ -59,37 +60,44 @@ func legacyName(root string) (string, error) {
 	return encodeName(root, true)
 }
 
+// DirectoryName encodes a HOME-relative label under a lexical HOME.
+func DirectoryName(root, home string) (string, error) {
+	if !filepath.IsAbs(home) || filepath.Clean(home) != home || strings.ContainsRune(home, 0) {
+		return "", errors.New("home is not canonical")
+	}
+	var initials []string
+	if home != string(filepath.Separator) {
+		for _, component := range strings.Split(strings.TrimPrefix(filepath.ToSlash(home), "/"), "/") {
+			initial, size := utf8.DecodeRuneInString(component)
+			if initial == utf8.RuneError && size == 1 {
+				return "", errors.New("home component has an invalid UTF-8 initial")
+			}
+			initials = append(initials, encodeNameComponent(component[:size], false))
+		}
+	}
+	return encodeNameWithPrefix(root, initials, false)
+}
+
 func encodeName(root string, legacy bool) (string, error) {
-	tail := ""
+	return encodeNameWithPrefix(root, nil, legacy)
+}
+
+func encodeNameWithPrefix(root string, prefix []string, legacy bool) (string, error) {
+	parts := prefix
 	switch {
 	case root == "~":
-		return "%00", nil
+		if len(parts) == 0 {
+			return "%00", nil
+		}
 	case strings.HasPrefix(root, "~/"):
-		tail = root[2:]
+		for _, part := range strings.Split(root[2:], "/") {
+			if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
+				return "", errors.New("root contains a noncanonical component")
+			}
+			parts = append(parts, encodeNameComponent(part, legacy))
+		}
 	default:
 		return "", errors.New("root is not canonical")
-	}
-	parts := strings.Split(tail, "/")
-	for i, part := range parts {
-		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, 0) {
-			return "", errors.New("root contains a noncanonical component")
-		}
-		var encoded strings.Builder
-		for j, b := range []byte(part) {
-			switch {
-			case b >= 'a' && b <= 'z', b >= '0' && b <= '9', legacy && (b == '_' || b == '.'):
-				encoded.WriteByte(b)
-			case !legacy && b >= 'A' && b <= 'Z':
-				encoded.WriteByte(b)
-			case !legacy && b == '.':
-				encoded.WriteByte('_')
-			case !legacy && b == '-' && j > 0 && j+1 < len(part) && part[j-1] != '-' && part[j+1] != '-':
-				encoded.WriteByte('-')
-			default:
-				fmt.Fprintf(&encoded, "%%%02X", b)
-			}
-		}
-		parts[i] = encoded.String()
 	}
 	separator := "--"
 	if legacy {
@@ -104,6 +112,25 @@ func encodeName(root string, legacy bool) (string, error) {
 		name = shortenedName(name, name)
 	}
 	return name, nil
+}
+
+func encodeNameComponent(part string, legacy bool) string {
+	var encoded strings.Builder
+	for j, b := range []byte(part) {
+		switch {
+		case b >= 'a' && b <= 'z', b >= '0' && b <= '9', legacy && (b == '_' || b == '.'):
+			encoded.WriteByte(b)
+		case !legacy && b >= 'A' && b <= 'Z':
+			encoded.WriteByte(b)
+		case !legacy && b == '.':
+			encoded.WriteByte('_')
+		case !legacy && b == '-' && j > 0 && j+1 < len(part) && part[j-1] != '-' && part[j+1] != '-':
+			encoded.WriteByte('-')
+		default:
+			fmt.Fprintf(&encoded, "%%%02X", b)
+		}
+	}
+	return encoded.String()
 }
 
 // Owner holds supplied server namespace/incarnation and native session/pane.
