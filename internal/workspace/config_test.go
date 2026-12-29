@@ -77,7 +77,7 @@ func TestConfiguredApprovalResolverRefusesSelfApprovalBeforeWaitOrShell(t *testi
 		return 0, nil
 	}
 	got, err := e.Execute(ctx, mailRuntime("peer"), "never")
-	want := `caller "peer" is the configured command approver; execute-heredoc cannot self-approve; run it from another role`
+	want := `caller "peer" is the configured command approver; execute cannot self-approve; run it from another role`
 	if err == nil || err.Error() != want || got.Reason != want {
 		t.Fatal("wrong self-approval refusal", got, err)
 	}

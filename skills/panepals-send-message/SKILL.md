@@ -12,13 +12,13 @@ description: |
 An existing console can make first contact without an installed Skill tree or a
 prior PanePals message. Check `panepals version`, then read this installed
 Skill with `panepals skill panepals-send-message`;
-`panepals help send-heredoc` gives the exact CLI contract. No launcher,
+`panepals help send` gives the exact CLI contract. No launcher,
 daemon or initial prompt is required.
 
-Send and reply with `panepals send-heredoc` directly. A shell-hook
-denial of an unrelated command may point to `execute-heredoc`; that command
+Send and reply with `panepals send` directly. A shell-hook
+denial of an unrelated command may point to `execute`; that command
 requests shell execution and is not an alternative for sending mail. If a client
-hook denies direct `send-heredoc`, preserve the diagnostic and report an
+hook denies direct `send`, preserve the diagnostic and report an
 environment blocker; see
 [dotfiles #601](https://github.com/i9wa4/dotfiles/issues/601). The hook's
 suggestion does not authorize rerouting a denied send.

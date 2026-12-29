@@ -38,7 +38,7 @@ func SourceApprovalResolver(source config.Source) ApprovalResolver {
 			return "", nil
 		}
 		if topology.Reviewer == s.Caller.Role {
-			return "", fmt.Errorf("caller %q is the configured command approver; execute-heredoc cannot self-approve; run it from another role", s.Caller.Role)
+			return "", fmt.Errorf("caller %q is the configured command approver; execute cannot self-approve; run it from another role", s.Caller.Role)
 		}
 		for _, b := range s.Bindings {
 			if b.Role == topology.Reviewer {
