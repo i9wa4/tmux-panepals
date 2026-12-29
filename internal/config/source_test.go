@@ -46,13 +46,13 @@ func TestBuiltinSourceIsPortableAndExplicitFileIsComplete(t *testing.T) {
 			t.Fatal("missing established role", name)
 		}
 	}
-	if !strings.Contains(policy.Common, "Use English unless your role specifies otherwise") ||
-		!strings.Contains(policy.Common, "For ordinary native mail, use\n`send-heredoc` directly") ||
-		!strings.Contains(policy.Common, "Execution requests use\n`approve` or `decline`") ||
-		!strings.Contains(policy.Common, "Use `send-heredoc` for exact-ID replies") ||
-		!strings.Contains(policy.Common, "Run other shell\ncommands through `execute-heredoc`") ||
-		!strings.Contains(policy.Common, "omitting arguments, heredoc body, secrets\nand private paths") ||
-		strings.Contains(policy.Common, "Run shell commands through `execute-heredoc`") ||
+	common := strings.Join(strings.Fields(policy.Common), " ")
+	if !strings.Contains(common, "Use English unless your role specifies otherwise") ||
+		!strings.Contains(common, "For ordinary native mail, use `send` directly") ||
+		!strings.Contains(common, "Execution requests use `approve` or `decline`") ||
+		!strings.Contains(common, "Use `send --body-file <absolute path>` for exact-ID replies") ||
+		!strings.Contains(common, "Run other shell commands through `execute --reason ... --body-file <absolute path>`") ||
+		!strings.Contains(common, "omitting arguments, body text, secrets and private paths") ||
 		!strings.Contains(policy.Nodes["coordinator"].Instructions, "Own completion of this session") ||
 		!strings.Contains(policy.Nodes["messenger"].Instructions, "Relay requests and follow-ups") ||
 		!strings.Contains(policy.Nodes["approver"].Instructions, "Apply human authorization supplied with the request") {

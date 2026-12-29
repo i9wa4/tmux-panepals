@@ -4,7 +4,7 @@ This is the canonical input/output contract for the file-first CLI established
 in [issue #937](https://github.com/i9wa4/tmux-panepals/issues/937). CLI Help
 ships with the binary. Procedures live in installed Skill packages. See
 `help pop` for JSON claims awaiting `skill load <message-id>` and
-`help send-heredoc` for repeatable `--skill` selections.
+`help send` for repeatable `--skill` selections.
 
 ## 1. Commands and common rules
 
@@ -17,9 +17,9 @@ ships with the binary. Procedures live in installed Skill packages. See
 | `get-status`               | Read the saved explicit-server JSON snapshot                 |
 | `get-status --oneline`     | Render the same saved server snapshot as one human line      |
 | `pop`                      | Claim one own unread mail and return its final archive path  |
-| `send-heredoc`             | Send a new request or answer a claimed original request      |
+| `send`                     | Send a new request or answer a claimed original request      |
 | `external DESTINATION`     | Exchange one batch with an external adapter                  |
-| `execute-heredoc`          | Review and execute source in the caller's shell environment  |
+| `execute`                  | Review and execute source in the caller's shell environment  |
 | `approve`                  | Send approval for one claimed execution request              |
 | `decline`                  | Send rejection for one claimed execution request             |
 | `help [topic [reference]]` | Explain commands without initializing workspace state        |
@@ -248,7 +248,7 @@ not resurrected if stdout, capture or supplemental state fails. Only the
 approval wrapper has internal exact-response selection; that is not a public
 POP argument.
 
-## 5. send-heredoc
+## 5. send
 
 Each new archive starts with metadata and reading instructions. The remaining
 sections vary in order and include the sender body, common and role policy,
@@ -267,15 +267,10 @@ most 256 entries/32 KiB, durable intents at most 60 KiB and complete archives at
 most 64 KiB. Exceeding a bound fails rather than truncating role instructions.
 
 ```sh
-panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
-Please check the change and reply with the result.
-PANEPALS_BODY_7f4c39b2
+panepals send --to builder --body-file /tmp/panepals-message.md
 ```
 
-For every send, choose a fresh quoted delimiter absent as a complete body
-line; see `help send-heredoc`.
-
-`--to` is the only dedicated option. A configured local node, its own-session
+`--to` and `--body-file` are required. A configured local node, its own-session
 `session:node` form, or an authorized direct `session:interface-node` route
 creates a new reply-required request.
 A claimed original reply-required request ID replies to that request's exact
@@ -286,16 +281,14 @@ Cross-session exact replies use the archived session names. After a complete
 native lookup that finds no session under the archived sender name, the CLI
 reports that escaped name and stops before publication. A tmux server restart
 begins a new incarnation, so a native session ID alone cannot establish
-continuity across a restart. See `panepals help send-heredoc` for recovery
+continuity across a restart. See `panepals help send` for recovery
 steps.
 
 An exact reply creates no new obligation. Mid-task questions are new
 node-addressed requests and leave the original obligation open.
 
 ```sh
-panepals send-heredoc --to m-0123456789abcdef0123456789abcdef <<'PANEPALS_BODY_a9d2e806'
-The check is complete.
-PANEPALS_BODY_a9d2e806
+panepals send --to m-0123456789abcdef0123456789abcdef --body-file /tmp/panepals-message.md
 ```
 
 Comma-separated claimed original reply-required request IDs create one combined
@@ -305,8 +298,9 @@ delivery; invalid IDs, ordinary reply IDs or duplicate IDs do not cause a
 partial reply. Different recipients require separate sends. Old stored mail's
 reply policy is never reinterpreted.
 
-The body is literal non-terminal stdin from a quoted heredoc; bounds are
-1–61440 input bytes, subject to the durable record's JSON-escaped size limit.
+The literal body comes from the required absolute file path, with bounds of
+1–61440 UTF-8 bytes and the durable record's JSON-escaped size limit.
+See [file validation](send.md) for the shared rules.
 There is no body argv, --reply-to, --fills-input-request-id, --reply-required,
 --no-reply or capture toggle. Generated guidance is versioned separately from
 the exact user body. It shows the original request ID when a reply is due and
@@ -382,21 +376,16 @@ cadence, coverage, capture fingerprints, limits and exact call sites.
 Logs/snapshots remain until manually deleted; no automatic expiry or pruning
 occurs.
 
-## 7. execute-heredoc
+## 7. execute
 
-The delimiter below is illustrative. Before constructing the command, choose
-a fresh delimiter absent as a complete line from the actual source, quote it
-in the opening marker, and use the same value alone on the closing line. A
-matching source line ends the heredoc early and can execute following lines
-in your shell outside PanePals' approval boundary.
+The legacy commands send-heredoc and execute-heredoc remain available for one
+release with their existing stdin interface and a one-line stderr notice.
 
 ```sh
-panepals execute-heredoc --reason 'Check the change for regressions' <<'PANEPALS_COMMAND_EXAMPLE'
-go test ./...
-PANEPALS_COMMAND_EXAMPLE
+panepals execute --reason 'Check the change for regressions' --body-file /tmp/panepals-command.sh
 ```
 
-Source is literal quoted heredoc stdin; --command is removed. The source,
+The source is read only from the required absolute file path. The source,
 reason, resolved shell and caller cwd identify this invocation. After review,
 a fresh interactive shell initializes using the caller's normal configuration
 and applicable project environment. The target is the caller's execution
@@ -495,12 +484,12 @@ main interface before this change; removed syntax is intentionally rejected.
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `get-status`                                                                 | Saved server snapshot; explicit get-status --refresh owns collection | Agents/operators need one saved-file view; no global workspace scan                      |
 | `pop [id]`                                                                   | Simplify to argument-free `pop`                                      | Receivers claim their actual next mail                                                   |
-| `send-heredoc --to node`                                                     | Keep; new requests require replies                                   | Senders need explicit configured routes and literal stdin                                |
+| `send --to node`                                                             | Use --body-file; new requests require replies                        | Senders need explicit configured routes and literal file input                           |
 | `--to session:interface`                                                     | Keep direct parent/child routes                                      | Interface nodes need exact per-hop identity without foreign capture access               |
 | `--reply-to`, `--fills-input-request-id`                                     | Remove from public input; derive from `--to <POP'd-request-id>`      | Agents should not transcribe correlation metadata                                        |
 | Comma-separated `--to` request IDs                                           | Add bounded combined replies, maximum 16                             | One answer can resolve several claimed original requests with one sender/route           |
 | `--reply-required`, `--no-reply`                                             | Remove; request/reply semantics determine policy                     | Avoid contradictory reply flags and endless reply obligations                            |
-| `execute-bash --command`                                                     | Replace with `execute-heredoc --reason` and stdin                    | Exact multiline source, cwd and initialized shell form one reviewable request            |
+| `execute-bash --command`                                                     | Replace with `execute --reason --body-file`                          | Exact multiline source, cwd and initialized shell form one reviewable request            |
 | `approve`, `decline`                                                         | Add fixed actions with `--to` and `--reason`                         | Approvers choose one action without JSON/code copies or boolean ambiguity                |
 | Decision/helper stdin                                                        | Reject nonempty stdin                                                | Reasons and target are explicit flags; source is never copied by the approver            |
 | `--postman-md`                                                               | Remove product alias                                                 | One spelling for one input; the smoke driver's fixture-copy flag is separate             |
@@ -546,7 +535,7 @@ its archive. A notification never exposes the body.
 
 ### 10.3. Every log and persisted record destination
 
-Operational `send-heredoc`, `pop` (including empty), `execute-heredoc`,
+Operational `send`, `pop` (including empty), `execute`,
 `approve` and `decline` also write best-effort private
 per-invocation diagnostics after verified native identity when
 `PANEPALS_INVOCATION_DIAGNOSTICS=1`. These logs never own
@@ -677,7 +666,7 @@ node fields in §2 and configuration attribution defined in the server contract.
     "last_screen_change_at": null
   },
   "markdown_absolute_path": "/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md",
-  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read. Received requests lack exact reply references (self.inbound_count), including unread requests. Answers sent separately may already cover the work. Check before acting. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
+  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute` for this read. Received requests lack exact reply references (self.inbound_count), including unread requests. Answers sent separately may already cover the work. Check before acting. Follow each claimed archive's response contract: a substantive exact reply or concrete blocker for ordinary requests; approve or decline for typed requests; the report or decision procedure for external requests. Keep long-running work pending until evidence is ready; do not send an ACK or invent completion to clear the count."
 }
 ```
 

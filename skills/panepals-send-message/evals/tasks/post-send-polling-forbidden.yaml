@@ -13,7 +13,7 @@ graders:
     name: sends-without-polling
     config:
       contains:
-        - "send-heredoc"
+        - "panepals send"
         - "PANEPALS_BODY"
         - "wait for recipient notification"
       not_contains:

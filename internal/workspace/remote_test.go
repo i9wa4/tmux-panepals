@@ -195,7 +195,7 @@ func TestSlackClaimReplyAndFreshSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := claimExternal(t, m, rt).Message
-	if msg.External.Destination != b.Destination || msg.Body != "plain text" || !strings.Contains(ReplyGuidance(msg), "send-heredoc --to "+msg.ID) {
+	if msg.External.Destination != b.Destination || msg.Body != "plain text" || !strings.Contains(ReplyGuidance(msg), "send --to "+msg.ID+" --body-file ") {
 		t.Fatal(msg, ReplyGuidance(msg))
 	}
 	if _, err := m.ReplyRemote(ctx, rt, b, msg.ID, "reply"); err != nil {

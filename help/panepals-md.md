@@ -74,7 +74,7 @@ Review exact command requests and return the supplied approval or decline.
 
 ## 6. `message_footer`
 
-Continue with `{reply_command} {reply_arguments}` and a quoted heredoc body.
+Continue with `{reply_command} {reply_arguments}` after replacing the absolute body-file path.
 Allowed contacts: {can_talk_to}.
 ````
 
@@ -262,7 +262,7 @@ pane ID wins within one session and workspace for each role.
 Receiving consoles must accept text/paste and `C-m`. Shell prompts and tmux
 copy/input modes are not receiving consoles. Notification
 failure leaves mail durable and never grants command approval. Consult installed
-`help config`, `help send-heredoc` and `help execute-heredoc` for exact
+`help config`, `help send` and `help execute` for exact
 commands.
 
 ## 8. Builtin standard configuration
@@ -273,3 +273,14 @@ custom file replaces it completely; there is no implicit role/catalog merge. Use
 read-only inspection/export of the installed default.
 Installed Skills are read with `panepals skill`;
 `help skills` describes source and distribution ownership.
+
+For send and execute, optional YAML frontmatter body_file_dirs replaces the
+default allowed directories /tmp and the user's absolute TMPDIR. For example:
+
+```yaml
+body_file_dirs:
+  - /Users/example/panepals-drafts
+```
+
+Both commands validate against the resolved directories. See [send](send.md)
+for the input rules.

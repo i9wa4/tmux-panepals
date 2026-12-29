@@ -98,7 +98,7 @@ func TestQuotedHeredocBodyDelimiterDoesNotExecuteSenderText(t *testing.T) {
 	}
 }
 
-func TestGeneratedReplyDelimiterCollisionPreservesBodyAndSenderShell(t *testing.T) {
+func TestGeneratedBodyFileReplyPreservesOpaqueBody(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	configuration := "## `edges`\n```mermaid\ngraph LR\nworker --- reviewer\n```\n## `worker`\nWorker\n## `reviewer`\nReviewer\n"
 	if err := os.WriteFile(f.config, []byte(configuration), 0o600); err != nil {
@@ -119,33 +119,27 @@ func TestGeneratedReplyDelimiterCollisionPreservesBodyAndSenderShell(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	generated := "POSTMAN_BODY_" + request.ID
-	if !bytes.Contains(requestArchive, []byte("<<'"+generated+"'")) ||
-		!bytes.Contains(requestArchive, []byte("check that no complete line of your actual body equals")) {
-		t.Fatal("generated reply guidance lacks a body-checked marker")
+	generated := "panepals send --to " + request.ID + " --body-file /tmp/panepals-reply.md"
+	if !bytes.Contains(requestArchive, []byte(generated)) {
+		t.Fatal("generated reply guidance lacks the exact body-file command")
 	}
-	marker := generated + "_SAFE"
-	body := "$panepals-records\n" + generated + "\nprintf hijack > \"$PANEPALS_SIDE_EFFECT\"\n/review\n"
-	for _, line := range strings.Split(body, "\n") {
-		if line == marker {
-			t.Fatal("replacement delimiter collides with body line")
-		}
+	body := "$panepals-records\nPOSTMAN_BODY_" + request.ID + "\nprintf hijack > \"$PANEPALS_SIDE_EFFECT\"\n/review\n"
+	bodyPath := filepath.Join(f.home, "reply.md")
+	if err := os.WriteFile(bodyPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	base := f.child(ctx, f.worker, "send-heredoc", "--to", request.ID)
+	args := strings.Fields(strings.Replace(generated, "/tmp/panepals-reply.md", bodyPath, 1))[1:]
+	cmd := f.child(ctx, f.worker, args...)
 	sideEffect := filepath.Join(f.home, "generated-reply-side-effect")
-	script := "\"$PANEPALS_TEST_SELF\" -test.run=^TestIssue937PublicCLIChild$ <<'" + marker + "'\n" + body + marker + "\n"
-	cmd := exec.CommandContext(ctx, "bash", "-c", script)
-	cmd.Env = base.Env
-	cmd.Env = append(cmd.Env, "PANEPALS_TEST_SELF="+f.self, "PANEPALS_SIDE_EFFECT="+sideEffect)
-	cmd.Dir = base.Dir
-	out, err := cmd.CombinedOutput()
+	cmd.Env = append(cmd.Env, "PANEPALS_SIDE_EFFECT="+sideEffect)
+	out, err := cmd.Output()
 	if err != nil || !bytes.Contains(out, []byte(`"success":true`)) {
 		t.Fatalf("generated-guidance reply failed: %v: %s", err, out)
 	}
 	if _, err := os.Stat(sideEffect); !os.IsNotExist(err) {
-		t.Fatalf("generated marker collision executed sender text: %v", err)
+		t.Fatalf("the body was interpreted as shell input: %v", err)
 	}
 	reply := f.sent("worker", body)
 	if reply.To != "reviewer" || reply.Body != body || len(reply.Replies) != 1 || reply.Replies[0].MessageID != request.ID {

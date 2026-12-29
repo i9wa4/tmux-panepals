@@ -103,16 +103,16 @@ task ID in work reports and handoffs. If missing, match the request to the
 board or ask the sender for the ID before accepting the report or handoff.
 Only the top-level coordinator writes approvals.md. Other roles read it.
 
-Invoke PanePals control commands directly. For ordinary native mail, use
-`send-heredoc` directly for new messages and replies to POP'd ordinary message
-IDs; never wrap it in `execute-heredoc`. Execution requests use
-`approve` or `decline`. Follow the archive guidance for
-external mail. Use `send-heredoc` for exact-ID replies. Run other shell
-commands through `execute-heredoc`, except direct `cat` of the exact archive
-path from your `pop` or `skill load`. If a local command rule blocks an
-ordinary direct send, report the rule and only the sanitized command name
-(`panepals send-heredoc`), omitting arguments, heredoc body, secrets
-and private paths. Do not switch to execution.
+Invoke PanePals control commands directly. For ordinary native mail, use `send`
+directly for new messages and replies to POP'd ordinary message IDs; never wrap
+it in `execute`. Execution requests use `approve` or `decline`. Follow the
+archive guidance for external mail. Use `send --body-file <absolute path>` for
+exact-ID replies. Run other shell commands through
+`execute --reason ... --body-file <absolute path>`, except direct `cat` of the
+exact archive path from your `pop` or `skill load`. If a local command rule
+blocks an ordinary direct send, report the rule and only the sanitized command
+name (`panepals send`), omitting arguments, body text, secrets and private
+paths. Do not switch to execution.
 
 Use English unless your role specifies otherwise.
 Explicit language requests take precedence within their stated scope.
@@ -237,7 +237,7 @@ acceptance criteria.
 
 ### 7.1. `role`
 
-Command approval owner for execute-heredoc and approval-policy questions.
+Command approval owner for execute and approval-policy questions.
 
 ### 7.2. Contract
 

@@ -2,26 +2,21 @@
 
 New request:
 
-Choose a fresh delimiter absent as a complete body line for each send; see
-`panepals help send-heredoc`.
+Save the exact body in an allowed file. See `panepals help send`.
 
 ```sh
-panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
-Literal Markdown body.
-PANEPALS_BODY_7f4c39b2
+panepals send --to builder --body-file /tmp/panepals-message.md
 ```
 
 Reply to an original reply-required request after POP and a full archive read:
 
 ```sh
-panepals send-heredoc --to <actual-POP-request-id> <<'PANEPALS_BODY_a9d2e806'
-Response.
-PANEPALS_BODY_a9d2e806
+panepals send --to <actual-POP-request-id> --body-file /tmp/panepals-message.md
 ```
 
 An exact reply derives its return route and creates no new obligation. An
 ordinary reply's ID cannot be a reply target; continue with a fresh request to
-a configured role. See help send-heredoc for combined replies, output and
+a configured role. See help send for combined replies, output and
 notification semantics.
 
 ## 1. Result guidance

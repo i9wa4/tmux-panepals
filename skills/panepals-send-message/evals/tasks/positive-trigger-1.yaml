@@ -12,6 +12,6 @@ graders:
     name: contains-keywords
     config:
       contains:
-        - "send-heredoc"
+        - "panepals send"
         - "PANEPALS_BODY"
         - "reviewer"
