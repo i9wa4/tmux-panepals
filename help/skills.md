@@ -24,3 +24,11 @@ Skill selections confer no permission. The archive remains the durable mail
 record. Its path is presented after the loading steps, not access controlled.
 Upgrade all readers before using --skill because older archive decoders
 reject the added context field.
+
+## 1. Package tiers
+
+The [tier manifest](../skills/tiers.json) lists current membership.
+Core packages cover messaging and records. Optional packages supply
+specific review, implementation and operating procedures. Install complete
+packages and let the selected team configuration determine which procedures
+are requested.
