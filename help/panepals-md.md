@@ -146,6 +146,128 @@ The practical repository example uses `../../skills` from its own directory.
 When copying it to XDG, replace that root with the actual installed directory;
 do not assume the repository remains at a private or fixed path.
 
+### 3.1. Proposed pre-POP settings
+
+The proposal below describes a future configuration contract for design review.
+The parser at the protected baseline does not implement or apply `pre_pop`.
+
+One optional ordered `pre_pop.sections` list controls selection and presentation
+order for movable sections. An absent list uses all three defaults in this
+order: `common-instructions`, `role-instructions`, `installed-skills`. An
+explicit empty list places all movable sections in the message. For a nonempty
+list, display only the selected movable sections in that order, one H2 at a
+time. Place every unlisted movable section in the message and include it in the
+stable per-ID shuffle. Reject unknown, duplicate and non-movable names before
+using the configuration.
+
+- `common-instructions`. Movable, pre-POP by default. Configured common prose,
+  separate from the mandatory control contract.
+- `role-instructions`. Movable, pre-POP by default. Prose for the verified
+  recipient role.
+- `installed-skills`. Movable, pre-POP by default. Display each resolved
+  canonical name with the description from the selected package's SKILL.md.
+  Apply the existing lookup precedence before deduplicating. This metadata
+  is separate from required body loading.
+- `contacts`. Fixed in mail with its existing shuffle key; it is invalid in
+  `pre_pop.sections`.
+- Frontmatter. Always first in mail. Version, identity, type and correlation,
+  including body boundary.
+- `body`. Always in mail. Literal sender message.
+- `guidance`. Always in mail. Exact reply method or applicable typed action.
+- `skills`. Always in mail. Required Skill names, including names not installed.
+
+Contacts always stays in mail. The message has no separate ordering list. Rank
+all eligible sections with the existing per-ID shuffle. Reuse `common` and
+`role` for fallback. The installed catalog needs its own stable key distinct
+from required `skills`. The pre-POP list cannot suppress caller binding,
+authority, claim or typed correlation, required Skill loading, skips or blocked
+read states. Required bodies still appear one at a time on the same claim. A
+configured presentation change neither reclaims an existing message nor rewrites
+a saved archive.
+
+The related [recipient layout design](../docs/design/recipient-layout.md)
+explains the archive and claim transitions.
+
+Reject null and non-list values before creating a claim. Reuse
+`skill_reload_interval` (15 minutes by default). At `0s`, display or load
+required content whenever needed. A skipped or reused section does not extend
+its last successful presentation time.
+
+#### 3.1.1. Supplementary current configuration
+
+````markdown
+---
+skill_path: ["~/.agents/skills"]
+skill_reload_interval: 15m
+common_skills: [stay-lazy]
+role_skills:
+  coordinator: [backlog-md, development-workflow]
+---
+
+# Example PanePals team
+
+## 1. `edges`
+
+```mermaid
+graph LR
+    coordinator --- builder
+    class coordinator interface_node
+```
+
+## 2. `common_template`
+
+Keep task notes with the assigned record and report unfinished work to the requester.
+
+## 3. `coordinator`
+
+Coordinate assigned work. Verify agreed evidence and return the outcome through the configured route.
+
+## 4. `builder`
+
+Implement assigned work and return the check results.
+````
+
+#### 3.1.2. Supplementary proposed configuration
+
+````markdown
+---
+skill_path: ["~/.agents/skills"]
+skill_reload_interval: 15m
+common_skills: [stay-lazy]
+role_skills:
+  coordinator: [backlog-md, development-workflow]
+pre_pop:
+  sections: [installed-skills, common-instructions]
+---
+
+# Example PanePals team
+
+## 1. `edges`
+
+```mermaid
+graph LR
+    coordinator --- builder
+    class coordinator interface_node
+```
+
+## 2. `common_template`
+
+Keep task notes with the assigned record and report unfinished work to the requester.
+
+## 3. `coordinator`
+
+Coordinate assigned work. Verify agreed evidence and return the outcome through the configured route.
+
+## 4. `builder`
+
+Implement assigned work and return the check results.
+````
+
+The proposed sequence starts with an exact pre-POP reservation or resume.
+It then completes the configured sections and required Skill bodies.
+Final POP publishes the same verified archive path. See the linked design
+for cursor and claim recovery behavior.
+
 ## 4. Recipient Markdown and footer substitutions
 
 A message to builder starts with metadata and reading instructions. The
