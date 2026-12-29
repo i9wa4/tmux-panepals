@@ -234,17 +234,12 @@ testdata/                test-only fixtures
   anatomy, examples and exact supported fields.
 - [CLI contract](help/cli-spec.md) and `panepals help`: command inputs
   and outputs.
-- [Result guidance design](docs/design/1007-result-guidance.md): the
-  `instruction` text that command results carry, and its rules.
+- [Result guidance](help/messaging.md#1-result-guidance): handling command
+  results.
 - [Command review](help/execution.md),
   [server status](help/server-status.md), and
   [external file integration](help/external.md).
 - [Canonical Skills](skills/) include the procedure and its resources.
-- Core Skills: `panepals-send-message` and `panepals-records`
-  ([Skill tiers](docs/design/skill-tiers.md)).
-- Optional Skills: `subagent-review`, `development-workflow`, `stay-lazy`,
-  `git-github-operations`, `create-pr-review-comment`, `backlog-md` and
-  `tmux-operations`.
 - [Skill use](help/skills.md),
   [records](skills/panepals-records/references/records.md), and
   [review](skills/subagent-review/references/report.md): installed package usage

@@ -1,24 +1,10 @@
 # Skill tiers
 
-Install complete [packages](../../skills/) from the tiers recorded in
-[tiers.json](../../skills/tiers.json). The
-[default team](../../config/panepals.md) uses installed packages according to
-the receiving role.
+The tier split keeps basic mail usable without installing specialized
+workflow instructions. Installing a complete package gives PanePals and
+the client a common source. Skill discovery establishes available
+procedures. It does not activate an idle recipient or grant authority.
 
-## 1. Core
-
-- `panepals-send-message`: send, reply to and wait for PanePals messages.
-- `panepals-records`: keep task records and shared decisions, and recall earlier
-  work.
-
-## 2. Optional
-
-- `subagent-review`: coordinate delegated reviews through subagents.
-- `development-workflow`: plan, implement and verify software changes.
-- `stay-lazy`: the plain-language working style, citing PRs and issues by URL.
-- `git-github-operations`: branches, worktrees, commits, issues and pull
-  requests.
-- `create-pr-review-comment`: draft Japanese GitHub review comments for a pull
-  request.
-- `backlog-md`: track and review shared tasks in Backlog.md.
-- `tmux-operations`: inspect existing panes and monitor running commands.
+[Installed Skills Help](../../help/skills.md) owns install and load behavior.
+The [tier manifest](../../skills/tiers.json) owns membership.
+[Previous package inventory](https://github.com/i9wa4/tmux-panepals/blob/3e64b40e9b6d2d4f0b426fe1615de220f7c5bb98/docs/design/skill-tiers.md).

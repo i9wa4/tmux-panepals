@@ -55,11 +55,12 @@ inert. See help launch-agents and `panepals help launching`.
 
 ## 1. Builtin standard team and complete overrides
 
-When the automatic XDG/HOME path has no directory entry, the binary uses its
-embedded standard team. A custom file
-replaces all default roles, routes, policy and catalogs. No implicit merge.
-An unreadable, malformed, non-regular or dangling-symlink default is an error,
-not absence. Nix-managed valid symlinks remain supported.
+Configuration commands select `panepals/panepals.md` below absolute
+`XDG_CONFIG_HOME`, or below `$HOME/.config` when XDG_CONFIG_HOME is empty.
+If that path has no directory entry, the binary uses the embedded
+standard team. A custom file replaces all default roles, routes, policy and
+catalogs. An unreadable, malformed, non-regular or dangling-symlink entry
+is an error. Valid Nix-managed symlinks remain supported.
 
 No default file is copied to the configuration directory. Binary upgrades
 therefore update builtin policy and HelpDocs together. Archives preserve their
@@ -76,16 +77,15 @@ Inspect the exact installed default without selecting or modifying it:
 panepals help config default
 ```
 
-To customize, explicitly copy that complete file to a new chosen path with
-noclobber semantics, inspect/edit it, then select the absolute path. For
-example:
+To customize, copy the complete example to the automatic location and edit
+it. This example selects a dedicated absolute configuration directory and
+refuses to overwrite an existing destination.
 
 ```sh
-(set -C; panepals help config default > /absolute/new-panepals.md)
+export XDG_CONFIG_HOME=/absolute/config-directory
+mkdir -p "$XDG_CONFIG_HOME/panepals"
+(set -C; panepals help config default > "$XDG_CONFIG_HOME/panepals/panepals.md")
 ```
-
-This example refuses an existing destination. No command overwrites a user's
-configuration automatically.
 
 A complete custom file may explicitly direct a role/common section to read an
 installed Skill selected by `skill_path`.
