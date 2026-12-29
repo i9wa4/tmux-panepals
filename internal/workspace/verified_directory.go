@@ -181,6 +181,19 @@ func (s Store) verifiedDirectoryInterfaces(ctx context.Context, t Tmux, sourceRo
 				formerAncestorWithoutLiveRole(saved, native) {
 				continue // An old registration cannot turn ordinary ancestor panes into an interface.
 			}
+			if targetRoot == "~" && root == targetRoot && errors.Is(err, ErrUnknown) &&
+				formerAncestorWithoutLiveRole(saved, native) &&
+				!slices.ContainsFunc(native, func(b Binding) bool { return slices.Contains(t.Roles, b.Role) }) &&
+				slices.ContainsFunc(groupsToVerify, func(candidate nativeGroup) bool {
+					return candidate.root == root && candidate.explicit &&
+						slices.ContainsFunc(candidate.bindings, func(b Binding) bool {
+							return b.Role == sourceRole && slices.Contains(saved.Bindings, b)
+						})
+				}) {
+				// The title-only group shares Home with the exact registered
+				// explicit interface, which still undergoes route verification.
+				continue
+			}
 			if targetRoot != "" && errors.Is(err, errRegisteredConfigChanged) {
 				return nil, fmt.Errorf("addressed native route has %w; run panepals pop in that live role pane to refresh its registration, then retry", err)
 			}
