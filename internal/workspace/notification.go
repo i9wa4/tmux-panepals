@@ -49,7 +49,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	}
 	var from Snapshot
 	err := retryNoticeAdmission(ctx, func() error {
-		return s.withNoticeView(ctx, source, msg, func(ws *os.Root, snapshot Snapshot) error {
+		return s.withView(ctx, source, func(ws *os.Root, snapshot Snapshot) error {
 			if !noticeSource(snapshot, msg) {
 				return ErrUnknown
 			}
@@ -59,12 +59,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 			}
 			defer func() { _ = sent.Close() }()
 			committed, err := readMessage(sent, msg.ID+".md")
-			// The physical heartbeat proof is in memory only. Compare every
-			// durable message field to the exact committed record.
-			durable := msg
-			durable.noticeCaller = Binding{}
-			durable.noticeTarget = Binding{}
-			if err != nil || !sameMessage(committed, durable) {
+			if err != nil || !sameMessage(committed, msg) {
 				return ErrUnknown
 			}
 			from = snapshot
@@ -77,7 +72,7 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	}
 	var target Binding
 	err = retryNoticeAdmission(ctx, func() error {
-		return s.withNoticeView(ctx, destination, msg, func(_ *os.Root, snapshot Snapshot) error {
+		return s.withView(ctx, destination, func(_ *os.Root, snapshot Snapshot) error {
 			if msg.ToSession == "" {
 				if snapshot.Root != from.Root || !sameRuntime(snapshot.Caller.Owner, from.Caller.Owner) {
 					return ErrUnknown
@@ -127,16 +122,13 @@ func (s Store) notifyCommitted(ctx context.Context, source, destination Runtime,
 	result.Status = "unknown"
 	var inputErr error
 	if observed, ok := destination.(observedNotifier); ok {
-		inputErr = s.observedNotice(ctx, destination, observed, target, msg)
+		inputErr = observedNotice(ctx, observed, target, msg)
 	} else if transport, ok := destination.(interface {
 		sendNotice(context.Context, Binding, string) error
 	}); ok {
 		inputCtx, inputCancel := context.WithTimeout(ctx, NoticeInputBudget)
 		defer inputCancel()
-		inputErr = s.verifySamePaneNotice(inputCtx, destination, msg)
-		if inputErr == nil {
-			inputErr = transport.sendNotice(inputCtx, target, noticePrompt(msg))
-		}
+		inputErr = transport.sendNotice(inputCtx, target, noticePrompt(msg))
 	} else {
 		inputErr = errors.New("recipient runtime cannot observe terminal input")
 	}
@@ -162,12 +154,9 @@ func noticePrompt(msg Message) string {
 
 func (t Tmux) prepareNotice(ctx context.Context, target Binding) error {
 	peer := t
-	if t.HeartbeatTarget.Role == "" {
-		peer.Pane = target.Owner.Pane
-	}
+	peer.Pane = target.Owner.Pane
 	snapshot, err := peer.Snapshot(ctx)
-	if err != nil || (t.HeartbeatTarget.Role == "" && snapshot.Caller != target) ||
-		(t.HeartbeatTarget.Role != "" && snapshot.HeartbeatTarget != target) {
+	if err != nil || snapshot.Caller != target {
 		return ErrUnknown
 	}
 	out, err := tmuxOutput(ctx, t.Socket, "display-message", "-p", "-t", target.Owner.Pane, "#{pane_current_command}\t#{pane_in_mode}")
@@ -202,7 +191,7 @@ func (s Store) noticeTransition(ctx context.Context, rt Runtime, msg Message, ta
 	var prior *noticeRecord
 	err := retryNoticeAdmission(ctx, func() error {
 		return s.WithVerified(ctx, rt, func(ws *os.Root, snapshot Snapshot) error {
-			if !noticeSource(snapshot, msg) || (msg.noticeTarget.Role != "" && snapshot.HeartbeatTarget != msg.noticeTarget) {
+			if !noticeSource(snapshot, msg) {
 				return ErrUnknown
 			}
 			runtimeDir, err := privateDir(ws, "runtime", false)
@@ -253,7 +242,7 @@ func (s Store) acceptNotice(ctx context.Context, rt, destination Runtime, msg Me
 		// Recheck the pinned recipient on every receipt-only retry. A native
 		// timeout must not let a replacement pane inherit this attempt.
 		if err := retryNoticeAdmission(ctx, func() error {
-			return s.withNoticeView(ctx, destination, msg, func(_ *os.Root, snapshot Snapshot) error {
+			return s.withView(ctx, destination, func(_ *os.Root, snapshot Snapshot) error {
 				for _, binding := range snapshot.Bindings {
 					if binding == target {
 						return nil

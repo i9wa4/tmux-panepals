@@ -40,7 +40,7 @@ func StatusConfigFingerprint(topology config.WorkspaceTopology) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Preserve the pre-heartbeat routing fingerprint's JSON field order and shape.
+// Preserve the routing fingerprint's JSON field order and shape.
 // Schedule and body edits must not invalidate a registered tmux binding.
 func statusFingerprintTopology(topology config.WorkspaceTopology) any {
 	return struct {

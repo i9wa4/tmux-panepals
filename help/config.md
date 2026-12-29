@@ -92,9 +92,7 @@ installed Skill selected by `skill_path`.
 The binary never silently adds builtin workflow policy/catalogs to a custom
 file.
 
-## 2. Embedded examples
+## 2. Embedded default
 
-Use `panepals help config default` for the standard team and
-`panepals help config heartbeat` for a sample reminder. Both print the
-embedded Markdown without reading local configuration or contacting tmux.
-An external adapter can deliver the reminder as ordinary incoming mail.
+`panepals help config default` prints the standard team Markdown without
+reading local configuration or contacting tmux.

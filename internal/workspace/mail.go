@@ -33,12 +33,6 @@ type Mail struct {
 }
 
 type Message struct {
-	// noticeCaller is a transaction-local proof of the physical heartbeat
-	// sender. It is never persisted in a mail record or recipient archive.
-	noticeCaller Binding
-	// noticeTarget is the exact native recipient from the committed scoped
-	// heartbeat. Like noticeCaller it exists only for this live attempt.
-	noticeTarget        Binding
 	External            *ExternalMessage `json:"external,omitempty"`
 	Context             *ArchiveContext  `json:"context,omitempty"`
 	Kind                string           `json:"kind,omitempty"`
@@ -93,20 +87,28 @@ func messageID(id string) bool {
 	return messageid.Valid(id)
 }
 
+var errInvalidMessageKind = errors.New("invalid message kind")
+
+func validateMessageKind(kind string) error {
+	if kind != "" && kind != "execution-request" && kind != "execution-decision" {
+		return errInvalidMessageKind
+	}
+	return nil
+}
+
 func validateMessage(msg Message) error {
+	if err := validateMessageFields(msg); err != nil {
+		return err
+	}
+	return validateMessageKind(msg.Kind)
+}
+
+func validateMessageFields(msg Message) error {
 	if err := validateExternalMessage(msg); err != nil {
 		return err
 	}
 	if err := validateMessageContext(msg); err != nil {
 		return err
-	}
-	if msg.Kind != "" && msg.Kind != "execution-request" && msg.Kind != "execution-decision" && msg.Kind != "heartbeat" {
-		return errors.New("invalid message kind")
-	}
-	if msg.Kind == "heartbeat" && (msg.External != nil ||
-		msg.FromSession != "" || msg.ToSession != "" || msg.NeedsReply || msg.InputRequestID != "" ||
-		msg.ReplyTo != "" || msg.FillsInputRequestID != "" || len(msg.Replies) != 0) {
-		return errors.New("invalid heartbeat message")
 	}
 	if !utf8.ValidString(msg.Body) || (msg.GuidanceVersion != 0 && msg.GuidanceVersion != 1 && msg.GuidanceVersion != 2 && msg.GuidanceVersion != 3 && msg.GuidanceVersion != 4) {
 		return errors.New("invalid message text or guidance version")
@@ -210,11 +212,14 @@ func DecodeArchive(data []byte) (Message, error) {
 		}
 		msg.Body = strings.TrimSuffix(msg.Body, footer)
 	}
-	canonical, err := encodeMessage(msg)
+	if err := validateMessageFields(msg); err != nil {
+		return msg, errors.New("noncanonical mail file")
+	}
+	canonical, err := marshalMessage(msg)
 	if err != nil || !bytes.Equal(canonical, data) {
 		return msg, errors.New("noncanonical mail file")
 	}
-	return msg, nil
+	return msg, validateMessageKind(msg.Kind)
 }
 
 func writeMessage(root *os.Root, name string, msg Message) error {
@@ -300,24 +305,12 @@ func (m Mail) Send(ctx context.Context, rt Runtime, to, body, replyTo string, ne
 
 // SendWithReply fills only a request that this caller has already claimed.
 func (m Mail) SendWithReply(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool) (Message, error) {
-	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "", "")
+	return m.sendWithKind(ctx, rt, to, body, replyTo, fills, needsReply, "")
 }
 
-// SendHeartbeat records the constrained logical sender while Store.WithVerified
-// continues to verify the actual caller pane and canonical workspace.
-func (m Mail) SendHeartbeat(ctx context.Context, rt Runtime, from, to, body string) (Message, error) {
-	if from == "heartbeat" || !binding.ValidateNodeName(from) {
-		return Message{}, errors.New("invalid heartbeat sender")
-	}
-	return m.sendWithKind(ctx, rt, to, body, "", "", false, "heartbeat", from)
-}
-
-func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind, from string) (Message, error) {
+func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, fills string, needsReply bool, kind string) (Message, error) {
 	var msg Message
 	err := m.Store.WithVerified(ctx, rt, func(ws *os.Root, s Snapshot) error {
-		if kind == "heartbeat" && s.HeartbeatTarget.Role != "" && s.HeartbeatTarget.Role != to {
-			return ErrUnknown
-		}
 		bound := false
 		for _, b := range s.Bindings {
 			if b.Role == to {
@@ -350,12 +343,9 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		if err != nil {
 			return err
 		}
-		if from == "" {
-			from = s.Caller.Role
-		}
 		msg = Message{
 			Kind: kind,
-			ID:   identity.ID, From: from, To: to,
+			ID:   identity.ID, From: s.Caller.Role, To: to,
 			ReplyTo: replyTo, NeedsReply: needsReply, CreatedAt: identity.CreatedAt, Body: body,
 			GuidanceVersion: 4,
 		}
@@ -376,10 +366,6 @@ func (m Mail) sendWithKind(ctx context.Context, rt Runtime, to, body, replyTo, f
 		}
 		if err := m.beginStaged(ws, tx, staged); err != nil {
 			return err
-		}
-		if kind == "heartbeat" {
-			msg.noticeCaller = s.Caller
-			msg.noticeTarget = s.HeartbeatTarget
 		}
 		return nil
 	})
@@ -625,12 +611,27 @@ func (m Mail) Claim(ctx context.Context, rt Runtime, selected string) (*Claimed,
 		if len(names) == 0 {
 			return nil
 		}
-		msg, err := readMessage(inbox, names[0])
-		if err != nil {
-			return err
+		var msg Message
+		found := false
+		for _, name := range names {
+			msg, err = readMessage(inbox, name)
+			if err != nil && !errors.Is(err, errInvalidMessageKind) {
+				return err
+			}
+			if msg.To != s.Caller.Role || name != msg.ID+".md" {
+				return errors.New("mail recipient mismatch")
+			}
+			if err != nil {
+				if selected != "" {
+					return err
+				}
+				continue
+			}
+			found = true
+			break
 		}
-		if msg.To != s.Caller.Role || names[0] != msg.ID+".md" {
-			return errors.New("mail recipient mismatch")
+		if !found {
+			return errInvalidMessageKind
 		}
 		tx := mailTransaction{Version: 1, Kind: "claim", Message: msg, Body: msg.Body, ClaimedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 		if err := m.begin(ws, tx); err != nil {
