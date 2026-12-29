@@ -147,7 +147,7 @@ func TestLocalInterfaceReplySurvivesStaleParentRegistration(t *testing.T) {
 	if result, err := f.run(f.peer, "", "pop"); err != nil || !result.Success {
 		t.Fatal("current interface registration", result, err)
 	}
-	name, err := workspace.Name("~/work")
+	name, err := workspace.DirectoryName("~/work", f.home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestCrossDirectoryArchiveKeepsRecipientContactsWithUnknownOffRouteSibling(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, err := workspace.Name(canonical)
+	name, err := workspace.DirectoryName(canonical, f.home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,7 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	betaName, err := workspace.Name(betaRoot)
+	betaName, err := workspace.DirectoryName(betaRoot, f.home)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +494,7 @@ func TestCrossDirectoryArchiveOmitsIncompleteParentContacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grandName, err := workspace.Name(grandCanonical)
+	grandName, err := workspace.DirectoryName(grandCanonical, f.home)
 	if err != nil {
 		t.Fatal(err)
 	}

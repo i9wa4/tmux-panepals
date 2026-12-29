@@ -54,7 +54,7 @@ func TestWorkspaceRebuiltCLINoDaemonEndToEnd(t *testing.T) {
 	if answer.NeedsReply || len(answer.Replies) != 1 || answer.Replies[0].MessageID != msg.ID || answer.Body != "answer" {
 		t.Fatal(answer)
 	}
-	if _, err := os.Stat(filepath.Join(f.stateRoot, "work", "agents", "worker", "inbox", msg.ID+".md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(filepath.Dir(*got.MarkdownPath), "..", "inbox", msg.ID+".md")); !os.IsNotExist(err) {
 		t.Fatal("claim left inbox", err)
 	}
 	empty := f.jsonResult(t, f.run(f.worker, "", "pop", "--config", f.config))

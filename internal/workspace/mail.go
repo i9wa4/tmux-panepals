@@ -636,12 +636,8 @@ func (m Mail) Claim(ctx context.Context, rt Runtime, selected string) (*Claimed,
 		if err := m.begin(ws, tx); err != nil {
 			return err
 		}
-		name, err := Name(s.Root)
-		if err != nil {
-			return err
-		}
 		result = &Claimed{
-			Message: msg, Path: filepath.Join(m.Store.StateRoot, name, "agents", msg.To, "read", msg.ID+".md"),
+			Message: msg, Path: filepath.Join(ws.Name(), "agents", msg.To, "read", msg.ID+".md"),
 			Receipt: ClaimReceipt{1, msg.ID, msg.To, tx.ClaimedAt},
 		}
 		return nil

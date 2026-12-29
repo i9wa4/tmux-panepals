@@ -4,49 +4,165 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
-	"syscall"
 )
 
-// Old absolute archive paths must keep working. Reuse a verified legacy
-// directory in place and expose the new spelling as a relative symlink.
-// Read-only callers perform the same lookup without creating anything.
-func storageName(base *os.Root, root, name string) (string, error) {
-	old, err := legacyName(root)
-	if err != nil || old == name {
-		return name, err
+func (s Store) directoryName(root string) (string, error) {
+	home := s.Home
+	if home == "" {
+		home = string(filepath.Separator)
 	}
-	ws, err := privateDir(base, old, false)
-	if errors.Is(err, os.ErrNotExist) {
-		// A dangling pre-upgrade alias is evidence of missing history.
-		_, err = checkReadableAlias(base, old, legacyAlias(old))
-		return name, err
+	labelRoot := root
+	if root == s.VisibleRoot && filepath.IsAbs(s.VisiblePath) {
+		// A visible spelling is only a label candidate. The runtime has
+		// already established its own canonical root independently.
+		if verified, err := CanonicalRoot(s.VisiblePath, home); err == nil && verified == root {
+			relative, err := filepath.Rel(home, s.VisiblePath)
+			switch {
+			case err == nil && relative == ".":
+				labelRoot = "~"
+			case err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)):
+				labelRoot = "~/" + filepath.ToSlash(relative)
+			}
+		}
 	}
+	return DirectoryName(labelRoot, filepath.Clean(home))
+}
+
+// Callers that create state hold the existing canonical-root lock. Check
+// saved identities before selecting a real directory or proposing a new one.
+func (s Store) workspacePath(base *os.Root, root string) (string, error) {
+	preferred, err := s.directoryName(root)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = ws.Close() }()
-	var id workspaceRecord
-	if readJSON(ws, "workspace.json", &id) != nil {
-		return "", ErrUnknown
+	preferredInfo, err := base.Lstat(preferred)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
-	if id != (workspaceRecord{1, root, old}) {
-		// A new single-component "a-b" can occupy the old key for "a/b".
-		if other, err := Name(id.Root); err == nil && other == old && id == (workspaceRecord{1, id.Root, old}) {
-			return name, nil
+	history, err := workspaceHistory(base, root)
+	if err != nil {
+		return "", err
+	}
+	entries, err := boundedEntries(base)
+	if err != nil {
+		return "", err
+	}
+	var existing string
+	var existingInfo os.FileInfo
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() {
+			continue
 		}
-		return "", ErrUnknown
+		switch name {
+		case "external", "locks", "registry", "%launch", "%status":
+			continue
+		}
+		if strings.HasPrefix(name, ".new-") {
+			info, err := base.Lstat(name)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return "", err
+			}
+			if !slices.ContainsFunc(history, func(old os.FileInfo) bool { return old != nil && os.SameFile(info, old) }) {
+				continue
+			}
+		}
+		record, info, err := readWorkspaceRecord(base, name)
+		if err != nil {
+			return "", err
+		}
+		for i, old := range history {
+			if old != nil && os.SameFile(info, old) {
+				history[i] = nil
+			}
+		}
+		if record.Root != root {
+			continue
+		}
+		if record.Version != workspaceRecordVersion {
+			return "", migrationRequired(name)
+		}
+		if existing != "" {
+			return "", fmt.Errorf("%w: multiple directories for canonical workspace %q", ErrUnknown, root)
+		}
+		existing, existingInfo = name, info
 	}
-	_, err = checkReadableAlias(base, old, name)
-	return old, err
+	for _, old := range history {
+		if old != nil {
+			return "", ErrUnknown
+		}
+	}
+
+	if preferredInfo != nil && (existingInfo == nil || !os.SameFile(preferredInfo, existingInfo)) {
+		return "", errors.New("workspace original root mismatch or invalid identity record")
+	}
+	if existing != "" {
+		return existing, nil
+	}
+	return preferred, nil
 }
 
-func legacyAlias(name string) string {
-	if !strings.Contains(name, "%2D") {
-		return name
+func readWorkspaceRecord(base *os.Root, name string) (workspaceRecord, os.FileInfo, error) {
+	var record workspaceRecord
+	dir, err := privateDir(base, name, false)
+	if err != nil {
+		return record, nil, err
 	}
-	return shortenedName(strings.ReplaceAll(name, "%2D", "-"), name)
+	defer func() { _ = dir.Close() }()
+	if err := readJSON(dir, "workspace.json", &record); err != nil || record.Name != name ||
+		record.Version != 1 && record.Version != workspaceRecordVersion {
+		return record, nil, fmt.Errorf("%w: unreadable workspace identity at %q", ErrUnknown, name)
+	}
+	if _, err := Name(record.Root); err != nil {
+		return record, nil, fmt.Errorf("%w: invalid workspace root at %q", ErrUnknown, name)
+	}
+	info, err := dir.Stat(".")
+	return record, info, err
+}
+
+func migrationRequired(name string) error {
+	return errors.New("existing workspace state requires offline directory migration: " + name)
+}
+
+// workspaceHistory records known pre-upgrade paths before discovery. Resolve
+// them against actual directory entries by file identity, without following
+// symlinks or treating a missing target as an empty mailbox.
+func workspaceHistory(base *os.Root, root string) ([]os.FileInfo, error) {
+	readable, err := Name(root)
+	if err != nil {
+		return nil, err
+	}
+	legacy, err := legacyName(root)
+	if err != nil {
+		return nil, err
+	}
+	oldPaths := []string{readable, legacy}
+	if strings.Contains(legacy, "%2D") {
+		oldPaths = append(oldPaths, shortenedName(strings.ReplaceAll(legacy, "%2D", "-"), legacy))
+	}
+	var history []os.FileInfo
+	for _, old := range oldPaths {
+		info, err := base.Lstat(old)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, migrationRequired(old)
+		}
+		history = append(history, info)
+	}
+	return history, nil
 }
 
 func shortenedName(pretty, name string) string {
@@ -55,53 +171,4 @@ func shortenedName(pretty, name string) string {
 	}
 	sum := sha256.Sum256([]byte(name))
 	return pretty + "--" + hex.EncodeToString(sum[:16])
-}
-
-// checkReadableAlias never follows the alias. A known alias without its real
-// target indicates missing history, not permission to initialize a new mailbox.
-func checkReadableAlias(base *os.Root, name, alias string) (bool, error) {
-	if alias == name {
-		return true, nil
-	}
-	info, err := base.Lstat(alias)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	target, linkErr := base.Readlink(alias)
-	if info.Mode()&os.ModeSymlink == 0 || !ok || stat.Uid != uint32(os.Geteuid()) || linkErr != nil || target != name {
-		return false, errors.New("unsafe readable workspace alias: " + alias)
-	}
-	real, err := base.Lstat(name)
-	if err != nil || !privateInfo(real, true) {
-		return false, errors.New("readable workspace alias has missing or unsafe history: " + alias)
-	}
-	return true, nil
-}
-
-// Called under the existing workspace lock after the real identity is verified.
-// Atomic publication is resumable: an interruption leaves either no alias or
-// this exact link; it never moves history or hands off a lock.
-func ensureReadableAlias(base *os.Root, name, alias string) error {
-	exists, err := checkReadableAlias(base, name, alias)
-	if err != nil || exists {
-		return err
-	}
-	if err := base.Symlink(name, alias); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			exists, checkErr := checkReadableAlias(base, name, alias)
-			if checkErr != nil {
-				return checkErr
-			}
-			if !exists {
-				return ErrUnknown
-			}
-			return syncDirectory(base)
-		}
-		return err
-	}
-	return syncDirectory(base)
 }

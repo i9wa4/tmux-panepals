@@ -203,20 +203,17 @@ func launchTarget(ctx context.Context, socket, name string) (string, error) {
 }
 
 func (s Store) checkLaunchOwner(ctx context.Context, server *StatusServer, root string) error {
-	name, err := Name(root)
-	if err != nil {
-		return err
-	}
 	// Only existing metadata is read. No invented caller or mail admission.
 	base, err := os.OpenRoot(s.StateRoot)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = base.Close() }()
-	name, err = storageName(base, root, name)
+	name, err := s.workspacePath(base, root)
 	if err != nil {
 		return err
 	}
+
 	ws, err := privateDir(base, name, false)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -226,7 +223,7 @@ func (s Store) checkLaunchOwner(ctx context.Context, server *StatusServer, root 
 	}
 	defer func() { _ = ws.Close() }()
 	var identity workspaceRecord
-	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{1, root, name}) {
+	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{workspaceRecordVersion, root, name}) {
 		return ErrUnknown
 	}
 	runtime, err := privateDir(ws, "runtime", false)

@@ -49,11 +49,7 @@ func (m Mail) WithSkillClaim(ctx context.Context, rt Runtime, id string, fn func
 		if readJSON(read, id+".pop.json", &receipt) != nil || receipt.Version != 1 || receipt.ID != id || receipt.Role != caller.Role {
 			return errors.New("missing matching POP receipt")
 		}
-		name, err := Name(s.Root)
-		if err != nil {
-			return err
-		}
-		claim = Claimed{Message: msg, Path: filepath.Join(m.Store.StateRoot, name, "agents", caller.Role, "read", id+".md"), Receipt: receipt}
+		claim = Claimed{Message: msg, Path: filepath.Join(ws.Name(), "agents", caller.Role, "read", id+".md"), Receipt: receipt}
 		root, err := privateDir(ws, "skill-loads", true)
 		if err != nil {
 			return err

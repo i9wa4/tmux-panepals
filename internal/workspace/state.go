@@ -98,10 +98,6 @@ func (s Store) withReadWorkspace(ctx context.Context, root string, fn func(*os.R
 	if fn == nil || !filepath.IsAbs(s.StateRoot) {
 		return ErrUnknown
 	}
-	name, err := Name(root)
-	if err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -157,17 +153,18 @@ func (s Store) withReadWorkspace(ctx context.Context, root string, fn func(*os.R
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	name, err = storageName(base, root, name)
+	name, err := s.workspacePath(base, root)
 	if err != nil {
 		return err
 	}
+
 	ws, err := privateDir(base, name, false)
 	if err != nil {
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(ws.Close)
 	var identity workspaceRecord
-	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{1, root, name}) {
+	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{workspaceRecordVersion, root, name}) {
 		return ErrUnknown
 	}
 	return fn(ws)

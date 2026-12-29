@@ -30,8 +30,13 @@ type Runtime interface {
 // StateRoot is explicit so tests never use the caller's actual state.
 type Store struct {
 	StateRoot     string
+	Home          string
+	VisiblePath   string
+	VisibleRoot   string
 	beforePublish func() error
 }
+
+const workspaceRecordVersion = 2
 
 type workspaceRecord struct {
 	Version int    `json:"version"`
@@ -197,8 +202,7 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	alias := name
-	name, err = storageName(base, fresh.Root, name)
+	name, err = s.workspacePath(base, fresh.Root)
 	if err != nil {
 		return err
 	}
@@ -213,7 +217,7 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 		ws, err = privateDir(base, name, false)
 	} else if err == nil {
 		var identity workspaceRecord
-		if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{1, fresh.Root, name}) {
+		if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{workspaceRecordVersion, fresh.Root, name}) {
 			_ = ws.Close()
 			return errors.New("workspace original root mismatch or invalid identity record")
 		}
@@ -257,9 +261,6 @@ func (s Store) WithVerified(ctx context.Context, rt Runtime, fn func(*os.Root, S
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(ws.Close)
-	if err := ensureReadableAlias(base, name, alias); err != nil {
-		return err
-	}
 	noteStatusConfigError(ctx, saveStatusConfig(ws, fresh))
 	return fn(ws, fresh)
 }
@@ -444,7 +445,7 @@ func (s Store) createWorkspace(base *os.Root, name string, snapshot Snapshot) er
 		return err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(staging.Close)
-	if err := writeJSON(staging, "workspace.json", workspaceRecord{1, snapshot.Root, name}); err != nil {
+	if err := writeJSON(staging, "workspace.json", workspaceRecord{workspaceRecordVersion, snapshot.Root, name}); err != nil {
 		return err
 	}
 	runtimeDir, err := privateDir(staging, "runtime", true)

@@ -69,6 +69,7 @@ func RunLaunchAgents(args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
+	visiblePath := cwd
 	cwd, err = filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return err
@@ -105,7 +106,7 @@ func RunLaunchAgents(args []string) (retErr error) {
 	if err != nil {
 		return err
 	}
-	result, err := (workspace.Store{StateRoot: state}).LaunchAgents(ctx, plan)
+	result, err := (workspace.Store{StateRoot: state, Home: home, VisiblePath: visiblePath, VisibleRoot: root}).LaunchAgents(ctx, plan)
 	output["launch"] = result
 	return err
 }

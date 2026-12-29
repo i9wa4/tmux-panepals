@@ -37,7 +37,7 @@ func statusContext(command string, args []string) (workspace.Store, workspace.Se
 		return workspace.Store{}, workspace.ServerContext{}, "", err
 	}
 	server, err := workspace.ParseServerContext(os.Getenv("TMUX"))
-	return workspace.Store{StateRoot: root}, server, home, err
+	return workspace.Store{StateRoot: root, Home: home}, server, home, err
 }
 
 func RunWorkspaceGetStatus(args []string) error {

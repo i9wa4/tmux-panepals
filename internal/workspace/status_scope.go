@@ -276,10 +276,6 @@ func (s Store) readStatusAttribution(ctx context.Context, root string, owner Own
 	if err := ctx.Err(); err != nil {
 		return saved, nil, nil, err
 	}
-	name, err := Name(root)
-	if err != nil {
-		return saved, nil, nil, err
-	}
 	info, err := os.Lstat(s.StateRoot)
 	if err != nil {
 		return saved, nil, nil, err
@@ -296,10 +292,11 @@ func (s Store) readStatusAttribution(ctx context.Context, root string, owner Own
 	if err != nil || !os.SameFile(info, opened) {
 		return saved, nil, nil, ErrUnknown
 	}
-	name, err = storageName(base, root, name)
+	name, err := s.workspacePath(base, root)
 	if err != nil {
 		return saved, nil, nil, err
 	}
+
 	ws, err := privateDir(base, name, false)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -309,7 +306,7 @@ func (s Store) readStatusAttribution(ctx context.Context, root string, owner Own
 	}
 	defer func() { _ = ws.Close() }()
 	var identity workspaceRecord
-	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{1, root, name}) {
+	if readJSON(ws, "workspace.json", &identity) != nil || identity != (workspaceRecord{workspaceRecordVersion, root, name}) {
 		return saved, nil, nil, ErrUnknown
 	}
 	saved, err = readOperatorRuntime(ws, owner)
