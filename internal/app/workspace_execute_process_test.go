@@ -95,7 +95,7 @@ func TestWorkspaceExecuteHeredocProcessPreservesExitAndStreams(t *testing.T) {
 	err := cmd.Run()
 	assertExit(t, err, 7)
 	result := decodeExecutionOutput(t, diagnostic.Bytes())
-	if out.String() != "protocol-output" || !bytes.HasPrefix(diagnostic.Bytes(), []byte("diagnostic\n{")) || result.Success || result.Executed == nil || !*result.Executed || result.ExitCode == nil || *result.ExitCode != 7 || result.Approval != nil {
+	if out.String() != "protocol-output" || !bytes.HasPrefix(diagnostic.Bytes(), []byte("execute-heredoc is deprecated. Use panepals execute --reason <why> --body-file <absolute path>.\ndiagnostic\n{")) || result.Success || result.Executed == nil || !*result.Executed || result.ExitCode == nil || *result.ExitCode != 7 || result.Approval != nil {
 		t.Fatal(result, out.String(), diagnostic.String())
 	}
 	raw, err := os.ReadFile(legacy)

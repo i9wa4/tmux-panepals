@@ -65,6 +65,7 @@ func Main() {
 		RestoreRoles: cli.RunRestoreRoles,
 		Pop:          cli.RunWorkspacePop, GetSessionStatus: cli.RunWorkspaceGetStatus,
 		GetStatusOneline: cli.RunWorkspaceGetStatusOneline, RefreshStatus: cli.RunWorkspaceRefreshStatus,
+		Execute: cli.RunWorkspaceExecute, Send: cli.RunWorkspaceSend,
 		ExecuteHeredoc: cli.RunWorkspaceExecuteHeredoc, SendHeredoc: cli.RunWorkspaceSendHeredoc,
 		External:         cli.RunExternal,
 		ApproveExecution: cli.RunWorkspaceApproveExecution, DeclineExecution: cli.RunWorkspaceDeclineExecution,

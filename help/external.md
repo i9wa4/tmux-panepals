@@ -14,15 +14,15 @@ Rename both occurrences of `owner` to change the contact. It has no pane or
 role section and connects only to the interface. The default name is `owner`.
 Only the verified interface can start a conversation.
 
+Save the message in an allowed file before sending.
+
 ```sh
-panepals send-heredoc --to owner <<'BODY'
-Review is ready.
-BODY
+panepals send --to owner --body-file /tmp/panepals-message.md
 ```
 
-Claim incoming messages with `pop`. Reply using `send-heredoc --to` and the
-claimed ID. External text cannot approve execution. A saved outgoing message
-confirms local publication only.
+Claim incoming messages with `pop`. Reply using the claimed ID as `--to` and the
+absolute `--body-file` path. External text cannot approve execution. A saved
+outgoing message confirms local publication only.
 
 ## 1. Storage
 

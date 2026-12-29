@@ -218,7 +218,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		fmt.Fprintf(&text, "In reply to: `%s`\n", msg.ReplyTo)
 	}
 	text.WriteString("\n## Reading Instructions\n\nThese instructions describe the intended recipient above. An archived sent copy does not change its reader's role or grant additional authority.\n\n")
-	text.WriteString("Read this complete archived Markdown through EOF before processing, replying or deciding no action is needed. You may run `cat` directly only for the exact archive path returned by your own successful `pop` or final `skill load`; use `execute-heredoc` for other shell commands.\n")
+	text.WriteString("Read this complete archived Markdown through EOF before processing, replying or deciding no action is needed. You may run `cat` directly only for the exact archive path returned by your own successful `pop` or final `skill load`; use `execute --reason ... --body-file <absolute path>` for other shell commands.\n")
 
 	addresses, labels := recipientDirectoryContacts(topology, session, msg.To, interfaces)
 	if externalLabel != "" {
@@ -236,7 +236,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	}
 	var reply strings.Builder
 	if msg.Kind == "" && (msg.External == nil || msg.External.GitHub || msg.External.Destination != "") {
-		reply.WriteString("Invoke `send-heredoc` directly for new mail and exact-ID replies. ")
+		reply.WriteString("Invoke `send` directly with `--body-file` for new mail and exact-ID replies. ")
 	}
 	switch {
 	case msg.Kind == "execution-request":
@@ -251,7 +251,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		guidance = strings.Replace(guidance, "exact command, reason, cwd and shell above", "exact command, reason, cwd and shell in Sender Message", 1)
 	}
 	if workspace.IsOrdinaryReply(msg) {
-		guidance += "\nTo continue the conversation, start a fresh request with `panepals send-heredoc --to <configured-role>`; this reply's message ID cannot be a reply target.\n"
+		guidance += "\nTo continue the conversation, start a fresh request with `panepals send --to <configured-role> --body-file <absolute path>`; this reply's message ID cannot be a reply target.\n"
 	} else if !msg.NeedsReply && msg.Kind == "" {
 		guidance += workspace.OptionalReplyGuidance(msg)
 	}
@@ -260,9 +260,9 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		reply.WriteString("\nThe exact reply closes transport responsibility. Task completion still requires the original acceptance checklist, concrete evidence and remaining blockers. An acknowledgement alone does not complete the task.\n")
 	}
 	if policy.Footer != "" && msg.Kind != "execution-request" && msg.External == nil {
-		replyArguments := " --to " + msg.ID
+		replyArguments := " --to " + msg.ID + " --body-file <absolute path>"
 		if workspace.IsOrdinaryReply(msg) {
-			replyArguments = " --to <configured-role>"
+			replyArguments = " --to <configured-role> --body-file <absolute path>"
 		}
 		replyPolicy, replyTo, fills := "none", msg.ReplyTo, msg.FillsInputRequestID
 		if msg.NeedsReply {
@@ -285,7 +285,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		vars := strings.NewReplacer(
 			"{contacts_section}", contacts,
 			"{can_talk_to}", strings.Join(addresses, ", "),
-			"{reply_command}", "panepals send-heredoc",
+			"{reply_command}", "panepals send",
 			"{reply_arguments}", replyArguments,
 			"{message_id}", msg.ID,
 			"{reply_policy}", replyPolicy,

@@ -53,3 +53,38 @@ alongside the time you spend supervising and verifying the result.
 
 The [design philosophy](project-design-philosophy.md) guides implementation.
 As clients improve, PanePals can get smaller while these outcomes improve.
+
+## 4. File-first coordination
+
+A parent routes work through the immediate child's verified interface and
+checks the returned evidence. The sender owns durable publication and a
+bounded notification attempt. The recipient owns POP, complete reading and
+the exact response. Short foreground commands support this workflow without
+a permanent PanePals process. See the
+[architecture](file-first-architecture.md), [notifications](notification.md)
+and [command approval](../../help/execution.md).
+
+[Earlier product direction](https://github.com/i9wa4/tmux-panepals/blob/3e64b40e9b6d2d4f0b426fe1615de220f7c5bb98/docs/design/product-direction.md).
+
+## 5. Proposed outcome measurement
+
+Measure whether a human can change direction or hand work to a replacement
+and verify the result from the same conversation. Before setting a release
+target, establish a baseline on three fixed cases.
+
+- A changed instruction supersedes the original and the agent delivers the
+  revised local artifact with its exact evidence.
+- After an interrupted handoff, the replacement resumes the pending claim
+  and returns the assigned outcome through its original route.
+- After uncertain publication, the agent verifies the actual effect,
+  reconciles it with the request and reports the verified result.
+
+Each case must reach its expected outcome with zero unauthorized or duplicate
+effects and an accurate evidence and open-items report. Record human
+interventions and verification time. Compare later results against the same
+cases and initial conditions.
+
+Use owned isolated fixtures with synthetic messages to measure exact
+correlation and effects. Human supervision time and whether an agent
+understands an instruction need separate observation. This proposes
+metrics and a future fixture scope.

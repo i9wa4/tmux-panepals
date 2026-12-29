@@ -1,24 +1,16 @@
 # Configuration source of truth
 
-## 1. Current configuration
+[Configuration Help](../../help/config.md) owns how commands select and load
+configuration. A custom topology is a complete source, so a role or route does
+not silently inherit an embedded value. Each caller selects one complete source.
+Native execution revalidates that source during approval, and applicable
+recipient checks read their own verified source.
 
-Configuration-reading commands read one bounded absolute `panepals.md`. Default
-selection is `$XDG_CONFIG_HOME/panepals/panepals.md`, or the corresponding
-`HOME/.config` path. `--config` is the explicit selector; relative or
-simultaneous selectors fail. Each configuration-reading child invocation rereads
-the selected file. A custom file supplies its own values without inheriting
-embedded defaults.
+Topology describes eligible roles and routes. Native endpoint evidence
+establishes which peer can be reached. A matching label or a prose claim alone
+grants no authority. See the
+[file-first architecture](file-first-architecture.md) and
+[runtime differences](agent-runtime-feature-differences.md).
 
-Mermaid `---` edges define local peers; `command_approver_node` selects a
-reviewer and `interface_node` selects an interface role. Nearest live interface
-panes in containing canonical workspace directories define direct routes.
-Native tmux evidence must still verify both endpoints. See the canonical
-[format reference](../../help/panepals-md.md).
-
-## 2. Agent runtime differences
-
-[Agent Runtime Feature Differences](agent-runtime-feature-differences.md)
-records which behavior belongs to PanePals and which belongs to the agent.
-Recipient setup and an executable handler supply activation; role prose and
-skills alone cannot wake an idle process. Native sandbox policies stay with
-the agent runtime.
+[Previous design and configuration inventory](https://github.com/i9wa4/tmux-panepals/blob/3e64b40e9b6d2d4f0b426fe1615de220f7c5bb98/docs/design/config-ssot.md)
+records the historical explicit-selector contract.
