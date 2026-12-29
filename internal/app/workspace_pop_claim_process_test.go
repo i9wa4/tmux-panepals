@@ -170,7 +170,7 @@ func TestWorkspacePopProcessFirstClaimIsDurable(t *testing.T) {
 	if *got.MarkdownPath != expected || !filepath.IsAbs(expected) {
 		t.Fatal(got.MarkdownPath, expected)
 	}
-	if !strings.HasPrefix(got.Instruction, "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute-heredoc` for this read.") ||
+	if !strings.HasPrefix(got.Instruction, "Read the complete file by running `cat '"+expected+"'` directly through EOF. Do not use `execute` for this read.") ||
 		!strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal("POP must require a complete archive read before any handling decision", got.Instruction)
 	}
@@ -241,7 +241,7 @@ func TestWorkspacePopProcessReadCommandPreservesShellSpecialPath(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	const prefix = "Read the complete file by running `"
-	const suffix = "` directly through EOF. Do not use `execute-heredoc` for this read."
+	const suffix = "` directly through EOF. Do not use `execute` for this read."
 	if !strings.HasPrefix(got.Instruction, prefix) {
 		t.Fatal("missing direct command", got.Instruction)
 	}
@@ -285,7 +285,7 @@ func TestWorkspacePopInstructionNamesTheReadToolForClaudeCode(t *testing.T) {
 	if err != nil || json.Unmarshal(raw, &got) != nil || !got.Success || got.MarkdownPath == nil {
 		t.Fatal(string(raw), err)
 	}
-	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute-heredoc` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."
+	want := "Read the complete file by calling the Read tool on `" + *got.MarkdownPath + "` with no offset or limit, through EOF. Do not use `execute` for this read. If the tool result is truncated or omits any part, treat the message as incomplete."
 	if !strings.HasPrefix(got.Instruction, want) || !strings.Contains(got.Instruction, "Received requests lack exact reply references (self.inbound_count)") {
 		t.Fatal(got.Instruction)
 	}

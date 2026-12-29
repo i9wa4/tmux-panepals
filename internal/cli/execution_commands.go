@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -52,8 +53,17 @@ func (w *lineBoundaryWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
-	trace := invocationDiagnostic("execute-heredoc")
+func RunWorkspaceExecuteHeredoc(args []string) error {
+	_, _ = fmt.Fprintln(os.Stderr, "execute-heredoc is deprecated. Use panepals execute --reason <why> --body-file <absolute path>.")
+	return runWorkspaceExecute("execute-heredoc", args)
+}
+
+func RunWorkspaceExecute(args []string) error {
+	return runWorkspaceExecute("execute", args)
+}
+
+func runWorkspaceExecute(command string, args []string) (retErr error) {
+	trace := invocationDiagnostic(command)
 	facts := diagnostic.Facts{Execution: "not_run", Notification: "not_attempted", Approval: "not_attempted"}
 	no := false
 	out := executionOutput{Executed: &no}
@@ -99,16 +109,24 @@ func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
 			retErr = reportedError{retErr}
 		}
 	}()
-	f := newWorkspaceFlags("execute-heredoc")
+	f := newWorkspaceFlags(command)
+	var bodyFile string
+	if command == "execute" {
+		f.fs.StringVar(&bodyFile, "body-file", "", "absolute path to the command source")
+	}
 	reason := f.fs.String("reason", "", "why this command should run")
 	path, err := f.source(args)
 	if err != nil {
 		return err
 	}
 	if f.fs.NArg() != 0 || strings.TrimSpace(*reason) == "" || len(*reason) > 4096 {
+		if command == "execute" {
+			return errors.New("execute requires --reason (1 to 4096 bytes) and --body-file; no positional arguments")
+		}
 		return errors.New("execute-heredoc requires --reason (1 to 4096 bytes) and a quoted heredoc; no positional arguments")
 	}
-	source, err := readHeredoc(os.Stdin)
+	input, err := readWorkspaceBody(diagnostic.With(context.Background(), trace), path, bodyFile, command == "execute")
+	source := input.text
 	trace.Add("body_bytes", int64(len(source)), 0)
 	if err != nil {
 		return err
@@ -119,7 +137,7 @@ func RunWorkspaceExecuteHeredoc(args []string) (retErr error) {
 	ctx, cancel := defaultInterruptContext()
 	ctx = diagnostic.With(ctx, trace)
 	defer cancel()
-	opened, err := openWorkspaceCommand(ctx, path)
+	opened, err := input.open(ctx, path)
 	if err != nil {
 		return err
 	}

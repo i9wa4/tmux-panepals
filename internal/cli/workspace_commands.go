@@ -115,13 +115,22 @@ func openWorkspaceCommand(ctx context.Context, source config.Source) (workspaceC
 }
 
 func openWorkspaceCommandAtPane(ctx context.Context, source config.Source, pane string) (workspaceCommand, error) {
-	var c workspaceCommand
-	configSpan := diagnostic.From(ctx).Start("configuration")
-	topology, err := source.Load(ctx)
-	configSpan.Error(err)
+	topology, err := loadCommandTopology(ctx, source)
 	if err != nil {
-		return c, err
+		return workspaceCommand{}, err
 	}
+	return bindWorkspaceCommand(ctx, source, pane, topology)
+}
+
+func loadCommandTopology(ctx context.Context, source config.Source) (config.WorkspaceTopology, error) {
+	span := diagnostic.From(ctx).Start("configuration")
+	topology, err := source.Load(ctx)
+	span.Error(err)
+	return topology, err
+}
+
+func bindWorkspaceCommand(ctx context.Context, source config.Source, pane string, topology config.WorkspaceTopology) (workspaceCommand, error) {
+	var c workspaceCommand
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return c, err

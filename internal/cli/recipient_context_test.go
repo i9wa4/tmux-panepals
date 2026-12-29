@@ -143,7 +143,7 @@ func TestBuiltinCommonKeepsTypedResponsesSeparateFromOrdinaryMail(t *testing.T) 
 	}
 	if !strings.Contains(policy.Common, "For ordinary native mail") ||
 		!strings.Contains(policy.Common, "Execution requests use") ||
-		!strings.Contains(policy.Common, "Use `send-heredoc` for exact-ID replies") {
+		!strings.Contains(strings.Join(strings.Fields(policy.Common), " "), "Use `send --body-file <absolute path>` for exact-ID replies") {
 		t.Fatal("bundled common contract does not scope direct sends", policy.Common)
 	}
 	base := workspace.Message{ID: "m-0123456789abcdef0123456789abcdef", From: "builder", To: "approver", NeedsReply: true, GuidanceVersion: 4}
@@ -153,8 +153,8 @@ func TestBuiltinCommonKeepsTypedResponsesSeparateFromOrdinaryMail(t *testing.T) 
 		want     string
 		unwanted string
 	}{
-		{"ordinary mail", base, "Invoke `send-heredoc` directly for new mail and exact-ID replies", "approve --to"},
-		{"execution request", func() workspace.Message { msg := base; msg.Kind = "execution-request"; return msg }(), "approve --to", "Invoke `send-heredoc` directly for new mail and exact-ID replies"},
+		{"ordinary mail", base, "Invoke `send` directly with `--body-file` for new mail and exact-ID replies", "approve --to"},
+		{"execution request", func() workspace.Message { msg := base; msg.Kind = "execution-request"; return msg }(), "approve --to", "Invoke `send` directly with `--body-file` for new mail and exact-ID replies"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rendered := renderRecipientContext(policy, topology, path, "session", tc.message)
@@ -191,7 +191,7 @@ func TestConfiguredFooterUsesFreshRequestTargetAfterOrdinaryReply(t *testing.T) 
 			rendered := renderRecipientContext(policy, config.WorkspaceTopology{}, path, "session", tc.msg)
 			footer := strings.Split(rendered, "### Configured guidance\n\n")[1]
 			normalized := strings.Join(strings.Fields(footer), " ")
-			if !strings.Contains(normalized, "send-heredoc --to <configured-role>") ||
+			if !strings.Contains(normalized, "send --to <configured-role> --body-file <absolute path>") ||
 				regexp.MustCompile(`--to\s+`+regexp.QuoteMeta(id)+`\b`).MatchString(footer) {
 				t.Fatal("configured footer invites reply to reply", footer)
 			}
@@ -202,7 +202,7 @@ func TestConfiguredFooterUsesFreshRequestTargetAfterOrdinaryReply(t *testing.T) 
 	request.InputRequestID = "ireq_0123456789abcdef0123456789abcdef"
 	rendered := renderRecipientContext(policy, config.WorkspaceTopology{}, path, "session", request)
 	footer := strings.Split(rendered, "### Configured guidance\n\n")[1]
-	if !strings.Contains(strings.Join(strings.Fields(footer), " "), "Continue with panepals send-heredoc --to "+id) {
+	if !strings.Contains(strings.Join(strings.Fields(footer), " "), "Continue with panepals send --to "+id) {
 		t.Fatal("configured footer lost original request exact reply", rendered)
 	}
 }

@@ -24,6 +24,7 @@ type WorkspaceTopology struct {
 	Edges         map[string][]string
 	Reviewer      string
 	InterfaceNode string
+	BodyFileDirs  []string
 
 	ExternalNode      string
 	ExternalRoot      string
@@ -77,7 +78,7 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 	if err := validateWorkspaceFrontmatter(content); err != nil {
 		return result, err
 	}
-	fm, err := workspaceFrontmatter(content)
+	fm, dirs, err := workspaceFrontmatter(content)
 	if err != nil {
 		return result, err
 	}
@@ -193,6 +194,7 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 	}
 	sort.Strings(result.Nodes)
 	result.Edges, result.Reviewer, result.InterfaceNode = adjacency, reviewer, iface
+	result.BodyFileDirs = dirs
 	result.messageSource = content
 	return result, nil
 }

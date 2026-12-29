@@ -33,10 +33,15 @@ func TestReplyGuidanceV2ChecksDelimiterWithoutChangingV1(t *testing.T) {
 	if !strings.Contains(newGuidance, "postman reply guidance v3") || !strings.Contains(newGuidance, "panepals send-heredoc") || strings.Contains(newGuidance, "tmux-a2a-postman send-heredoc") {
 		t.Fatal("PanePals guidance not versioned separately", newGuidance)
 	}
-	msg.External = nil
+	msg.GuidanceVersion = 5
+	currentFile := ReplyGuidance(msg)
+	want := "panepals send --to " + id + " --body-file /tmp/panepals-reply.md"
+	if !strings.Contains(currentFile, "postman reply guidance v5") || !strings.Contains(currentFile, want) || strings.Contains(currentFile, marker) {
+		t.Fatal("current reply guidance lacks an exact file command", currentFile)
+	}
 	msg.NeedsReply = false
 	optional := OptionalReplyGuidance(msg)
-	if !strings.Contains(optional, "<<'"+marker+"'") || !strings.Contains(optional, "check that no complete line") {
-		t.Fatal("optional reply guidance lacks collision check", optional)
+	if !strings.Contains(optional, want) || strings.Contains(optional, marker) {
+		t.Fatal("optional reply guidance lacks an exact file command", optional)
 	}
 }

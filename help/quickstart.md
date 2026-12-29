@@ -54,13 +54,10 @@ also own that same workspace; unknown ownership is not silently replaced.
 
 Have the coordinator console run:
 
-Choose a fresh quoted delimiter absent as a complete body line; see
-`panepals help send-heredoc`.
+Save the request text in /tmp/panepals-message.md.
 
 ```sh
-panepals send-heredoc --to builder <<'PANEPALS_BODY_7f4c39b2'
-Please confirm you can read this complete message and reply with the result.
-PANEPALS_BODY_7f4c39b2
+panepals send --to builder --body-file /tmp/panepals-message.md
 ```
 
 Worker receives a short input hint followed by Enter. Worker must run
@@ -77,13 +74,13 @@ Execution requests and external input follow their archive's decision or
 channel procedure. A no-reply archive needs no automatic response. Claiming
 mail clears unread attention but does not accept or complete the task.
 
-For example, the returned guidance uses `send-heredoc --to` with the claimed
-message ID and a quoted heredoc body. Use the actual ID and config-aware command
-from that archive; do not reply to the role name when closing this request.
+For example, the returned guidance uses `send --to` with the claimed message ID
+and an absolute body-file path. Use the actual ID and config-aware command from
+that archive; do not reply to the role name when closing this request.
 Orchestrator then POPs and fully reads the correlated reply. Sending to a role
 creates a reply obligation; replying to a claimed ID does not create another
-obligation. The CLI specification (`panepals help cli-spec`) defines
-output fields, multi-ID replies and partial-delivery recovery.
+obligation. The CLI specification (`panepals help cli-spec`) defines output
+fields, multi-ID replies and partial-delivery recovery.
 
 The archive contains recipient-specific common policy, catalog metadata and role
 instructions, `You can talk to` contacts, exact reply guidance, then the literal
@@ -110,7 +107,7 @@ For a worked deterministic development trial, see the recursive-session guide
 repository).
 
 To connect an external contact, see `panepals help external`.
-The interface can send new messages with `send-heredoc --to owner` and reply by
+The interface can send new messages with `send --to owner` and reply by
 exact ID.
 
 ## 4. Observe without inventing progress
@@ -136,21 +133,19 @@ newlines; substantial changes stop extra Enter, but do not prove acceptance.
 There is no destination notification lock or persistent input guard. Unknown
 submission leaves durable mail intact. Shell prompts, input modes and changed
 native ownership/geometry stop input. Human drafts and unrelated writers are
-not exclusively controlled. Read `panepals help send-heredoc` for the
+not exclusively controlled. Read `panepals help send` for the
 current intervals and bounds.
 
 ## 5. Review commands and recover context
 
-If a client shell hook denies a direct command, the complete quoted-heredoc
-example in `panepals help execute-heredoc` shows how to submit that
-same source with a concrete `--reason`. Choose a fresh delimiter absent as a
-complete line from the actual source; the example's marker is illustrative.
-Use `send-heredoc` directly for mail.
+If a client shell hook denies a direct command, save the exact source to an
+allowed file and submit it with a concrete reason. See `panepals help execute`.
+Use `send` directly for mail.
 If a client hook denies that direct send, report the denial as an environment
 blocker (see [dotfiles #601](https://github.com/i9wa4/dotfiles/issues/601));
 the execution example does not authorize rerouting mail.
 
-`execute-heredoc --reason 'why'` receives exact source on stdin. A verified
+`execute --reason 'why'` receives exact source via --body-file. A verified
 present approver receives the command, reason, cwd and shell for full reading;
 it chooses `approve` or `decline` with the exact request ID.
 The requester waits for that decision and executes in its initialized shell. An

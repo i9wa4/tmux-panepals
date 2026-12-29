@@ -12,6 +12,15 @@ import (
 // the CLI's current instructions change. User Markdown is never rewritten.
 func messageGuidance(msg Message) string {
 	switch msg.GuidanceVersion {
+	case 5:
+		msg.GuidanceVersion = 4
+		guidance := strings.ReplaceAll(messageGuidance(msg), "postman reply guidance v4", "postman reply guidance v5")
+		if msg.External != nil && msg.External.Direction == "in" && !msg.External.GitHub && msg.External.Destination == "" {
+			return guidance
+		}
+		marker := ReplyHeredocDelimiter(msg.ID)
+		old := replyHeredocCheck + "```sh\npanepals send-heredoc --to " + msg.ID + " <<'" + marker + "'\n<your reply>\n" + marker + "\n```"
+		return strings.Replace(guidance, old, replyBodyFileExample(msg.ID), 1)
 	case 1:
 		return messageGuidanceV1(msg)
 	case 2:
@@ -46,11 +55,12 @@ const replyHeredocCheck = "Before constructing this command, check that no compl
 // The sender still checks it against the actual body before shell construction.
 func ReplyHeredocDelimiter(id string) string { return "POSTMAN_BODY_" + id }
 
-// OptionalReplyGuidance keeps the material-response example under the same
-// marker and collision rule as required replies and external reports.
+func replyBodyFileExample(id string) string {
+	return "Save your exact reply in a regular file in an allowed directory. Replace the example path with its absolute path.\n\n```sh\npanepals send --to " + id + " --body-file /tmp/panepals-reply.md\n```"
+}
+
 func OptionalReplyGuidance(msg Message) string {
-	marker := ReplyHeredocDelimiter(msg.ID)
-	return "\nIf a material response is needed, reply to this message ID; an exact reply creates no new reply obligation:\n\n" + replyHeredocCheck + "```sh\npanepals send-heredoc --to " + msg.ID + " <<'" + marker + "'\n<your material response>\n" + marker + "\n```\n"
+	return "\nIf a material response is needed, reply to this message ID. An exact reply creates no new reply obligation.\n\n" + replyBodyFileExample(msg.ID) + "\n"
 }
 
 // IsOrdinaryReply distinguishes an answer from a fresh request and from
@@ -108,7 +118,7 @@ func claimedReplySources(ws *os.Root, role string, ids []string) ([]Message, err
 			return nil, errors.New("invalid reply source receipt time")
 		}
 		if IsOrdinaryReply(msg) {
-			return nil, errors.New("cannot reply to an ordinary reply message ID; start a fresh request with send-heredoc --to <configured-role>")
+			return nil, errors.New("cannot reply to an ordinary reply message ID; start a fresh request with send --to <configured-role> --body-file <absolute path>")
 		}
 		if len(sources) > 0 {
 			first := sources[0]
@@ -172,7 +182,7 @@ func (m Mail) SendReply(ctx context.Context, rt Runtime, ids []string, body stri
 		if err != nil {
 			return err
 		}
-		msg = Message{ID: identity.ID, From: s.Caller.Role, To: first.From, Replies: replyReferences(sources), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 4}
+		msg = Message{ID: identity.ID, From: s.Caller.Role, To: first.From, Replies: replyReferences(sources), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5}
 		staged, err := m.addLocalMessageContext(ctx, ws, s, &msg)
 		if err != nil {
 			return err

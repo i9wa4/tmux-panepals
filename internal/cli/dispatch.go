@@ -12,9 +12,11 @@ type Handlers struct {
 	GetSessionStatus func([]string) error
 	GetStatusOneline func([]string) error
 	RefreshStatus    func([]string) error
+	Execute          func([]string) error
 	ExecuteHeredoc   func([]string) error
 	ApproveExecution func([]string) error
 	DeclineExecution func([]string) error
+	Send             func([]string) error
 	SendHeredoc      func([]string) error
 
 	External func([]string) error
@@ -55,12 +57,16 @@ func Dispatch(command string, args []string, h Handlers) Result {
 			args = append(args[:i:i], args[i+1:]...)
 			break
 		}
+	case "execute":
+		handler = h.Execute
 	case "execute-heredoc":
 		handler = h.ExecuteHeredoc
 	case "approve":
 		handler = h.ApproveExecution
 	case "decline":
 		handler = h.DeclineExecution
+	case "send":
+		handler = h.Send
 	case "send-heredoc":
 		handler = h.SendHeredoc
 
