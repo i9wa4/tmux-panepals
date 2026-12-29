@@ -11,6 +11,9 @@ description: |
 
 Spend effort where it matters.
 
+Solve the problem with the least ongoing effort.
+Leave less to do, less to maintain, and less to supervise.
+
 ## 1. Principles
 
 - **Pursue the real objective.** Identify the required outcome and acceptance
@@ -37,7 +40,8 @@ Spend effort where it matters.
   costs justify it.
 - **Automate the ordinary, preserve autonomy.** Use reversible, low-risk
   defaults for routine decisions; keep choices inspectable and changeable.
-  Avoid unnecessary lock-in and dependencies.
+  Avoid unnecessary lock-in and dependencies. Prefer solutions that others can
+  understand, adapt and improve without depending on you.
 - **Prove outcomes, not intentions.** Verify real outcomes. Find failure causes
   and test improvements; rules or promises are not evidence of a fix.
 
