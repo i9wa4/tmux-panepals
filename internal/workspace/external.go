@@ -314,7 +314,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		}
 		x.ExchangeID, x.DecisionID, x.Scope, x.Choice = decision.External.ExchangeID, decision.ID, parts[2], parts[3]
 	}
-	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 4, External: x}, nil
+	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5, External: x}, nil
 }
 
 // channelInputNames validates the complete channel box before intake effects.

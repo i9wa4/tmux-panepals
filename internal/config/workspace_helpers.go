@@ -2,31 +2,44 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func workspaceFrontmatter(content string) (map[string]string, error) {
+func workspaceFrontmatter(content string) (map[string]string, []string, error) {
 	result := map[string]string{}
 	lines := strings.Split(content, "\n")
 	start, end, ok, err := frontmatterBounds(lines)
 	if err != nil || !ok {
-		return result, err
+		return result, nil, err
 	}
 	var values map[string]yaml.Node
 	if err := yaml.Unmarshal([]byte(strings.Join(lines[start+1:end], "\n")), &values); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, key := range []string{"interface_node", "external_mailbox_root", "external_workspace", "external_session"} {
 		if v, ok := values[key]; ok {
 			if v.Kind != yaml.ScalarNode || v.Tag != "!!str" {
-				return nil, fmt.Errorf("%s must be a string", key)
+				return nil, nil, fmt.Errorf("%s must be a string", key)
 			}
 			result[key] = v.Value
 		}
 	}
-	return result, nil
+	var dirs []string
+	if value, ok := values["body_file_dirs"]; ok {
+		if value.Kind != yaml.SequenceNode || len(value.Content) == 0 {
+			return nil, nil, fmt.Errorf("body_file_dirs must be a nonempty list of absolute directories")
+		}
+		for _, dir := range value.Content {
+			if dir.Kind != yaml.ScalarNode || dir.Tag != "!!str" || !filepath.IsAbs(dir.Value) || strings.ContainsAny(dir.Value, "\x00\r\n") {
+				return nil, nil, fmt.Errorf("body_file_dirs must contain absolute directory paths")
+			}
+			dirs = append(dirs, dir.Value)
+		}
+	}
+	return result, dirs, nil
 }
 
 func ParseEdges(edges []string) (map[string][]string, error) {

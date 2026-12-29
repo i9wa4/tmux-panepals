@@ -6,8 +6,8 @@ close a task, determine agent liveness, or replace mail/approval/audit records.
 
 ## 1. Scope and storage
 
-The operational handlers `send-heredoc`, `pop` (including empty POP),
-`execute-heredoc`, `approve` and `decline` start a recorder
+The operational handlers `send`, `pop` (including empty POP),
+`execute`, `approve` and `decline` start a recorder
 in bounded memory before parsing/configuration. Only a successfully verified
 native configured caller can attach a private destination. By default these
 commands create no diagnostic log files or directories. Set
@@ -136,7 +136,7 @@ Aggregated metrics contain `count` and optional `total_ms`:
   admission; admission/index mutation also appears in mutation-lock metrics.
 - Admission retry waits, approval/notice observation counts.
 - Summary directory entries scanned and actual decoded body bytes (not an
-  estimate of physical disk reads); heredoc body bytes.
+  estimate of physical disk reads); input body bytes.
 - Panes discovered/captured/skipped/failed, preserving partial coverage.
 
 The recorder mutex serializes goroutine production. Diagnostic writes are

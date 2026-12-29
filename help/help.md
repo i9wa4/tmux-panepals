@@ -4,7 +4,7 @@
 panepals help [topic [reference]]
 ```
 
-Core topics: send-heredoc, pop, get-status, execute-heredoc, approve,
+Core topics: send, pop, get-status, execute, approve,
 decline. Configuration: config, directories. Other topics:
 launch-agents, commands, messaging, version, help. No PanePals daemon or startup
 command is needed.

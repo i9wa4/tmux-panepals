@@ -11,14 +11,14 @@ Use `save-roles FILE` and `restore-roles FILE` with tmux-resurrect hooks.
 See `panepals help save-roles` for setup.
 
 get-status [--oneline | --refresh] reads the cached JSON, shows a compact line
-or collects a new snapshot. pop claims one message. Use send-heredoc --to
-<node|session:node|claimed-id> with heredoc stdin.
+or collects a new snapshot. pop claims one message. Use send --to
+<node|session:node|claimed-id> --body-file <absolute path>.
 
 The external command exchanges one batch. See `panepals help external`.
 
-execute-heredoc --reason <why> takes heredoc stdin. Use approve or decline
-with --to `<claimed-execution-id>` and --reason <why> for execution decisions.
-skill [<name> [reference]] reads an installed Skill or reference.
+execute --reason <why> requires --body-file <absolute path>. Use approve or
+decline with --to `<claimed-execution-id>` and --reason <why> for execution
+decisions. skill [<name> [reference]] reads an installed Skill or reference.
 
 Common: --help. Duplicate options fail.
 help [topic] and version are information-only. See help <command> for results.

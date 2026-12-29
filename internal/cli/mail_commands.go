@@ -153,11 +153,11 @@ func readHeredoc(stdin io.Reader) (string, error) {
 	if defaultStdinIsTerminal(stdin) {
 		return "", sendHeredocBodySourceError()
 	}
-	body, err := io.ReadAll(io.LimitReader(stdin, 60*1024+1))
+	body, err := io.ReadAll(io.LimitReader(stdin, maxBodyBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if len(body) == 0 || len(body) > 60*1024 {
+	if len(body) == 0 || len(body) > maxBodyBytes {
 		return "", errors.New("quoted heredoc body must contain 1 to 61440 bytes")
 	}
 	if !utf8.Valid(body) {
@@ -184,12 +184,25 @@ func replyTarget(value string) ([]string, bool, error) {
 	return ids, true, nil
 }
 
-func RunWorkspaceSendHeredoc(args []string) (retErr error) {
-	trace := invocationDiagnostic("send-heredoc")
+func RunWorkspaceSendHeredoc(args []string) error {
+	_, _ = fmt.Fprintln(os.Stderr, "send-heredoc is deprecated. Use panepals send --to <target> --body-file <absolute path>.")
+	return runWorkspaceSend("send-heredoc", args)
+}
+
+func RunWorkspaceSend(args []string) error {
+	return runWorkspaceSend("send", args)
+}
+
+func runWorkspaceSend(command string, args []string) (retErr error) {
+	trace := invocationDiagnostic(command)
 	var c *workspaceCommand
 	out := mailOutput{trace: trace, facts: diagnostic.Facts{Mail: "not_attempted", Capture: "not_attempted", Notification: "not_attempted"}}
 	defer func() { retErr = finishMail(c, &out, retErr) }()
-	f := newWorkspaceFlags("send-heredoc")
+	f := newWorkspaceFlags(command)
+	var bodyFile string
+	if command == "send" {
+		f.fs.StringVar(&bodyFile, "body-file", "", "absolute path to the message body")
+	}
 	var skills []string
 	f.fs.Func("skill", "additional recipient Skill (repeatable)", func(name string) error { return addSkill(&skills, name) })
 	to := f.fs.String("to", "", "recipient node, interface route, or claimed message IDs")
@@ -198,20 +211,22 @@ func RunWorkspaceSendHeredoc(args []string) (retErr error) {
 		return err
 	}
 	if *to == "" || f.fs.NArg() != 0 {
-		return errors.New("send-heredoc requires --to and no positional arguments")
+		return fmt.Errorf("%s requires --to and no positional arguments", command)
 	}
 	ids, isReply, err := replyTarget(*to)
 	if err != nil {
 		return err
 	}
-	body, err := readHeredoc(os.Stdin)
+	ctx := diagnostic.With(context.Background(), trace)
+	input, err := readWorkspaceBody(ctx, configPath, bodyFile, command == "send")
+	body := input.text
 	trace.Add("body_bytes", int64(len(body)), 0)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(diagnostic.With(context.Background(), trace), 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	opened, err := openWorkspaceCommand(ctx, configPath)
+	opened, err := input.open(ctx, configPath)
 	if err != nil {
 		return err
 	}

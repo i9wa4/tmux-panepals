@@ -20,7 +20,7 @@ The reference is the shipped v0.9.5 behavior, especially:
 | common_template followed by the selected recipient template | Include the complete configured policy on every generated mail, including replies                                                                                                        |
 | Available Skills from ordinary skill_path entries           | Include configured paths and ordered name/description bullets; read applicable skills before acting                                                                                      |
 | You can talk to and role summaries                          | Use the recipient's routes and verified direct interfaces; label a containing interface `parent` and contained interfaces `child`; first nonempty role line, at most 120 runes as before |
-| Quoted-heredoc reply example                                | Use the actual claimed message ID and current --to syntax                                                                                                                                |
+| Body-file reply example                                     | Use the actual claimed message ID and current --to syntax                                                                                                                                |
 | Required reply/completion guidance                          | Distinguish transport reply requirements from substantive task acceptance                                                                                                                |
 | Configured message_footer                                   | Preserve applicable configured guidance with safe current substitutions                                                                                                                  |
 | Sender Message and visible separator                        | Keep the sender-authored UTF-8 bytes exactly, including headings, fences, dollar signs, comments and trailing newlines                                                                   |
@@ -67,7 +67,7 @@ Reply required: true
 
 Read this complete archived Markdown through EOF before handling it. You may
 run `cat` directly only for the exact archive path returned by your own
-successful `pop`; use `execute-heredoc` for other shell commands.
+successful `pop`; use `execute` for other shell commands.
 
 ## Common Instructions
 
@@ -102,19 +102,15 @@ You can talk to:
 
 ## Reply Instructions
 
-A reply is required. Reply to this actual message ID with quoted heredoc:
+A reply is required. Save your reply in an allowed file and use the actual message ID:
 
 ```sh
-panepals send-heredoc --to m-20261101T120000.000000000Z-Ab12Cd <<'PANEPALS_BODY_7f4c39b2'
-<your reply>
-PANEPALS_BODY_7f4c39b2
+panepals send --to m-20261101T120000.000000000Z-Ab12Cd --body-file /tmp/panepals-message.md
 ```
 
 The reply closes transport responsibility; task completion still needs the
 original checklist and actual evidence.
 
-The marker is illustrative. Before constructing the reply, choose a fresh
-quoted delimiter absent as a complete body line; see `help send-heredoc`.
 ````
 
 Generated headings stay within their envelope sections. Headings inside code
@@ -127,7 +123,7 @@ additional route or human authority. Ordinary sends, exact replies and command
 review traffic all retain their appropriate recipient context.
 
 Keep both session names stable while a cross-session request awaits its exact
-reply. The archive records the original route. See `panepals help send-heredoc`
+reply. The archive records the original route. See `panepals help send`
 for the sender rename example and recovery steps.
 
 An interface recipient's contacts include its verified immediate parent and
@@ -168,7 +164,7 @@ A claimed path includes this additional JSON field:
 
 ```json
 {
-  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute-heredoc` for this read."
+  "instruction": "Read the complete file by running `cat '/home/example/.local/state/panepals/work/agents/builder/read/m-0123456789abcdef0123456789abcdef.md'` directly through EOF. Do not use `execute` for this read."
 }
 ```
 
