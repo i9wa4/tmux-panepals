@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
 func operatorLine(t *testing.T, f *publicApprovalFixture) (string, string, error) {
@@ -55,6 +58,141 @@ func statusTree(t *testing.T, root string) map[string]string {
 	return result
 }
 
+func requireSavedStatusReason(t *testing.T, f *publicApprovalFixture, reason string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	raw, err := f.child(ctx, "", "get-status").Output()
+	if err != nil || !json.Valid(raw) || !strings.Contains(string(raw), reason) {
+		t.Fatalf("saved status did not retain %q: %s (%v)", reason, raw, err)
+	}
+}
+
+func TestStatusOnelineSavedSnapshotCombinedOutput(t *testing.T) {
+	root := t.TempDir()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &publicApprovalFixture{
+		t: t, self: self, socket: filepath.Join(root, "never-created.sock"), home: root,
+		stateHome: filepath.Join(root, "state"), config: filepath.Join(root, "config", "panepals", "panepals.md"),
+	}
+	if err := os.Mkdir(filepath.Join(root, "work"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := filepath.Join(f.stateRoot(), "%status", fmt.Sprintf("%x", sha256.Sum256([]byte(f.socket))))
+	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(cacheDir, "status.json")
+
+	now := time.Now().UTC()
+	fresh := now.Add(-5 * time.Second).Format(time.RFC3339Nano)
+	stale := now.Add(-150 * time.Second).Format(time.RFC3339Nano)
+	zero := 0
+	capture := &workspace.StatusCapture{
+		At: fresh, ChangedAt: &fresh, Fingerprint: "sha256:" + strings.Repeat("0", 64), File: "fixture.json",
+	}
+	node := &workspace.NodeStatus{
+		Node: "worker", UnreadCount: &zero, InboundCount: &zero, OutboundCount: &zero,
+		LastCaptureAt: &fresh, LastScreenChangeAt: &fresh,
+	}
+	snapshot := workspace.ServerStatus{
+		Version: 1, StartedAt: now.Add(-10 * time.Minute).Format(time.RFC3339Nano), AsOf: now.Format(time.RFC3339Nano),
+		Server:   workspace.StatusServer{Socket: f.socket, CanonicalSocket: f.socket, PID: 12345, Incarnation: "12345:1:1:1:1"},
+		Coverage: workspace.StatusCoverage{Enumerated: 1, Captured: 1, Complete: true},
+		Sessions: []workspace.StatusSession{{
+			ID: "$0", Name: "fixture", Windows: []workspace.StatusWindow{{
+				ID: "@0", Name: "fixture", Panes: []workspace.StatusPane{{
+					ID: "%16", PID: "12346", Title: "worker", Capture: capture, Status: node,
+				}},
+			}},
+		}},
+	}
+	healthy, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeReason := "registered configuration changed; a normal operation must verify it again"
+	coverageReason := "fixture attribution incomplete"
+	snapshot.Coverage = workspace.StatusCoverage{Enumerated: 1, Reused: 1, UnknownNodes: 1, Reason: coverageReason}
+	capture.At, capture.ChangedAt = stale, &stale
+	node.UnreadCount, node.LastCaptureAt, node.LastScreenChangeAt, node.Reason = nil, &stale, &stale, nodeReason
+	partial, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(t *testing.T, args ...string) ([]byte, int) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd := f.child(ctx, "", args...)
+		cmd.Env = append(cmd.Env, "PATH=")
+		data, err := cmd.CombinedOutput()
+		if ctx.Err() != nil {
+			t.Fatalf("%v: %v (%s)", args, ctx.Err(), data)
+		}
+		if exit, ok := err.(*exec.ExitError); ok {
+			return data, exit.ExitCode()
+		}
+		if err != nil {
+			t.Fatalf("%v: %v (%s)", args, err, data)
+		}
+		return data, 0
+	}
+	for _, tc := range []struct {
+		name, line, failure string
+		raw                 []byte
+	}{
+		{name: "missing", failure: "no such file or directory"},
+		{name: "corrupt", raw: []byte("{"), failure: "unexpected end of JSON input"},
+		{name: "healthy", raw: healthy, line: "[0]🟢\n"},
+		{name: "partial", raw: partial, line: "[0]?\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.raw != nil {
+				if err := os.WriteFile(cache, tc.raw, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := statusTree(t, f.stateRoot())
+			data, exit := run(t, "get-status", "--oneline")
+			if tc.failure != "" {
+				if exit != 1 || !strings.Contains(string(data), "read saved status:") ||
+					!strings.Contains(string(data), tc.failure) || !strings.HasSuffix(string(data), "\n") ||
+					strings.ContainsAny(strings.TrimSuffix(string(data), "\n"), "\r\n") {
+					t.Fatalf("combined %q, exit %d, want one line with %q and exit 1", data, exit, tc.failure)
+				}
+			} else {
+				if exit != 0 || string(data) != tc.line {
+					t.Fatalf("combined %q, exit %d, want %q, exit 0", data, exit, tc.line)
+				}
+				raw, exit := run(t, "get-status")
+				if exit != 0 || !bytes.Equal(raw, tc.raw) {
+					t.Fatalf("saved status %q, exit %d, want original bytes", raw, exit)
+				}
+				if tc.name == "partial" && (!strings.Contains(string(raw), nodeReason) || !strings.Contains(string(raw), coverageReason)) {
+					t.Fatalf("partial reasons missing from saved status: %s", raw)
+				}
+			}
+			if after := statusTree(t, f.stateRoot()); !reflect.DeepEqual(before, after) {
+				t.Fatal("status getter modified the saved state")
+			}
+		})
+	}
+	for _, arg := range []struct{ value, reason string }{
+		{"--invalid", "flag provided but not defined"},
+		{"extra", "takes no positional arguments"},
+	} {
+		data, exit := run(t, "get-status", "--oneline", arg.value)
+		if exit != 1 || !strings.HasPrefix(string(data), "?\n") || !strings.Contains(string(data), arg.reason) {
+			t.Fatalf("usage %q: combined %q, exit %d", arg.value, data, exit)
+		}
+	}
+}
+
 func TestStatusOnelineColdPaneCandidatesDoNotInitializeState(t *testing.T) {
 	f := newPublicApprovalFixture(t)
 	raw, err := os.ReadFile(f.config)
@@ -65,7 +203,7 @@ func TestStatusOnelineColdPaneCandidatesDoNotInitializeState(t *testing.T) {
 		t.Fatal(err)
 	}
 	line, diagnostic, err := operatorLine(t, f)
-	if err == nil || line != "?\n" || diagnostic == "" {
+	if err == nil || line != "" || !strings.Contains(diagnostic, "read saved status:") || strings.Count(diagnostic, "\n") != 1 {
 		t.Fatal(line, diagnostic, err)
 	}
 	if _, err := os.Stat(f.stateHome); !os.IsNotExist(err) {
@@ -110,9 +248,10 @@ func TestStatusOnelineReadsAllSessionsAndWindowsWithoutMutatingMail(t *testing.T
 	}
 	refreshPublicStatus(t, f)
 	line, diagnostic, err := operatorLine(t, f)
-	if err != nil || line != "[0]?🖤:⚫ [1]⚫\n" || !strings.Contains(diagnostic, "unexpected mailbox entry") {
+	if err != nil || line != "[0]?🖤:⚫ [1]⚫\n" || diagnostic != "" {
 		t.Fatal("partial read corrupted another node/session", line, diagnostic, err)
 	}
+	requireSavedStatusReason(t, f, "unexpected mailbox entry")
 }
 
 func TestStatusOnelineRenamedOrReplacedPaneCannotKeepHealthyCounts(t *testing.T) {
@@ -126,9 +265,10 @@ func TestStatusOnelineRenamedOrReplacedPaneCannotKeepHealthyCounts(t *testing.T)
 	f.tmux("select-pane", "-t", f.worker, "-T", "editor")
 	refreshPublicStatus(t, f)
 	line, diagnostic, err := operatorLine(t, f)
-	if err != nil || line != "[0]?⚫\n" || !strings.Contains(diagnostic, "renamed") {
+	if err != nil || line != "[0]?⚫\n" || diagnostic != "" {
 		t.Fatal(line, diagnostic, err)
 	}
+	requireSavedStatusReason(t, f, "renamed")
 	f.tmux("select-pane", "-t", f.worker, "-T", "worker")
 	f.tmux("respawn-pane", "-k", "-t", f.worker, "exec sleep 120")
 	refreshPublicStatus(t, f)

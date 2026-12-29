@@ -529,7 +529,9 @@ def run_case(case):
         status_env = {**env, "TMUX": socket + ",0,0"}
         cold = subprocess.run([postman, "get-status", "--oneline"], env=status_env,
                               text=True, capture_output=True, timeout=5)
-        if not existed and (cold.returncode == 0 or cold.stdout != "?\n" or state.exists()):
+        if not existed and (cold.returncode != 1 or cold.stdout or
+                            "read saved status:" not in cold.stderr or
+                            len(cold.stderr.splitlines()) != 1 or state.exists()):
             raise RuntimeError("cold cached reader hid unavailable state or initialized storage")
         # Collection is explicit: operator reads never manufacture a refresh.
         native_format = "#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_current_path}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}"

@@ -58,13 +58,14 @@ func RunWorkspaceGetStatus(args []string) error {
 
 func RunWorkspaceGetStatusOneline(args []string) error {
 	store, server, _, err := statusContext("get-status --oneline", args)
-	var snapshot workspace.ServerStatus
-	if err == nil {
-		_, snapshot, err = store.ReadServerStatus(server)
-	}
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stdout, "?")
 		return err
+	}
+	_, snapshot, err := store.ReadServerStatus(server)
+	if err != nil {
+		reason := strings.NewReplacer("\r", " ", "\n", " ").Replace(err.Error())
+		return fmt.Errorf("read saved status: %s", reason)
 	}
 	// Session IDs are native, never ordinal positions or digits from names.
 	var output []string
@@ -78,23 +79,16 @@ func RunWorkspaceGetStatusOneline(args []string) error {
 				}
 			}
 		}
-		line, diagnostics := renderStatusOneline(rows, time.Now().UTC())
+		line, _ := renderStatusOneline(rows, time.Now().UTC())
 		if line == "" {
 			line = fmt.Sprintf("[%d]", number)
 		}
 		output = append(output, line)
-		for _, reason := range diagnostics {
-			_, _ = fmt.Fprintln(os.Stderr, reason)
-		}
 	}
 	if len(output) == 0 {
-		_, _ = fmt.Fprintln(os.Stdout, "?")
 		return errors.New("saved server has no sessions")
 	}
 	_, err = fmt.Fprintln(os.Stdout, strings.Join(output, " "))
-	if !snapshot.Coverage.Complete {
-		_, _ = fmt.Fprintln(os.Stderr, "saved status has partial coverage: "+snapshot.Coverage.Reason)
-	}
 	return err
 }
 
