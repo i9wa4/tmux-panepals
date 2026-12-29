@@ -75,6 +75,7 @@ graph LR
     coordinator --- builder-alt
     coordinator --- review-lead
     coordinator --- approver
+    builder --- builder-alt
     builder --- approver
     builder-alt --- approver
     review-lead --- review-peer
