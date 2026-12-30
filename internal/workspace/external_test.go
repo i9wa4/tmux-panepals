@@ -893,7 +893,7 @@ func TestExternalDeliveryReplaysAllReportProducers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := m.SendRemote(ctx, rt, b, "", body)
+	fresh, err := m.SendRemote(ctx, rt, b, body)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -401,7 +401,7 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 		if isReply {
 			msg, err = c.mail.ReplyRemote(ctx, rt, b, ids[0], body)
 		} else {
-			msg, err = c.mail.SendRemote(ctx, rt, b, "", body)
+			msg, err = c.mail.SendRemote(ctx, rt, b, body)
 		}
 		return msg.ID == "", err
 	})

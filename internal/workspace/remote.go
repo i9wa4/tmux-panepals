@@ -26,8 +26,8 @@ func remoteProjection(msg Message) string { return msg.Body }
 // SendRemote commits a fresh ordinary message to the external binding's
 // virtual recipient and publishes its text to the outbox. It starts a new
 // exchange and creates no reply obligation or notification.
-func (m Mail) SendRemote(ctx context.Context, rt ExternalRuntime, b ExternalBinding, issueURL, body string) (Message, error) {
-	return m.publishRemote(ctx, rt, b, "", issueURL, body, nil)
+func (m Mail) SendRemote(ctx context.Context, rt ExternalRuntime, b ExternalBinding, body string) (Message, error) {
+	return m.publishRemote(ctx, rt, b, "", body)
 }
 
 // ReplyRemote answers one claimed inbound message of this binding. The record
@@ -36,15 +36,7 @@ func (m Mail) ReplyRemote(ctx context.Context, rt ExternalRuntime, b ExternalBin
 	if to == "" {
 		return Message{}, errors.New("remote reply requires one claimed message ID")
 	}
-	return m.publishRemote(ctx, rt, b, to, "", body, nil)
-}
-
-// SendRemoteReserved checks the active Issue while holding the verified workspace lock.
-func (m Mail) SendRemoteReserved(ctx context.Context, rt ExternalRuntime, b ExternalBinding, issue func() (string, error), body string) (Message, error) {
-	if issue == nil {
-		return Message{}, errors.New("remote send requires an active Issue reservation")
-	}
-	return m.publishRemote(ctx, rt, b, "", "", body, issue)
+	return m.publishRemote(ctx, rt, b, to, body)
 }
 
 func (b ExternalBinding) verifyRemoteSender(rt ExternalRuntime, s Snapshot) error {
@@ -70,7 +62,7 @@ func (b ExternalBinding) verifyRemoteSender(rt ExternalRuntime, s Snapshot) erro
 	return nil
 }
 
-func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalBinding, sourceID, issueURL, body string, reservedIssue func() (string, error)) (Message, error) {
+func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalBinding, sourceID, body string) (Message, error) {
 	var result Message
 	initial, err := rt.Snapshot(ctx)
 	if err != nil {
@@ -94,13 +86,7 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 		if err := m.recover(ws); err != nil {
 			return err
 		}
-		if reservedIssue != nil {
-			issueURL, err = reservedIssue()
-			if err != nil {
-				return err
-			}
-		}
-		x := &ExternalMessage{Binding: b.key(), Direction: "out", State: remoteMessageState, Filename: "remote.md", FreshIssue: issueURL}
+		x := &ExternalMessage{Binding: b.key(), Direction: "out", State: remoteMessageState, Filename: "remote.md"}
 		var replies []ReplyReference
 		if sourceID != "" {
 			sources, err := claimedReplySources(ws, s.Caller.Role, []string{sourceID})
