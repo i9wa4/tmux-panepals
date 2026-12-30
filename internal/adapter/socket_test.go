@@ -57,7 +57,7 @@ func TestSocketAcknowledgesQueuedEvent(t *testing.T) {
 	})}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	if err := s.socket(ctx, "test", queue, nil); err != nil {
+	if err := s.socket(ctx, "test", queue); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-result; err != nil {
