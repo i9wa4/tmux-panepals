@@ -11,7 +11,8 @@ Use `save-roles FILE` and `restore-roles FILE` with tmux-resurrect hooks.
 See `panepals help save-roles` for setup.
 
 get-status [--refresh] [--oneline | --graph] reads JSON, a compact line or
-Mermaid. Refresh alone reports collection JSON. pop claims one message. Use send --to
+Mermaid. Refresh alone reports collection JSON. pop claims one message. Use send
+--to
 <node|session:node|claimed-id> --body-file <absolute path>.
 
 The external command exchanges one batch. See `panepals help external`.

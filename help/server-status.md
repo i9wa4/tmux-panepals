@@ -3,9 +3,9 @@
 `get-status --refresh` owns finite observation of one explicitly selected tmux
 server. `get-status` returns the saved JSON bytes unchanged;
 `get-status --oneline` renders that same document using the current clock for
-glyph aging. Without `--refresh`, no reader calls tmux, loads configuration, enumerates mail,
-creates directories, takes locks, registers agents, refreshes, or writes
-invocation diagnostics.
+glyph aging. Without `--refresh`, no reader calls tmux, loads configuration,
+enumerates mail, creates directories, takes locks, registers agents, refreshes,
+or writes invocation diagnostics.
 
 ## 1. Server and schema boundary
 

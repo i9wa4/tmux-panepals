@@ -67,20 +67,21 @@ recovering earlier mail. Unknown ownership never grants permission to mutate or
 execute. No daemon startup, registration, model API or recurring POP loop is
 required.
 
-Operational outputs are JSON. Markdown help, `get-status --graph`, `get-status --oneline` and the two
-version forms use text. Execution child streams preserve their raw bytes.
-Canonical timestamp fields (`as_of`, saved status, IDs and archive paths) remain
-UTC RFC3339 and timezone-independent. Operational mail, execution and
-external-channel JSON also carries `display_as_of` in the machine-local timezone
-with a numeric UTC offset; it represents the same instant as `as_of`. A claimed
-POP additionally carries `display_created_at` for the claimed archive’s
-validated creation instant. An empty POP has no message display time. Display
-fields are for people, never sorting, correlation or durable identity. `as_of`
-is when mail facts were aggregated; it is not a capture timestamp. Missing or
-unverifiable values are `null` with a useful reason, never invented zero counts.
-A failed supplemental observation does not undo a committed send, claim,
-decision or completed command. Check `success`, the message ID, the claim path
-or `executed` before considering any retry.
+Operational outputs are JSON. Markdown help, `get-status --graph`,
+`get-status --oneline` and the two version forms use text. Execution child
+streams preserve their raw bytes. Canonical timestamp fields (`as_of`, saved
+status, IDs and archive paths) remain UTC RFC3339 and timezone-independent.
+Operational mail, execution and external-channel JSON also carries
+`display_as_of` in the machine-local timezone with a numeric UTC offset; it
+represents the same instant as `as_of`. A claimed POP additionally carries
+`display_created_at` for the claimed archive’s validated creation instant. An
+empty POP has no message display time. Display fields are for people, never
+sorting, correlation or durable identity. `as_of` is when mail facts were
+aggregated; it is not a capture timestamp. Missing or unverifiable values are
+`null` with a useful reason, never invented zero counts. A failed supplemental
+observation does not undo a committed send, claim, decision or completed
+command. Check `success`, the message ID, the claim path or `executed` before
+considering any retry.
 
 ## 2. Common node summary
 
@@ -550,7 +551,7 @@ boundaries, privacy, limits and measured cost.
 
 | Destination                                                                    | Purpose, audience and decision                                                                                                                                                |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| stdout, operational CLI                                                        | Compact JSON for agents. Version, --graph and --oneline are text. No banners, raw mail or debug prose.                                                                      |
+| stdout, operational CLI                                                        | Compact JSON for agents. Version, --graph and --oneline are text. No banners, raw mail or debug prose.                                                                        |
 | stdout, execution child                                                        | Exact child stream for user pipelines; no PanePals prose                                                                                                                      |
 | stderr, execution                                                              | Exact child stream plus short waiting notice and final JSON line; add only a necessary line boundary                                                                          |
 | stderr, global/help/output errors                                              | One human diagnostic when structured output cannot be emitted or parsing is global; no duplicate emoji/error line after JSON                                                  |

@@ -18,7 +18,8 @@ func TestGraphOutputEscapesLabels(t *testing.T) {
 	var b bytes.Buffer
 	s := workspace.ServerStatus{AsOf: "old", Sessions: []workspace.StatusSession{{ID: "$1", Name: "x\"]\nclick n0"}}, Graph: &workspace.StatusGraph{
 		ClassDefs: []string{"classDef team fill:#abc"},
-		Nodes:     []workspace.GraphNode{{Session: "$1", Role: "role", Classes: []string{"team"}, Reason: "new pane"}}}}
+		Nodes:     []workspace.GraphNode{{Session: "$1", Role: "role", Classes: []string{"team"}, Reason: "new pane"}},
+	}}
 	if err := writeStatusGraph(&b, s); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestStatusGraphCLI(t *testing.T) {
 	run("--oneline --refresh", "?\n", true, true)
 	run("--refresh", "{", true, true)
 	dir := filepath.Join(home, "panepals", "%status", fmt.Sprintf("%x", sha256.Sum256([]byte(socket))))
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	const stamp = "2020-01-01T00:00:00Z"
@@ -70,7 +71,7 @@ func TestStatusGraphCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run("--graph", "graph LR\n", false, false)
@@ -83,7 +84,7 @@ func TestStatusGraphCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run("--graph", "graph LR\n    observation[\"as_of "+stamp+" / coverage partial", false, false)

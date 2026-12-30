@@ -11,8 +11,10 @@ import (
 )
 
 // Identifiers are generated. Never interpret saved labels as Mermaid syntax.
-var graphClass = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*$`)
-var graphDefinition = regexp.MustCompile(`^classDef [a-zA-Z_][a-zA-Z_0-9,]* [a-zA-Z0-9#,:. %_-]+$`)
+var (
+	graphClass      = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*$`)
+	graphDefinition = regexp.MustCompile(`^classDef [a-zA-Z_][a-zA-Z_0-9,]* [a-zA-Z0-9#,:. %_-]+$`)
+)
 
 func graphText(s string) string {
 	var b strings.Builder
