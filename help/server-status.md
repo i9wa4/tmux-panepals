@@ -3,7 +3,7 @@
 `get-status --refresh` owns finite observation of one explicitly selected tmux
 server. `get-status` returns the saved JSON bytes unchanged;
 `get-status --oneline` renders that same document using the current clock for
-glyph aging. Neither reader calls tmux, loads configuration, enumerates mail,
+glyph aging. Without `--refresh`, no reader calls tmux, loads configuration, enumerates mail,
 creates directories, takes locks, registers agents, refreshes, or writes
 invocation diagnostics.
 
@@ -81,8 +81,18 @@ For interface adjacency, compare current registered interface pane roots for
 nearest canonical parent/child containment. Each peer's interface role comes
 from that peer's own registered configuration. Missing, changed or ambiguous
 native/configuration matches are unknown; cached status alone does not
-authorize a send. There is no
-top-level workspace/nodes/parent/children projection. Managers separately
+authorize a send.
+
+New snapshots include `graph.nodes`, keyed by zero-based array position.
+Each node records session ID, workspace, role, optional pane ID, configured
+membership, verification and available reason. `graph.links` use `from` and
+`to` indices. Kind `configured` is undirected; `parent` runs from parent to
+child. Verification refers to matching attributed bindings at collection
+time. A missing binding or ambiguous interface leaves the link unverified.
+The saved classes and class definitions support `get-status --graph` without
+reopening configuration. See `help get-status` for output and exit codes.
+
+Managers separately
 establish direct reports from their assigned role policy. Global observation
 does not authorize reading peer inbox bodies, controlling unrelated workspaces
 or bypassing configured routes.

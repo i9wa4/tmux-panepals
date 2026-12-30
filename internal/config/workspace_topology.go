@@ -20,6 +20,7 @@ import (
 // WorkspaceTopology is the bounded Markdown routing input for the file-first
 // command adapters. It carries no daemon context, policy, grant or runtime state.
 type WorkspaceTopology struct {
+	GraphStyles   []string `json:"-"`
 	Nodes         []string
 	Edges         map[string][]string
 	Reviewer      string
@@ -159,6 +160,22 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 	external, explicit, err := parseMermaidDesignatedNode(block, "external_node")
 	if err != nil {
 		return result, err
+	}
+	for _, line := range mermaidStatements(block) {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && (fields[0] == "class" || fields[0] == "classDef") {
+			result.GraphStyles = append(result.GraphStyles, strings.Join(fields, " "))
+			continue
+		}
+		for _, raw := range strings.Split(line, "---") {
+			if start := mermaidInlineClassStart(raw); start >= 0 {
+				classes := strings.TrimSpace(raw[start+3:])
+				if end := mermaidInlineClassSuffixEnd(classes); end >= 0 {
+					classes = classes[:end]
+				}
+				result.GraphStyles = append(result.GraphStyles, "class "+normalizeMermaidNodeID(raw)+" "+strings.ReplaceAll(classes, ":::", ","))
+			}
+		}
 	}
 	if explicit {
 		peers := adjacency[external]

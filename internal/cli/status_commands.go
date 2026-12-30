@@ -57,15 +57,44 @@ func RunWorkspaceGetStatus(args []string) error {
 }
 
 func RunWorkspaceGetStatusOneline(args []string) error {
-	store, server, _, err := statusContext("get-status --oneline", args)
+	return renderSavedStatus(args, false)
+}
+
+func RunWorkspaceGetStatusGraph(args []string) error {
+	return renderSavedStatus(args, true)
+}
+
+func renderSavedStatus(args []string, graph bool) error {
+	refresh := len(args) == 1 && args[0] == "--refresh"
+	if len(args) > 0 && !refresh {
+		return errors.New("expected [--refresh] [--oneline | --graph]")
+	}
+	store, server, home, err := statusContext("get-status", nil)
+	var refreshErr error
+	if err == nil && refresh {
+		result, e := (workspace.Mail{Store: store}).RefreshServerStatus(context.Background(), server, home, workspace.RefreshOptions{})
+		refreshErr = e
+		if e == nil && result.Status == "skipped_busy" {
+			fmt.Fprintln(os.Stderr, "refresh busy; reading saved snapshot", result.Reason)
+		}
+	}
 	var snapshot workspace.ServerStatus
 	if err == nil {
 		_, snapshot, err = store.ReadServerStatus(server)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stdout, "?")
-		return err
+		if !graph {
+			fmt.Fprintln(os.Stdout, "?")
+		}
+		return errors.Join(refreshErr, err)
 	}
+	if graph {
+		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot))
+	}
+	return errors.Join(refreshErr, writeStatusOneline(snapshot))
+}
+
+func writeStatusOneline(snapshot workspace.ServerStatus) error {
 	// Session IDs are native, never ordinal positions or digits from names.
 	var output []string
 	for _, session := range snapshot.Sessions {
@@ -91,7 +120,7 @@ func RunWorkspaceGetStatusOneline(args []string) error {
 		_, _ = fmt.Fprintln(os.Stdout, "?")
 		return errors.New("saved server has no sessions")
 	}
-	_, err = fmt.Fprintln(os.Stdout, strings.Join(output, " "))
+	_, err := fmt.Fprintln(os.Stdout, strings.Join(output, " "))
 	if !snapshot.Coverage.Complete {
 		_, _ = fmt.Fprintln(os.Stderr, "saved status has partial coverage: "+snapshot.Coverage.Reason)
 	}

@@ -10,6 +10,7 @@ type Handlers struct {
 
 	Pop              func([]string) error
 	GetSessionStatus func([]string) error
+	GetStatusGraph   func([]string) error
 	GetStatusOneline func([]string) error
 	RefreshStatus    func([]string) error
 	Execute          func([]string) error
@@ -45,17 +46,22 @@ func Dispatch(command string, args []string, h Handlers) Result {
 		handler = h.Pop
 	case "get-status":
 		handler = h.GetSessionStatus
-		for i, arg := range args {
-			switch arg {
-			case "--oneline":
-				handler = h.GetStatusOneline
-			case "--refresh":
-				handler = h.RefreshStatus
-			default:
-				continue
+		if len(args) == 1 && args[0] == "--refresh" {
+			handler = h.RefreshStatus
+			args = nil
+		} else {
+			for i, arg := range args {
+				switch arg {
+				case "--oneline":
+					handler = h.GetStatusOneline
+				case "--graph":
+					handler = h.GetStatusGraph
+				default:
+					continue
+				}
+				args = append(args[:i:i], args[i+1:]...)
+				break
 			}
-			args = append(args[:i:i], args[i+1:]...)
-			break
 		}
 	case "execute":
 		handler = h.Execute

@@ -66,6 +66,7 @@ type StatusCoverage struct {
 	Reason       string `json:"reason,omitempty"`
 }
 type ServerStatus struct {
+	Graph     *StatusGraph    `json:"graph,omitempty"`
 	Version   int             `json:"version"`
 	Server    StatusServer    `json:"server"`
 	StartedAt string          `json:"started_at"`
@@ -117,6 +118,9 @@ type StatusCapture struct {
 
 // Scope is saved configuration attribution, not permission to manage/send/read.
 type StatusScope struct {
+	defs        []string
+	classes     map[string][]string
+	external    string
 	Config      string              `json:"config"`
 	Builtin     bool                `json:"builtin,omitempty"`
 	Fingerprint string              `json:"fingerprint"`

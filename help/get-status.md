@@ -1,13 +1,13 @@
-# get-status — return the saved server snapshot verbatim
+# get-status — inspect the server snapshot
 
 ```sh
-panepals get-status [--oneline | --refresh]
+panepals get-status [--refresh] [--oneline | --graph]
 ```
 
 TMUX selects the explicit socket,PID,index; no agent caller is inferred and
 TMUX_PANE is unnecessary. The PID, when nonzero, must match the saved PID.
 
-Returns exactly the saved status.json bytes, including its original as_of.
+Without flags, returns exactly the saved status.json bytes, including its original as_of.
 version/server/started_at/as_of/coverage/sessions describe one collection.
 sessions[].id/name/windows[].id/index/name/layout/panes[] retain native
 identity. Each pane carries id/pid/title/workspace, geometry, dead/linked,
@@ -23,7 +23,7 @@ before using a row. Parent/child interface relations require current native
 bindings, each peer's registered scope and canonical directory containment;
 the cached row alone cannot authorize a route.
 
-No native tmux query, discovery, mail scan, initialization, lock, recovery,
+Without --refresh, no native tmux query, discovery, mail scan, initialization, lock, recovery,
 refresh, persistent invocation log or pruning occurs. Missing/malformed or
 incompatible snapshots return status=unavailable plus reason, stderr and
 nonzero. A valid old snapshot stays old. Reading it does not verify live
@@ -39,15 +39,11 @@ panepals get-status --oneline
 
 TMUX selects the native
 server; TMUX_PANE is not needed. Both getters read the same saved snapshot.
-For a tmux #() job, pass its actual socket explicitly, for example:
+For a tmux status job, use the server environment supplied by tmux.
 
 ```sh
-TMUX=/absolute/socket,PID,0 panepals get-status --refresh
-TMUX=/absolute/socket,PID,0 panepals get-status --oneline
+panepals get-status --refresh --oneline
 ```
-
-External tmux status integration should refresh then render even when refresh is
-busy or fails; quote actual native socket/PID and preserve stderr diagnostics.
 
 Output is one line: [0]🟩💛:🟢 [1]⬛🟥
 [N] is native session $N, sorted numerically. ':' separates included windows
@@ -113,3 +109,59 @@ depend on this supplemental observation.
 When a snapshot has `as_of`, CLI JSON also includes `display_as_of`: the same
 instant in the machine-local timezone with a numeric offset. Saved status and
 `get-status` keep the canonical UTC `as_of` without this display field.
+
+## 3. Graph and combined output
+
+```sh
+panepals get-status --graph
+panepals get-status --refresh --graph
+```
+
+Choose at most one of `--graph` and `--oneline`. Either can precede or
+follow `--refresh`. Invalid combinations fail before refreshing. A standalone
+`--refresh` still emits its JSON collection result. With a format, only that
+format goes to stdout. A busy collector leaves the current snapshot in use.
+A partial or failed refresh reports on stderr and exits nonzero even when
+the latest saved view can still be printed. A successful read (including
+old or partial data) exits zero. Without usable data, graph output is empty,
+oneline prints `?`, and both exit nonzero. Refresh a pre-graph cache before
+requesting Mermaid.
+
+The graph is bare Mermaid. Each session gets a subgraph. The observation
+shows saved UTC time and collection coverage. Solid edges join observed
+bindings. Parent arrows point to the nearest child. Dotted links explain
+uncertainty. An external endpoint has no native attestation. A complete
+capture does not mean every configured role is running. Always verify
+destinations again when sending.
+
+Example with the built-in configuration and all local roles present:
+
+```mermaid
+graph LR
+    observation["as_of 2026-12-30T00:00:00Z / coverage complete"]
+    subgraph s0 ["$0 home"]
+        n0["agent / ~"]
+        n1["approver / ~"]
+        class n1 command_approver_node
+        n2["builder / ~"]
+        n3["builder-alt / ~"]
+        n4["coordinator / ~"]
+        class n4 interface_node
+        n5["messenger / ~"]
+        n6["review-lead / ~"]
+        n7["review-peer / ~"]
+        n8["owner / ~ / unverified: external endpoint not assessed"]
+        class n8 external_node
+    end
+    n0 --- n4
+    n1 --- n4
+    n1 --- n2
+    n1 --- n3
+    n1 --- n7
+    n2 --- n4
+    n3 --- n4
+    n4 --- n5
+    n4 --- n6
+    n6 --- n7
+    n8 -.-|"configured unverified: external endpoint not assessed"| n4
+```
