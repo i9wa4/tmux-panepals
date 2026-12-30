@@ -511,7 +511,7 @@ main interface before this change; removed syntax is intentionally rejected.
 | Legacy daemon start/stop/RPC, observer, model adapters, grants/resume policy | Remove                                                               | Use an external scheduler for recurring tasks                                            |
 | Unused related capture-registration ledger                                   | Remove dormant code                                                  | Deferred state-machine work must not masquerade as current authority                     |
 | Pure compaction-marker helper                                                | Keep isolated, without automatic observation or action               | Preserve reusable parsing without coupling mail/notification to a model                  |
-| `nix run '.#notification-smoke'` and Python smoke options                    | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
+| `nix run '.#notification-smoke'` and Go smoke options                        | Keep development-only                                                | Fixture/local-model/live modes, case/terminal selection, reports and config-copy testing |
 | Nix update-toolchain, skill-check/publish and release helpers                | Keep explicit development/release tools                              | They do not add PanePals operational commands; publishing remains user/release-owned     |
 
 ### 10.2. Outputs

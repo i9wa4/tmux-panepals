@@ -76,32 +76,30 @@
           tools = inputs.nix-overlay.packages.${system};
           inherit (tools) waza;
           actionsLock = pkgs.callPackage ./nix/packages/gh-actions-lock.nix { };
-          triggerPython = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
-          triggerSource = pkgs.lib.fileset.toSource {
-            root = ./.;
-            fileset = pkgs.lib.fileset.unions [
-              ./skills
-              ./scripts/validation/validate-skill-triggers.py
-              ./scripts/validation/test-skill-triggers.py
+          validation = (pkgs.buildGoModule.override { go = pkgs.go_1_27; }) {
+            pname = "panepals-validation";
+            inherit version;
+            src = ./.;
+            vendorHash = null;
+            subPackages = [
+              "scripts/validation"
+              "scripts/validation/triggers"
             ];
+            nativeCheckInputs = [ waza ];
+            preCheck = ''
+              export WAZA_BIN=${waza}/bin/waza
+            '';
           };
           skillTriggerCheck = pkgs.writeShellApplication {
             name = "skill-trigger-check";
-            runtimeInputs = [
-              triggerPython
-              waza
-            ];
             text = ''
-              exec python3 ${./scripts/validation/validate-skill-triggers.py} \
-                --root "$PWD" --waza ${waza}/bin/waza "$@"
+              exec ${validation}/bin/triggers --root "$PWD" --waza ${waza}/bin/waza "$@"
             '';
           };
           recursiveSource = pkgs.lib.fileset.toSource {
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
-              ./scripts/validation
               ./config/panepals.md
-              ./internal/workspace/notification.go
               ./testdata
               ./help
               ./skills
@@ -110,14 +108,13 @@
           recursiveSmoke = pkgs.writeShellApplication {
             name = "recursive-smoke";
             runtimeInputs = [
-              pkgs.python3
               pkgs.bash
               pkgs.tmux
               pkgs.git
               pkgs.coreutils
             ];
             text = ''
-              exec python3 ${recursiveSource}/scripts/validation/recursive-smoke.py \
+              exec ${validation}/bin/validation recursive --root ${recursiveSource} \
                 --postman ${fixtureBinary}/bin/panepals "$@"
             '';
           };
@@ -132,7 +129,6 @@
             ]
             ++ [
               waza
-              triggerPython
               tools.markdown-formatter
             ];
           goDevPackages = with pkgs; [
@@ -207,11 +203,11 @@
                   name = "notification-smoke";
                   runtimeInputs = [
                     pkgs.bash
-                    pkgs.python3
+                    pkgs.coreutils
                     pkgs.tmux
                   ];
                   text = ''
-                    exec python3 ${./scripts/validation}/notification-smoke.py \
+                    exec ${validation}/bin/validation notification \
                       --postman ${config.packages.default}/bin/panepals \
                       "$@"
                   '';
@@ -275,7 +271,6 @@
                 pkgs.bash
                 pkgs.zsh
                 pkgs.direnv
-                pkgs.python3
               ];
               # The app package includes bounded real-tmux matrices that can
               # approach Go's default ten-minute test deadline on macOS.
@@ -287,7 +282,7 @@
               # recipient and launch behavior in the internal packages.
               postCheck = ''
                 go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure' \
+                  -run 'NotificationDrivenTerminalAgents|DocumentedMinimalFirstExchange|StatusOnelineActualTmux|Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure' \
                   ./internal/config ./internal/cli ./internal/workspace ./internal/app
               '';
               ldflags = [
@@ -302,12 +297,14 @@
           # nix develop
           checks = {
             notification = config.packages.default;
-            recursive-teams = pkgs.runCommand "recursive-teams" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            recursive-teams = pkgs.runCommand "recursive-teams" { } ''
               export HOME="$TMPDIR/home"
               mkdir -p "$HOME"
-              python3 ${recursiveSource}/scripts/validation/test-recursive-configuration.py
-              python3 ${recursiveSource}/scripts/validation/test-notice-evidence.py
-              python3 ${recursiveSource}/scripts/validation/test-recursive-failure-evidence.py ${recursiveSmoke}/bin/recursive-smoke ${pkgs.tmux}/bin/tmux
+              if ${recursiveSmoke}/bin/recursive-smoke --case chain --timeout 0 --output "$TMPDIR/timeout.json" > "$TMPDIR/failure.log"; then
+                exit 1
+              fi
+              grep -q 'failure_report' "$TMPDIR/failure.log"
+              grep -q 'timed out:.*last milestones:.*pending.*claims' "$TMPDIR/timeout.json"
               ${recursiveSmoke}/bin/recursive-smoke --output "$TMPDIR/results.json"
               ${recursiveSmoke}/bin/recursive-smoke --builtin --case root --output "$TMPDIR/builtin.json"
               ${recursiveSmoke}/bin/recursive-smoke --builtin --case root --launch env-a --output "$TMPDIR/builtin-env-a.json"
@@ -331,6 +328,7 @@
                   nativeBuildInputs = [
                     fixtureBinary
                     pkgs.bash
+                    pkgs.coreutils
                     pkgs.tmux
                     pkgs.jq
                     pkgs.inetutils
@@ -347,41 +345,22 @@
             status-benchmark =
               pkgs.runCommand "status-benchmark"
                 {
-                  nativeBuildInputs = [
-                    pkgs.python3
-                    pkgs.tmux
-                  ];
+                  nativeBuildInputs = [ pkgs.tmux ];
                 }
                 ''
                   export HOME="$TMPDIR/home"
                   mkdir -p "$HOME" "$out"
-                  PANEPALS_INVOCATION_DIAGNOSTICS=1 python3 ${./scripts/validation}/benchmark-invocations.py \
+                  PANEPALS_INVOCATION_DIAGNOSTICS=1 ${validation}/bin/validation benchmark --check \
                     --candidate ${fixtureBinary}/bin/panepals \
                     --samples 3 --history 10 --concurrency 4 > "$out/results.json"
-                  python3 - "$out/results.json" <<'PYTHON'
-                  import json, sys
-                  result = json.load(open(sys.argv[1]))["candidate"]
-                  assert result["supports_refresh"] and result["log_files"] > 0 and result["incomplete_logs"] == 0
-                  assert result["raw_capture_files"] == 0 and result["raw_capture_bytes"] == 0
-                  print(json.dumps(result, indent=2))
-                  PYTHON
+                  cat "$out/results.json"
                 '';
-            skill-triggers =
-              pkgs.runCommand "skill-triggers"
-                {
-                  nativeBuildInputs = [
-                    triggerPython
-                    waza
-                  ];
-                }
-                ''
-                  export HOME="$TMPDIR/home"
-                  mkdir -p "$HOME"
-                  export WAZA_BIN=${waza}/bin/waza
-                  python3 ${triggerSource}/scripts/validation/test-skill-triggers.py
-                  python3 ${triggerSource}/scripts/validation/validate-skill-triggers.py --root ${triggerSource}
-                  touch "$out"
-                '';
+            skill-triggers = pkgs.runCommand "skill-triggers" { } ''
+              export HOME="$TMPDIR/home"
+              mkdir -p "$HOME"
+              ${validation}/bin/triggers --root ${recursiveSource} --waza ${waza}/bin/waza
+              touch "$out"
+            '';
           };
           devShells = {
             default = pkgs.mkShell {
@@ -538,7 +517,7 @@
                   enable = true;
                   name = "deterministic skill triggers";
                   entry = "${skillTriggerCheck}/bin/skill-trigger-check";
-                  files = "^(skills/|scripts/validation/(validate|test)-skill-triggers\\.py$)";
+                  files = "^(skills/|scripts/validation/triggers/)";
                   pass_filenames = false;
                   require_serial = true;
                 };

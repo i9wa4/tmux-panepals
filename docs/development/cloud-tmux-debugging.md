@@ -31,12 +31,12 @@ tool paths, container names or checkout state.
 
 ## 2. Prepare tools without silently skipping native tests
 
-Check the actual Go, tmux, Python and shell tools. Some native Go tests call
+Check the actual Go, tmux and shell tools. Some native Go tests call
 `t.Skip` when a dependency is absent. A green `go test` is insufficient if the
 intended native case did not run.
 
-The flake's default and `ci` development shells provide the selected Go and
-Python tooling, but do **not** themselves include tmux. Enter a shell with the
+The flake's default and `ci` development shells provide the selected Go
+toolchain, but do **not** themselves include tmux. Enter a shell with the
 native tools from this checkout's pinned nixpkgs:
 
 ```sh
@@ -46,7 +46,6 @@ nix shell --inputs-from . \
 
 go version
 tmux -V
-python3 --version
 ```
 
 Use verbose targeted tests and inspect RUN/PASS/SKIP. For the workspace example:

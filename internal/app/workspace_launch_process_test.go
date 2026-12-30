@@ -298,11 +298,8 @@ func TestLaunchAgentsPreviewAndRemovedPlacementOptionsAreInert(t *testing.T) {
 }
 
 func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
 	f := newRebuiltCLIFixture(t)
+	validator := f.validator(t)
 	// An empty fixture HOME makes interactive zsh stop at its first-run menu.
 	if err := os.WriteFile(filepath.Join(f.home, ".zshrc"), []byte("# test fixture\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -327,7 +324,7 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 	marker := filepath.Join(directory, "executed-marker")
 	commands := map[string]string{}
 	for _, role := range []string{"worker", "peer", "reviewer"} {
-		parts := []string{"env", "PATH=" + os.Getenv("PATH"), "POSTMAN_SMOKE_ROLE=" + role, "POSTMAN_SMOKE_EVIDENCE=" + evidence, "POSTMAN_BIN=" + f.bin, "POSTMAN_SMOKE_CASE=launch", "POSTMAN_SMOKE_CONVERSATION=launched-" + role, "POSTMAN_LAUNCH_QUOTED_MARKER=" + launchShellWord(marker), python, "-u", filepath.Join(repositorySource(t), "scripts/validation/terminal_agent.py"), "nonce-" + role, "bracketed", filepath.Join(repositorySource(t), "scripts/validation/launch_recipient.py")}
+		parts := []string{"env", "PATH=" + os.Getenv("PATH"), "POSTMAN_SMOKE_ROLE=" + role, "POSTMAN_SMOKE_EVIDENCE=" + evidence, "POSTMAN_BIN=" + f.bin, "POSTMAN_SMOKE_CASE=launch", "POSTMAN_SMOKE_CONVERSATION=launched-" + role, "POSTMAN_LAUNCH_QUOTED_MARKER=" + launchShellWord(marker), validator, "terminal", "nonce-" + role, "bracketed"}
 		quoted := []string{}
 		for _, part := range parts {
 			quoted = append(quoted, launchShellWord(part))
