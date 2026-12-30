@@ -66,9 +66,11 @@ view() {
 
 # Keep an exact old snapshot and its role trailer for rollback evidence.
 start_server save repo
+# Resurrect names saves to the second. Keep the baseline out of the next save's directory.
+tmux set-option -g @resurrect-dir "$root/old-snapshots"
 tmux set-option -p -t repo:0.0 @panepals_role helper
 "$plugin/scripts/save.sh" quiet
-cp -p "$root/snapshots/last" "$root/old-resurrect-roles.txt"
+cp -p "$root/old-snapshots/last" "$root/old-resurrect-roles.txt"
 grep -q '^#panepals-roles-v1' "$root/old-resurrect-roles.txt"
 cp -p "$root/old-resurrect-roles.txt" "$root/old-pair-verification.txt"
 tmux kill-server

@@ -42,6 +42,10 @@ and any narrower holds in the shared approval record. Reuse the decision
 within scope. If a reviewer cannot verify it, identify the missing evidence
 or governing requirement before retrying. Ask the human only for a decision
 the existing authorization does not cover.
+At the first relevant handoff for an assigned task, consult the configured
+private decision index only when the lookup is authorized, verify the decision
+ID and revision against its source record and any corrections or revocations,
+and continue independently authorized work if the lookup is unavailable.
 
 For example:
 

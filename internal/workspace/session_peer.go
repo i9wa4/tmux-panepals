@@ -147,13 +147,30 @@ func DirectDirectoryPeer(interfaces []DirectoryInterface, sender, target string)
 	if directoryContains(to.Root, from.Root) {
 		parent, child = to.Root, from.Root
 	}
-	for _, middle := range interfaces {
-		if middle.Session != sender && middle.Session != target &&
-			directoryContains(parent, middle.Root) && directoryContains(middle.Root, child) {
-			return DirectoryInterface{}, errors.New("intermediate live interface blocks directory route")
-		}
+	parents := nearestDirectoryParents(interfaces, child)
+	if len(parents) != 1 || interfaces[parents[0]].Root != parent {
+		return DirectoryInterface{}, errors.New("intermediate live interface blocks directory route")
 	}
 	return *to, nil
+}
+
+// Retain ties so ambiguous roots cannot silently select a session.
+// Discovery supplies the candidates. Sending rechecks them at publication.
+func nearestDirectoryParents(interfaces []DirectoryInterface, child string) []int {
+	var nearest []int
+	depth := -1
+	for i := range interfaces {
+		root := interfaces[i].Root
+		if len(root) < depth || !directoryContains(root, child) {
+			continue
+		}
+		if len(root) > depth {
+			nearest = nil
+			depth = len(root)
+		}
+		nearest = append(nearest, i)
+	}
+	return nearest
 }
 
 func directoryContains(parent, child string) bool {

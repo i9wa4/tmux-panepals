@@ -3,9 +3,9 @@
 `get-status --refresh` owns finite observation of one explicitly selected tmux
 server. `get-status` returns the saved JSON bytes unchanged;
 `get-status --oneline` renders that same document using the current clock for
-glyph aging. Neither reader calls tmux, loads configuration, enumerates mail,
-creates directories, takes locks, registers agents, refreshes, or writes
-invocation diagnostics.
+glyph aging. Without `--refresh`, no reader calls tmux, loads configuration,
+enumerates mail, creates directories, takes locks, registers agents, refreshes,
+or writes invocation diagnostics.
 
 ## 1. Server and schema boundary
 
@@ -30,6 +30,16 @@ The version 1 document contains:
   canonical HOME-relative `workspace` when available, top/left, dead/linked
   flags, `capture`, `status`,
   `scope` and optional reason. All sessions and ordinary panes remain visible.
+- `current_command`: foreground command from the final tmux enumeration.
+  This is display data. A command change alone does not change pane identity.
+- `pending[]`: grouped by kind, peer role and optional peer session name
+  recorded on cross-session mail. Each group carries a count and the oldest
+  creation time in UTC (`oldest_at`). A peer name describes the message at
+  send time. It does not establish a live route.
+- `unread` counts inbox items, `inbound` requests this pane still owes an
+  answer to, and `outbound` requests awaiting a peer's reply. These overlap.
+  A missing group means zero only when the corresponding status count is
+  known and the snapshot includes this feature. Message bodies are excluded.
 - `capture`: actual `at`, nullable `changed_at` and a SHA-256 `fingerprint`.
   The value is null until the first capture. A failed capture can retain the
   earlier fingerprint and time with a reason. Older snapshots may also contain
@@ -81,8 +91,20 @@ For interface adjacency, compare current registered interface pane roots for
 nearest canonical parent/child containment. Each peer's interface role comes
 from that peer's own registered configuration. Missing, changed or ambiguous
 native/configuration matches are unknown; cached status alone does not
-authorize a send. There is no
-top-level workspace/nodes/parent/children projection. Managers separately
+authorize a send.
+
+New snapshots include `graph.nodes`, keyed by zero-based array position.
+Each node records session ID, workspace, role, optional pane ID, configured
+membership, verification and available reason. `graph.links` use `from` and
+`to` indices. Kind `configured` is undirected; `parent` runs from parent to
+child. Verification refers to matching attributed bindings at collection
+time. A missing binding or ambiguous interface leaves the link unverified.
+The saved `graph.header` follows the configured graph direction. Mixed
+directions or absent headers default to `graph LR`.
+The saved classes and class definitions support `get-status --graph` without
+reopening configuration. See `help get-status` for output and exit codes.
+
+Managers separately
 establish direct reports from their assigned role policy. Global observation
 does not authorize reading peer inbox bodies, controlling unrelated workspaces
 or bypassing configured routes.

@@ -57,15 +57,45 @@ func RunWorkspaceGetStatus(args []string) error {
 }
 
 func RunWorkspaceGetStatusOneline(args []string) error {
-	store, server, _, err := statusContext("get-status --oneline", args)
+	return renderSavedStatus(args, false)
+}
+
+func RunWorkspaceGetStatusGraph(args []string) error {
+	return renderSavedStatus(args, true)
+}
+
+func renderSavedStatus(args []string, graph bool) error {
+	refresh := len(args) == 1 && args[0] == "--refresh"
+	if len(args) > 0 && !refresh {
+		return errors.New("expected [--refresh] [--oneline | --graph]")
+	}
+	store, server, home, err := statusContext("get-status", nil)
+	var refreshErr error
+	if err == nil && refresh {
+		result, e := (workspace.Mail{Store: store}).RefreshServerStatus(context.Background(), server, home, workspace.RefreshOptions{})
+		refreshErr = e
+		if e == nil && result.Status == "skipped_busy" {
+			fmt.Fprintln(os.Stderr, "refresh busy; reading saved snapshot", result.Reason)
+		}
+	}
 	var snapshot workspace.ServerStatus
 	if err == nil {
 		_, snapshot, err = store.ReadServerStatus(server)
 	}
 	if err != nil {
-		_, _ = fmt.Fprintln(os.Stdout, "?")
-		return err
+		if !graph {
+			_, _ = fmt.Fprintln(os.Stdout, "?")
+		}
+		return errors.Join(refreshErr, err)
 	}
+	now := time.Now().UTC()
+	if graph {
+		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot, now))
+	}
+	return errors.Join(refreshErr, writeStatusOneline(os.Stdout, os.Stderr, snapshot, now))
+}
+
+func writeStatusOneline(out, diagnosticsOut io.Writer, snapshot workspace.ServerStatus, now time.Time) error {
 	// Session IDs are native, never ordinal positions or digits from names.
 	var output []string
 	for _, session := range snapshot.Sessions {
@@ -78,22 +108,22 @@ func RunWorkspaceGetStatusOneline(args []string) error {
 				}
 			}
 		}
-		line, diagnostics := renderStatusOneline(rows, time.Now().UTC())
+		line, diagnostics := renderStatusOneline(rows, now)
 		if line == "" {
 			line = fmt.Sprintf("[%d]", number)
 		}
 		output = append(output, line)
 		for _, reason := range diagnostics {
-			_, _ = fmt.Fprintln(os.Stderr, reason)
+			_, _ = fmt.Fprintln(diagnosticsOut, reason)
 		}
 	}
 	if len(output) == 0 {
-		_, _ = fmt.Fprintln(os.Stdout, "?")
+		_, _ = fmt.Fprintln(out, "?")
 		return errors.New("saved server has no sessions")
 	}
-	_, err = fmt.Fprintln(os.Stdout, strings.Join(output, " "))
+	_, err := fmt.Fprintln(out, strings.Join(output, " "))
 	if !snapshot.Coverage.Complete {
-		_, _ = fmt.Fprintln(os.Stderr, "saved status has partial coverage: "+snapshot.Coverage.Reason)
+		_, _ = fmt.Fprintln(diagnosticsOut, "saved status has partial coverage: "+snapshot.Coverage.Reason)
 	}
 	return err
 }

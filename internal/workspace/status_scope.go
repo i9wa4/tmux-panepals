@@ -142,6 +142,11 @@ func readStatusScope(ctx context.Context, ws *os.Root, bindings []Binding) (*Sta
 			chosen = &StatusScope{Config: record.Path, Builtin: record.Builtin, Fingerprint: identity, Edges: topology.Edges, Interface: topology.InterfaceNode}
 			conflictIdentity = identity
 			nodes = topology.Nodes
+
+			chosen.graphStyle(topology.GraphStyles)
+			if slices.Contains(chosen.classes[topology.ExternalNode], "external_node") {
+				chosen.external = topology.ExternalNode
+			}
 		}
 	}
 	if chosen == nil {
@@ -168,6 +173,9 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 			}
 		}
 	}
+	graph := &StatusGraph{Nodes: []GraphNode{}, Links: []GraphLink{}}
+	snapshot.Graph = graph
+	var interfaces []graphInterface
 	for _, key := range order {
 		locations := groups[key]
 		first := locations[0]
@@ -221,7 +229,17 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 			pane.Scope = scope
 			eligible[l] = current
 		}
+		record := func() {
+			panes := make([]StatusPane, 0, len(locations))
+			for _, l := range locations {
+				panes = append(panes, snapshot.Sessions[l.session].Windows[l.window].Panes[l.pane])
+			}
+			if id := graph.addGroup(owner.Session, root, panes, scope, nodes); id >= 0 {
+				interfaces = append(interfaces, graphInterface{id, scope})
+			}
+		}
 		if len(eligible) == 0 {
+			record()
 			continue
 		}
 		// Mail counts require the shared mailbox lock. Configuration attribution
@@ -247,7 +265,9 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 					pane.Status.Reason = "saved binding changed before mail aggregation"
 					continue
 				}
-				status := nodeSummary(ctx, ws, current.Role)
+				pending := pendingIndex{}
+				status := collectNodeSummary(ctx, ws, current.Role, pending)
+				pane.Pending = pending.rows(status)
 				if pane.Capture != nil {
 					status.LastCaptureAt = &pane.Capture.At
 					status.LastScreenChangeAt = pane.Capture.ChangedAt
@@ -262,8 +282,9 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 				p.Status.Reason = "mail aggregation unavailable: " + err.Error()
 			}
 		}
-
+		record()
 	}
+	graph.connect(interfaces)
 }
 
 // readStatusAttribution opens only existing owned metadata. It does not open
