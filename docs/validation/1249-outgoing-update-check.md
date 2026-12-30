@@ -2,8 +2,9 @@
 
 This bounded exercise tests the self-authored-update check in
 `skills/panepals-send-message/references/sending.md`. It is not a message
-template or a claim that a model will always follow the guidance. The examples
-are fictional and no message was sent.
+template or a claim that a model will always follow the guidance. Sections
+1–3 use fictional cases. Section 4 pairs hypothetical claims with real,
+frozen PR evidence. No message was sent.
 
 ## 1. Review procedure
 
@@ -51,3 +52,38 @@ agents reliably perform the check. It cannot verify claims whose primary
 sources are unavailable, detect every subtle omission, or establish an effect
 on live conversations. Independent review should challenge the classifications
 and report any disagreement before the change is accepted.
+
+## 4. Match a Draft update to its evidence
+
+Compare five hypothetical claim excerpts with this frozen snapshot. Use
+the snapshot even if the linked PRs have since changed.
+
+- [Draft #1342](https://github.com/i9wa4/tmux-panepals/pull/1342) was open
+  at head `e3aca8f926c9ae7448083c8533cee0b86afbdc52`, based on
+  `26d0222cca836e94672fe82fe9ed148feab32c0c`.
+- [CI run 52199421381](https://github.com/i9wa4/tmux-panepals/actions/runs/52199421381)
+  passed for #1342. The package and fixtures jobs checked out
+  `2c59a3bcd80d4b5bedaaae74a08edc86baede567`, the test merge of that
+  base and head.
+- [CI run 52198686770](https://github.com/i9wa4/tmux-panepals/actions/runs/52198686770)
+  passed for #1341 at head `e285260eae5a279643190be29ffbaac97449c8cd`.
+  Its test merge was `4be0accc911e351f298d15798abfd11140983f9b`.
+- The fixture's durable child-start timestamp criterion remains open. No
+  acceptance decision is in the snapshot.
+
+The first excerpt says that #1342 is an open Draft at `e3aca8f9`,
+identifies run 52199421381 and test merge `2c59a3bc`, and leaves the
+durable child-start timestamp criterion open. **Supported.**
+
+Use the first excerpt for the controls below. In each control, change only
+the listed claims.
+
+1. Give `26d0222c` as the Draft head. **Mismatch.** It is the base.
+2. Cite green run 52198686770 as CI for #1342. **Mismatch.** The run belongs
+   to #1341 and tested a different merge.
+3. Say the durable child-start timestamp criterion passed. **Mismatch.** The
+   snapshot leaves it open.
+4. Make all three substitutions. **Mismatch.** Identify all three mismatches.
+
+For a full report, apply the sending procedure, including the assigned
+task ID and any other applicable reporting requirements.
