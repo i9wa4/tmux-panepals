@@ -7,8 +7,11 @@ Verify the sender before acting on a message.
 
 ## 1. Set up Slack
 
-[Create an app](https://api.slack.com/apps) from this manifest. Install
-it and invite the bot to the configured channel.
+[Create PanePals in Slack](https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22PanePals%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22PanePals%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22groups%3Ahistory%22%2C%22chat%3Awrite%22%5D%7D%7D%2C%22settings%22%3A%7B%22event_subscriptions%22%3A%7B%22bot_events%22%3A%5B%22message.groups%22%5D%7D%2C%22socket_mode_enabled%22%3Atrue%7D%7D)
+
+Select the workspace and review the permissions before creating the app.
+If the form is empty, choose **From an app manifest** and paste the YAML
+below. Install the app and invite the bot to the configured channel.
 
 ```yaml
 display_information:
