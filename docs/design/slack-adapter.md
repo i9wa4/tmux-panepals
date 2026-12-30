@@ -1,6 +1,6 @@
 # Slack adapter design
 
-[Setup](../slack.md) covers permissions and startup. This document explains
+[Setup](../setup/slack.md) covers permissions and startup. This document explains
 which work survives a restart and what costs memory. The public entry point
 is `panepals adapter slack`. Agent commands and routing stay unchanged.
 

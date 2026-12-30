@@ -64,7 +64,7 @@ Optional [`launch-agents`](help/launching.md) creates one declared team and
 exits. Each role runs its first command in an interactive shell. When the agent
 exits, the prompt remains available in the same pane. The launcher sends no
 initial role message and runs no supervisor. Start the optional Slack connection
-in another pane with `panepals adapter slack`. See [setup](docs/slack.md).
+in another pane with `panepals adapter slack`. See [setup](docs/setup/slack.md).
 
 ```mermaid
 ---

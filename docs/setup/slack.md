@@ -63,7 +63,7 @@ Keep tokens out of Git and Slack messages.
 
 ## 3. Start the adapter and verify delivery
 
-Check the [external mailbox configuration](../help/external.md) in
+Check the [external mailbox configuration](../../help/external.md) in
 `panepals.md`. Open a separate pane in the same tmux session as the
 interface node. Stop any other listener using this app. Slack distributes
 events across [open connections](https://docs.slack.dev/apis/events-api/using-socket-mode/).
@@ -86,4 +86,4 @@ Verify the sender before acting on a message.
 
 History can recover unedited top-level posts. Thread replies require a
 live connection. The adapter skips its own posts, edits, deletions, empty
-text and messages over 32 KiB. See [delivery and recovery](design/slack-adapter.md).
+text and messages over 32 KiB. See [delivery and recovery](../design/slack-adapter.md).
