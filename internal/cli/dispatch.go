@@ -78,6 +78,8 @@ func Dispatch(command string, args []string, h Handlers) Result {
 	case "send-heredoc":
 		handler = h.SendHeredoc
 
+	case "adapter":
+		handler = runAdapter
 	case "external":
 		handler = h.External
 	case "version":

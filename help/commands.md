@@ -15,7 +15,8 @@ Mermaid. Refresh alone reports collection JSON. pop claims one message. Use send
 --to
 <node|session:node|claimed-id> --body-file <absolute path>.
 
-The external command exchanges one batch. See `panepals help external`.
+`adapter slack` runs the session Slack connection. `external` accepts local
+stdin. See `panepals help external`.
 
 execute --reason <why> requires --body-file <absolute path>. Use approve or
 decline with --to `<claimed-execution-id>` and --reason <why> for execution

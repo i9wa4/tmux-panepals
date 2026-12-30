@@ -35,11 +35,11 @@ func readOutbox(t *testing.T, b ExternalBinding, id string) string {
 func TestRemoteSendStartsFreshExchangeWithBodyOnlyOutbox(t *testing.T) {
 	ctx := context.Background()
 	m, rt, b := externalFixture(t)
-	first, err := m.SendRemote(ctx, rt, b, "", "hello\nthere\n")
+	first, err := m.SendRemote(ctx, rt, b, "hello\nthere\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := m.SendRemote(ctx, rt, b, "", "hello\nthere\n")
+	second, err := m.SendRemote(ctx, rt, b, "hello\nthere\n")
 	if err != nil || second.ID == first.ID {
 		t.Fatalf("equal bodies must be independent messages: %v", err)
 	}
@@ -98,7 +98,7 @@ func TestRemoteConversationNeverClosesOrSupersedesReports(t *testing.T) {
 	if _, err := m.ReportExternal(ctx, rt, b, claim.Message.ID, "pending", scope, "Need a decision"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SendRemote(ctx, rt, b, "", "unrelated chat\n"); err != nil {
+	if _, err := m.SendRemote(ctx, rt, b, "unrelated chat\n"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.ReplyRemote(ctx, rt, b, claim.Message.ID, "chat reply\n"); err != nil {
@@ -128,7 +128,7 @@ func TestRemoteCrashBeforeOutboxIsRecoveredByCatchUp(t *testing.T) {
 		}
 		return nil
 	}
-	msg, err := m.SendRemote(ctx, rt, b, "", "lost?\n")
+	msg, err := m.SendRemote(ctx, rt, b, "lost?\n")
 	if err == nil || msg.ID == "" {
 		t.Fatal("fault not exercised")
 	}
@@ -149,12 +149,12 @@ func TestRemoteIsVisibleOnlyToTheVerifiedInterface(t *testing.T) {
 	m, rt, b := externalFixture(t)
 	other := b
 	other.Node = "child"
-	if _, err := m.SendRemote(ctx, rt, other, "", "x"); err == nil {
+	if _, err := m.SendRemote(ctx, rt, other, "x"); err == nil {
 		t.Fatal("non-interface node reached remote")
 	}
 	wrongSession := b
 	wrongSession.Session = "other"
-	if _, err := m.SendRemote(ctx, rt, wrongSession, "", "x"); err == nil {
+	if _, err := m.SendRemote(ctx, rt, wrongSession, "x"); err == nil {
 		t.Fatal("foreign session reached remote")
 	}
 	if _, err := m.ReplyRemote(ctx, rt, b, "m-20000101T000000.000000000Z-AAAAAA", "x"); err == nil {
@@ -174,7 +174,7 @@ func TestExternalReportsIgnoreConfiguredSenderWithoutSentArchive(t *testing.T) {
 	if got := remoteReports(t, m, rt, b); len(got) != 0 {
 		t.Fatalf("absent sender contributed reports: %+v", got)
 	}
-	if _, err := m.SendRemote(context.Background(), rt, b, "", "interface message"); err != nil {
+	if _, err := m.SendRemote(context.Background(), rt, b, "interface message"); err != nil {
 		t.Fatal(err)
 	}
 	if got := remoteReports(t, m, rt, b); len(got) != 1 {
@@ -201,7 +201,7 @@ func TestSlackClaimReplyAndFreshSend(t *testing.T) {
 	if _, err := m.ReplyRemote(ctx, rt, b, msg.ID, "reply"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.SendRemoteReserved(ctx, rt, b, func() (string, error) { return "", nil }, "fresh"); err != nil {
+	if _, err := m.SendRemote(ctx, rt, b, "fresh"); err != nil {
 		t.Fatal(err)
 	}
 	reports, err := m.ExternalReports(ctx, rt, b)

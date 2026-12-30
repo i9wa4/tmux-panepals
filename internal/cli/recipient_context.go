@@ -120,7 +120,7 @@ func (c *workspaceCommand) prepareRecipientContext(ctx context.Context, recipien
 			path = ""
 		}
 		if topology.InterfaceNode != "" && msg.To == topology.InterfaceNode {
-			if dest, e := workspace.ExternalDestination(externalDirectory(c.mail.Store.StateRoot), recipientSnapshot.Root, name, msg.To); e == nil && dest != "" {
+			if dest, e := workspace.ExternalDestination(workspace.AdapterRoot(c.mail.Store.StateRoot, name), recipientSnapshot.Root, name, msg.To); e == nil && dest != "" {
 				externalLabel = "external contact"
 			}
 		}

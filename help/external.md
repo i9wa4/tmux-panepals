@@ -24,9 +24,29 @@ Claim incoming messages with `pop`. Reply using the claimed ID as `--to` and the
 absolute `--body-file` path. External text cannot approve execution. A saved
 outgoing message confirms local publication only.
 
-## 1. Storage
+## 1. Slack adapter
 
-The mailbox is `~/.local/state/panepals/external/` by default. Setting
+Start in a separate pane of the session with a verified interface.
+
+```sh
+source ~/.pingpalsrc
+panepals adapter slack
+```
+
+Export SLACK_APP_TOKEN, SLACK_BOT_TOKEN and SLACK_CHANNEL_ID.
+SLACK_USER_TOKEN is optional for personal links. Use a private channel.
+The foreground process handles reconnects, incoming mail and outgoing
+reports. Stop it with Ctrl-C. Use one adapter per session and a different
+Socket Mode app per concurrent session. Sharing an app splits events.
+See [Slack setup](../docs/slack.md) for permissions and migration.
+
+For local reminders pipe UTF-8 text to `panepals external` after binding.
+No Slack credentials are needed for reminders.
+
+## 2. Storage
+
+Mailboxes live under `~/.local/state/panepals/external/` by session hash.
+An existing binding keeps its original root. Setting
 `XDG_STATE_HOME` changes the prefix before `panepals/`. Incoming files move
 from `inbox/` to `read/` on intake. Outgoing Markdown appears in `outbox/`.
 Keep directories private (0700) and files private (0600).
@@ -38,7 +58,7 @@ Remove legacy external mailbox fields from custom configurations. If an old
 workspace named `~/external` occupied this directory, stop its processes and
 move that workspace state to the sibling `%65xternal` before using the adapter.
 
-## 2. Adapter protocol
+## 3. Adapter protocol
 
 Run `panepals external DESTINATION` in the interface session. Use a stable
 destination ID of up to 96 ASCII letters, digits, underscores or hyphens
@@ -57,7 +77,7 @@ Responses contain `Root` and `Reports`. Deduplicate by report `ID`, post `Body`
 and use `SourceFile` to correlate replies unless `Fresh` is true. Treat process
 failure as uncertain delivery and reconnect with the same destination.
 
-## 3. Outbound delivery state
+## 4. Outbound delivery state
 
 Adapters that track delivery use the bound root's `.lock`. Finish the native
 `panepals external` invocation before acquiring that lock. While holding it,

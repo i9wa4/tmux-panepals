@@ -145,6 +145,9 @@ func noticeSource(s Snapshot, m Message) bool {
 }
 
 func (b ExternalBinding) verify(rt ExternalRuntime, s Snapshot) error {
+	if b.GitHub {
+		return errors.New("retired Issue binding")
+	}
 	if b.Root == "" || b.Workspace != s.Root || b.Node != s.Caller.Role || b.Session != rt.Name() {
 		return errors.New("external binding does not match the current interface runtime")
 	}
@@ -250,50 +253,16 @@ func decisionFilename(id, scope, choice string) string {
 	return "answer--" + id + "--" + scope + "--" + choice + ".md"
 }
 
-func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, parentIssue, replySource string, reports []Message) (Message, error) {
+func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []Message) (Message, error) {
 	identity, err := newAvailableMailIdentity(ws)
 	if err != nil {
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Destination: b.Destination, GitHub: b.GitHub, ParentIssue: parentIssue}
-	to := b.Node
-	if replySource != "" {
-		if !b.GitHub || parentIssue == "" {
-			return Message{}, errors.New("GitHub reply has no Issue attribution")
-		}
-		matched := false
-		for _, report := range reports {
-			if report.ID != replySource || report.External == nil || report.External.Binding != b.key() || report.External.Direction != "out" {
-				continue
-			}
-			if report.External.FreshIssue != parentIssue && report.External.ParentIssue != parentIssue {
-				return Message{}, errors.New("GitHub reply source belongs to another Issue")
-			}
-			allowed := report.From == b.Node
-			for _, role := range b.Senders {
-				allowed = allowed || role == report.From
-			}
-			live := report.From == b.Node
-			for _, binding := range s.Bindings {
-				live = live || binding.Role == report.From
-			}
-			if !allowed || !live {
-				return Message{}, errors.New("GitHub reply source role is no longer authorized in this session")
-			}
-			to, matched = report.From, true
-			break
-		}
-		if !matched {
-			return Message{}, errors.New("GitHub reply has no confirmed native source")
-		}
-	}
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Destination: b.Destination}
 	if strings.HasPrefix(name, "answer--") {
 		if b.Destination != "" {
 			return Message{}, errors.New("cannot accept decisions via external mail")
-		}
-		if b.GitHub {
-			return Message{}, errors.New("GitHub mail cannot carry a decision")
 		}
 		parts := strings.Split(strings.TrimSuffix(name, ".md"), "--")
 		if len(parts) != 4 || !messageID(parts[1]) || !hashString(parts[2]) || (parts[3] != "approve" && parts[3] != "decline") {
@@ -314,7 +283,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body, paren
 		}
 		x.ExchangeID, x.DecisionID, x.Scope, x.Choice = decision.External.ExchangeID, decision.ID, parts[2], parts[3]
 	}
-	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5, External: x}, nil
+	return Message{ID: id, From: externalRole(b.key()), To: b.Node, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5, External: x}, nil
 }
 
 // channelInputNames validates the complete channel box before intake effects.
@@ -561,15 +530,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					if len(raw) > 32*1024 {
 						return errors.New("external input exceeds 32768 bytes")
 					}
-					parentIssue, err := externalInputIssue(root, b, name)
-					if err != nil {
-						return err
-					}
-					replySource, err := externalReplySource(root, b, name)
-					if err != nil {
-						return err
-					}
-					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), parentIssue, replySource, reports, acceptedByName, source.fresh)
+					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, source.fresh)
 					if err != nil {
 						return err
 					}
@@ -686,7 +647,7 @@ func walkExternalSummaryBox(ctx context.Context, ws *os.Root, role, box string, 
 	return visitErr
 }
 
-func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b ExternalBinding, name, body, parentIssue, replySource string, reports []Message, accepted map[string]externalInputFact, published bool) (Message, error) {
+func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b ExternalBinding, name, body string, reports []Message, accepted map[string]externalInputFact, published bool) (Message, error) {
 	if fact, found := accepted[strings.ToLower(name)]; found {
 		if fact.Filename != name || fact.BodyDigest != sha256.Sum256([]byte(body)) {
 			return Message{}, errors.New("external identity reused with changed payload")
@@ -702,7 +663,7 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 		if readErr != nil {
 			return Message{}, readErr
 		}
-		if prior.ID != fact.ID || prior.External == nil || prior.External.Binding != b.key() || prior.External.Direction != "in" || prior.External.Filename != name || prior.External.ParentIssue != parentIssue || prior.Body != body {
+		if prior.ID != fact.ID || prior.External == nil || prior.External.Binding != b.key() || prior.External.Direction != "in" || prior.External.Filename != name || prior.External.ParentIssue != "" || prior.Body != body {
 			return Message{}, errors.New("external identity reused with changed payload")
 		}
 		return prior, nil
@@ -710,7 +671,7 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 	if !published {
 		return Message{}, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
 	}
-	msg, err := externalInput(ws, s, b, name, body, parentIssue, replySource, reports)
+	msg, err := externalInput(ws, b, name, body, reports)
 	if err != nil {
 		return Message{}, err
 	}
@@ -950,7 +911,7 @@ func externalTerminalReferences(ctx context.Context, ws *os.Root, b ExternalBind
 }
 
 func (m Mail) separateExternalRoot(b ExternalBinding) error {
-	if b.Destination != "" && b.Root == filepath.Join(m.Store.StateRoot, "external") {
+	if b.Destination != "" && (b.Root == filepath.Join(m.Store.StateRoot, "external") || b.Root == AdapterRoot(m.Store.StateRoot, b.Session)) {
 		return nil
 	}
 	for _, pair := range [][2]string{{m.Store.StateRoot, b.Root}, {b.Root, m.Store.StateRoot}} {
@@ -963,4 +924,18 @@ func (m Mail) separateExternalRoot(b ExternalBinding) error {
 		}
 	}
 	return nil
+}
+
+// AdapterRoot preserves the original binding's identity and receipts.
+// New sessions have independent destinations beneath the reserved root.
+func AdapterRoot(state, session string) string {
+	root := filepath.Join(state, "external")
+	if dir, err := os.OpenRoot(root); err == nil {
+		defer func() { _ = dir.Close() }()
+		var b ExternalBinding
+		if readJSON(dir, "binding.json", &b) == nil && b.Session == session {
+			return root
+		}
+	}
+	return filepath.Join(root, externalHash(session))
 }

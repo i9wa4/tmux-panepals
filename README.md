@@ -63,8 +63,8 @@ Transport uses native tmux panes and ordinary files, without model APIs.
 Optional [`launch-agents`](help/launching.md) creates one declared team and
 exits. Each role runs its first command in an interactive shell. When the agent
 exits, the prompt remains available in the same pane. The launcher sends no
-initial role message and runs no supervisor. External services own their
-adapter and activation.
+initial role message and runs no supervisor. Start the optional Slack connection
+in another pane with `panepals adapter slack`. See [setup](docs/slack.md).
 
 ```mermaid
 ---
