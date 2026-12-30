@@ -89,7 +89,7 @@ func renderSavedStatus(args []string, graph bool) error {
 		return errors.Join(refreshErr, err)
 	}
 	if graph {
-		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot))
+		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot, time.Now().UTC()))
 	}
 	return errors.Join(refreshErr, writeStatusOneline(snapshot))
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
@@ -20,11 +21,15 @@ func TestGraphOutputEscapesLabels(t *testing.T) {
 		ClassDefs: []string{"classDef team fill:#abc"},
 		Nodes:     []workspace.GraphNode{{Session: "$1", Role: "role", Classes: []string{"team"}, Reason: "new pane"}},
 	}}
-	if err := writeStatusGraph(&b, s); err != nil {
+	s.Sessions[0].Windows = []workspace.StatusWindow{{Panes: []workspace.StatusPane{{ID: "%12", RoleOption: "role"}, {ID: "%13", Title: "shell"}}}}
+	s.Graph.Nodes[0].Pane = "%12"
+	s.Graph.Nodes = append(s.Graph.Nodes, workspace.GraphNode{Role: "owner", Session: "$1"})
+	s.Graph.Links = []workspace.GraphLink{{From: 0, To: 1}}
+	if err := writeStatusGraph(&b, s, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"graph LR", "coverage partial", "as_of old", "classDef team fill:#abc", "class n0 team", "unverified: new pane"} {
-		if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "\nclick") {
+	for _, want := range []string{"graph LR", "coverage partial", "as_of old", "classDef team fill:#abc", "class p12 team", "? %12 role ?"} {
+		if !strings.Contains(b.String(), want) || strings.Contains(b.String(), "\nclick") || strings.Contains(b.String(), "owner") || strings.Contains(b.String(), "%13") {
 			t.Fatal(b.String())
 		}
 	}
@@ -87,6 +92,40 @@ func TestStatusGraphCLI(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	run("--graph", "graph LR\n    observation[\"as_of "+stamp+" / coverage partial", false, false)
+	run("--graph", "graph LR\n    %% as_of "+stamp+" / coverage partial", false, false)
 	run("--oneline", "[9]\n", false, true)
+}
+
+func TestGraphAgeAndMail(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		age  time.Duration
+		want string
+	}{
+		{35 * time.Second, "35s"},
+		{time.Minute, "1m"},
+		{32 * time.Minute, "32m"},
+		{2 * time.Hour, "2h"},
+		{135 * time.Minute, "2h15m"},
+		{1840 * time.Minute, "30h40m"},
+	} {
+		if got := graphAge(tc.age); got != tc.want {
+			t.Fatal(got, tc.want)
+		}
+	}
+	a := glyphNode(1, 0, 0, now, 135*time.Minute)
+	b := glyphNode(0, 0, 1, now, 32*time.Minute)
+	panes := []workspace.StatusPane{{ID: "%68", RoleOption: "worker", Status: &a}, {ID: "%69", RoleOption: "worker", Status: &b}}
+	nodes := []workspace.GraphNode{{Session: "$11", Pane: "%68", Role: "worker"}, {Session: "$11", Pane: "%69", Role: "worker"}}
+	s := workspace.ServerStatus{Graph: &workspace.StatusGraph{Nodes: nodes, Links: []workspace.GraphLink{{From: 0, To: 1, Kind: "parent"}}}}
+	s.Sessions = []workspace.StatusSession{{ID: "$11", Windows: []workspace.StatusWindow{{Panes: panes}}}}
+	var out bytes.Buffer
+	if err := writeStatusGraph(&out, s, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"🟥 %68 worker 2h15m", "❤️ %69 worker 32m", "p68 -.> p69"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
+		}
+	}
 }

@@ -128,41 +128,39 @@ old or partial data) exits zero. Without usable data, graph output is empty,
 oneline prints `?`, and both exit nonzero. Refresh a pre-graph cache before
 requesting Mermaid.
 
-The graph is bare Mermaid. Each session gets a subgraph. The observation
-shows saved UTC time and collection coverage. Solid edges join observed
-bindings. Parent arrows point to the nearest child. Dotted links explain
-uncertainty. An external endpoint has no native attestation. A complete
-capture does not mean every configured role is running. Always verify
-destinations again when sending.
+The graph is bare Mermaid. Each subgraph groups live panes with an explicit
+`@panepals_role` by session. Absent roles and external endpoints stay in
+JSON. A comment records the saved UTC observation time and coverage.
 
-Example with the built-in configuration and all local roles present:
+Each label uses the oneline mail glyph, pane ID, role and time since the
+last observed screen change. Durations use seconds below a minute, minutes
+below an hour and hours with optional minutes thereafter (even `30h40m`).
+A stale capture or unknown change time gives `?`. Screen changes do not
+prove task progress. Solid lines represent verified bindings. Arrows run
+from parent to child. Dotted links have reasons in JSON. A line describes
+a route, not the destination of an outstanding message.
+
+Example with six active roles from the built-in configuration:
 
 ```mermaid
 graph LR
-    observation["as_of 2026-12-30T00:00:00Z / coverage complete"]
-    subgraph s0 ["$0 home"]
-        n0["agent / ~"]
-        n1["approver / ~"]
-        class n1 command_approver_node
-        n2["builder / ~"]
-        n3["builder-alt / ~"]
-        n4["coordinator / ~"]
-        class n4 interface_node
-        n5["messenger / ~"]
-        n6["review-lead / ~"]
-        n7["review-peer / ~"]
-        n8["owner / ~ / unverified: external endpoint not assessed"]
-        class n8 external_node
+    %% as_of 2026-12-30T00:00:00Z / coverage complete
+    subgraph s11 ["$11 home"]
+        p68["🟢 %68 coordinator 35s"]
+        class p68 interface_node
+        p69["🟥 %69 builder 32m"]
+        p70["❤️ %70 builder-alt 2h15m"]
+        p67["🟡 %67 approver 2m"]
+        class p67 command_approver_node
+        p71["🟠 %71 review-lead 8m"]
+        p72["🔴 %72 review-peer 30h40m"]
     end
-    n0 --- n4
-    n1 --- n4
-    n1 --- n2
-    n1 --- n3
-    n1 --- n7
-    n2 --- n4
-    n3 --- n4
-    n4 --- n5
-    n4 --- n6
-    n6 --- n7
-    n8 -.-|"configured unverified: external endpoint not assessed"| n4
+    p67 --- p68
+    p67 --- p69
+    p67 --- p70
+    p67 --- p72
+    p69 --- p68
+    p70 --- p68
+    p68 --- p71
+    p71 --- p72
 ```
