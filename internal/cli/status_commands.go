@@ -84,7 +84,7 @@ func renderSavedStatus(args []string, graph bool) error {
 	}
 	if err != nil {
 		if !graph {
-			fmt.Fprintln(os.Stdout, "?")
+			_, _ = fmt.Fprintln(os.Stdout, "?")
 		}
 		return errors.Join(refreshErr, err)
 	}

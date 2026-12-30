@@ -82,3 +82,44 @@ func TestStatusGraphPublishedWithRegisteredScope(t *testing.T) {
 		t.Fatal(s.Graph)
 	}
 }
+
+// Session IDs can have gaps, the home session may be the newest, and
+// a team can sit several directories below its nearest active ancestor.
+func TestStatusGraphSparseSessions(t *testing.T) {
+	roles := []string{"coordinator", "builder", "builder-alt", "approver", "review-lead", "review-peer"}
+	scope := &StatusScope{Interface: "coordinator", Fingerprint: "shared"}
+	var g StatusGraph
+	var interfaces []graphInterface
+	for _, team := range []struct{ session, root string }{
+		{"$2", "~/ghq/host/org-b"},
+		{"$3", "~/ghq/host/org-a"},
+		{"$4", "~/ghq/host/org-a/one"},
+		{"$5", "~/ghq/host/org-a/two"},
+		{"$6", "~/ghq/host/org-a/three"},
+		{"$7", "~/ghq/host/org-a/four"},
+		{"$10", "~/backlog"},
+		{"$11", "~"},
+	} {
+		panes := []StatusPane{{Title: "shell"}}
+		for _, role := range roles {
+			panes = append(panes, StatusPane{RoleOption: role, Scope: scope})
+		}
+		if team.session == "$4" {
+			panes[1], panes[2] = panes[2], panes[1]
+		}
+		id := g.addGroup(team.session, team.root, panes, scope, roles)
+		interfaces = append(interfaces, graphInterface{id, scope})
+	}
+	g.connect(interfaces)
+	want := map[string]string{"$2": "$11", "$3": "$11", "$10": "$11", "$4": "$3", "$5": "$3", "$6": "$3", "$7": "$3"}
+	for _, link := range g.Links {
+		a, b := g.Nodes[link.From], g.Nodes[link.To]
+		if !link.Verified || a.Role != "coordinator" || b.Role != "coordinator" || want[b.Session] != a.Session {
+			t.Fatal(a, b, link)
+		}
+		delete(want, b.Session)
+	}
+	if len(g.Nodes) != 48 || len(want) != 0 {
+		t.Fatal(len(g.Nodes), want)
+	}
+}
