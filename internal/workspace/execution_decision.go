@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 func decodeExecutionRequest(msg Message) (ApprovalRequest, error) {
@@ -196,6 +198,129 @@ func (m Mail) executionWaiter(ctx context.Context, rt Runtime, request Message) 
 		})
 	})
 	return held, err
+}
+
+// retireExecutionWaiter is best effort after the terminal audit is durable.
+// The caller keeps the original requester descriptor locked through the
+// verified removal and directory sync. A failed sync never recreates a name.
+func (m Mail) retireExecutionWaiter(ctx context.Context, rt Runtime, owner *os.File, request, reply Message, result ExecutionResult) error {
+	if ctx.Err() != nil || result.Version != 2 || result.Executed == nil {
+		return ErrUnknown
+	}
+	switch result.Status {
+	case "executed", "exited":
+		if !*result.Executed || result.ExitStatus == nil || result.ApprovalDecision != "approved" {
+			return ErrUnknown
+		}
+	case "rejected":
+		if *result.Executed || result.ExitStatus != nil || result.ApprovalDecision != "rejected" {
+			return ErrUnknown
+		}
+	default:
+		return ErrUnknown
+	}
+	payload, err := decodeExecutionRequest(request)
+	if err != nil || payload.OperationID != result.OperationID || request.ID != result.RequestID ||
+		request.From != result.Requester || request.To != result.Reviewer || reply.ID != result.ReplyID ||
+		reply.From != result.Reviewer || reply.To != result.Requester || reply.Kind != "execution-decision" ||
+		!exactAnswer(request, reply) {
+		return ErrUnknown
+	}
+	decision, err := decodeDecision(reply.Body)
+	if err != nil || decision.Version != 2 || decision.OperationID != result.OperationID ||
+		decision.Command != payload.Command || decision.Decision != result.ApprovalDecision {
+		return ErrUnknown
+	}
+	ownerInfo, err := owner.Stat()
+	if err != nil || !privateInfo(ownerInfo, false) {
+		return ErrUnknown
+	}
+	ownerStat, ok := ownerInfo.Sys().(*syscall.Stat_t)
+	if !ok || int(ownerStat.Uid) != os.Getuid() || ownerStat.Nlink != 1 {
+		return ErrUnknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	retire := func(ws *os.Root, s Snapshot) error {
+		if s.Caller.Role != result.Requester {
+			return ErrUnknown
+		}
+		dir, err := waiterDir(ws, s.Caller.Role, false)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = dir.Close() }()
+		name := request.ID + ".json"
+		probe, err := dir.OpenFile(name, os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = probe.Close() }()
+		current, err := probe.Stat()
+		if err != nil || !privateInfo(current, false) || !os.SameFile(ownerInfo, current) ||
+			!errors.Is(syscall.Flock(int(probe.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK) {
+			return ErrUnknown
+		}
+		var record executionWaitRecord
+		if readJSON(dir, name, &record) != nil || record.Version != 1 || record.Requester != s.Caller {
+			return ErrUnknown
+		}
+		wantRequest, err := json.Marshal(request)
+		if err != nil {
+			return err
+		}
+		savedRequest, err := json.Marshal(record.Request)
+		if err != nil || !bytes.Equal(wantRequest, savedRequest) {
+			return ErrUnknown
+		}
+		read, err := openOwnBox(ws, result.Requester, "read")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = read.Close() }()
+		archived, err := readMessage(read, reply.ID+".md")
+		var receipt ClaimReceipt
+		if err != nil || !sameMessage(archived, reply) || readJSON(read, reply.ID+".pop.json", &receipt) != nil ||
+			receipt.Version != 1 || receipt.ID != reply.ID || receipt.Role != result.Requester {
+			return ErrUnknown
+		}
+		box, err := executionBox(ws, s.Caller.Role)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = box.Close() }()
+		var saved ExecutionResult
+		if err := readJSON(box, result.OperationID+".json", &saved); err != nil {
+			return err
+		}
+		wantAudit, err := json.Marshal(result)
+		if err != nil {
+			return err
+		}
+		savedAudit, err := json.Marshal(saved)
+		if err != nil || !bytes.Equal(wantAudit, savedAudit) {
+			return ErrUnknown
+		}
+		atPath, err := dir.Lstat(name)
+		if err != nil || !os.SameFile(current, atPath) || !privateInfo(atPath, false) || ctx.Err() != nil {
+			return ErrUnknown
+		}
+		if err := dir.Remove(name); err != nil {
+			return err
+		}
+		return syncDirectory(dir)
+	}
+	// The callback outcome is final, even if it reports ErrBusy.
+	var retirementErr error
+	if err := retryNoticeAdmission(ctx, func() error {
+		return m.Store.WithVerified(ctx, rt, func(ws *os.Root, s Snapshot) error {
+			retirementErr = retire(ws, s)
+			return nil
+		})
+	}); err != nil {
+		return err
+	}
+	return retirementErr
 }
 
 // WaitingExecutionReply is read only. A matching record alone is insufficient:

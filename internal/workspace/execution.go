@@ -363,6 +363,8 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 		}
 	}
 	var audit Runtime
+	var exactDecision *Message
+	terminalAuditSaved := false
 	dispatched := false
 	fail := func(status string, err error) (ExecutionResult, error) {
 		result.Status = status
@@ -373,6 +375,8 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 		if audit != nil {
 			if saveErr := e.saveTerminal(ctx, audit, result, !dispatched); saveErr != nil {
 				result.Reason = strings.TrimSpace(result.Reason + " audit terminal unavailable: " + saveErr.Error())
+			} else {
+				terminalAuditSaved = true
 			}
 		}
 		return result, err
@@ -459,7 +463,12 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 			if err != nil {
 				return fail("unavailable", err)
 			}
-			defer func() { _ = waiter.Close() }()
+			defer func() {
+				defer func() { _ = waiter.Close() }()
+				if terminalAuditSaved && exactDecision != nil {
+					_ = e.Mail.retireExecutionWaiter(ctx, pinned, waiter, req, *exactDecision, result)
+				}
+			}()
 			if e.Stderr != nil {
 				_, _ = io.WriteString(e.Stderr, "Waiting for execution approval (up to 300 seconds).\n")
 			}
@@ -489,6 +498,7 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 				return fail("unavailable", err)
 			}
 			if answer != nil {
+				exactDecision = answer
 				result.ReplyID = answer.ID
 				approvalSpan.End(decision)
 				result.ApprovalDecision = decision
@@ -589,6 +599,8 @@ func (e Executor) Execute(ctx context.Context, rt Runtime, command string) (Exec
 	// Audit failure cannot turn an executed command into a retryable approval.
 	if saveErr := e.saveTerminal(ctx, pinned, result, false); saveErr != nil {
 		result.Reason = strings.TrimSpace(result.Reason + " audit completion unavailable: " + saveErr.Error())
+	} else {
+		terminalAuditSaved = true
 	}
 	return result, runErr
 }
