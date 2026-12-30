@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -79,7 +80,14 @@ func Lock(dir string) (*os.File, error) {
 	return f, nil
 }
 
-func Slack(ctx context.Context, dir string, bind func(string) Exchange) error {
+func Slack(ctx context.Context, dir string, bind func(string, func(string) bool) Exchange) error {
+	// Keep the runtime scavenger responsive to bursts without overriding
+	// a tighter operator limit. This is a soft Go memory budget, not an RSS cap.
+	previous := debug.SetMemoryLimit(-1)
+	if previous > 32<<20 {
+		debug.SetMemoryLimit(32 << 20)
+		defer debug.SetMemoryLimit(previous)
+	}
 	app, user := os.Getenv("SLACK_APP_TOKEN"), os.Getenv("SLACK_USER_TOKEN")
 	if app == "" {
 		return errors.New("set SLACK_APP_TOKEN")
@@ -92,7 +100,7 @@ func Slack(ctx context.Context, dir string, bind func(string) Exchange) error {
 	if err != nil {
 		return err
 	}
-	s.exchange = bind(s.team + "-" + s.channel)
+	s.exchange = bind(s.team+"-"+s.channel, func(name string) bool { return s.thread(name) != "" })
 	if _, err = s.exchange(ctx, "", nil); err != nil {
 		return err
 	}

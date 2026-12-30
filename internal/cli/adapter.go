@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -49,30 +50,62 @@ func runAdapter(args []string) error {
 	}
 	defer func() { _ = lock.Close() }()
 	// Pin the original session but rediscover the interface after pane replacement.
-	return adapter.Slack(ctx, filepath.Join(root, "queue"), func(destination string) adapter.Exchange {
+	original := g.b
+	return adapter.Slack(ctx, filepath.Join(root, "queue"), func(destination string, route func(string) bool) adapter.Exchange {
+		var nextRecovery time.Time
+		var last [2]time.Time
+		var active bool
+		var pending = true
 		return func(parent context.Context, name string, body []byte) (adapter.Batch, error) {
 			ctx, stop := context.WithTimeout(parent, 40*time.Second)
 			defer stop()
 			var batch adapter.Batch
+			stamp, ok := mailStamp(root)
+			if name == "" && !pending && ok && stamp == last && time.Now().Before(nextRecovery) {
+				if active {
+					debug.FreeOSMemory()
+					active = false
+				}
+				return batch, nil
+			}
+			active = true
 			live, err := externalInterface(ctx, source)
 			if err != nil {
 				return batch, err
 			}
-			if live.b.Session != g.b.Session || live.b.Workspace != g.b.Workspace || live.b.Node != g.b.Node {
+			if live.b.Session != original.Session || live.b.Workspace != original.Workspace || live.b.Node != original.Node {
 				return batch, errors.New("adapter session, workspace or interface changed")
 			}
 			live.b.Root = root
 			live.b.Destination = destination
+			pending = true
 			if name != "" {
 				_, err = live.c.mail.DeliverExternalInput(ctx, live.rt, live.b, name, body)
 				return batch, err
 			}
-			if err = live.Intake(ctx); err != nil {
+			if err = live.c.prepareRecipientContext(ctx, live.c.topology.InterfaceNode, false); err != nil {
 				return batch, err
 			}
-			batch.Root = root
-			batch.Reports, err = live.c.mail.ExternalReports(ctx, live.rt, live.b)
-			return batch, err
+			result, err := live.c.mail.SyncAdapter(ctx, live.rt, live.b, route)
+			if err != nil {
+				return batch, err
+			}
+			last = stamp
+			pending = result.More || len(result.Reports) > 0
+			nextRecovery = time.Now().Add(10 * time.Minute)
+			return adapter.Batch{Root: root, Reports: result.Reports}, nil
 		}
 	})
+}
+
+// Capture before scanning so concurrent publications wake the next pass.
+func mailStamp(root string) (stamp [2]time.Time, ok bool) {
+	for i, box := range []string{"inbox", "outbox"} {
+		info, err := os.Stat(filepath.Join(root, box))
+		if err != nil {
+			return stamp, false
+		}
+		stamp[i] = info.ModTime()
+	}
+	return stamp, true
 }

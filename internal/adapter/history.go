@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ type history struct {
 	Oldest, Upper, Latest string
 	Next                  int64
 	Complete              bool
-	Sent                  map[string]bool
+	Sent                  map[string]bool `json:"recent"`
 }
 
 func (s slackBridge) postTime(name string) string {
@@ -36,7 +37,7 @@ func stamp(us int64) string { return fmt.Sprintf("%d.%06d", us/1e6, us%1e6) }
 
 func loadHistory(queue string, started int64) (history, error) {
 	h := history{Sent: make(map[string]bool)}
-	data, err := os.ReadFile(filepath.Join(queue, ".history.json"))
+	file, err := os.Open(filepath.Join(queue, ".history.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		if started > 0 {
 			h.Oldest = stamp(started - time.Hour.Microseconds())
@@ -46,10 +47,21 @@ func loadHistory(queue string, started int64) (history, error) {
 	if err != nil {
 		return h, err
 	}
-	if err = json.Unmarshal(data, &h); err != nil || !slackTime.MatchString(h.Oldest) || h.Sent == nil {
+	defer func() { _ = file.Close() }()
+	if err = json.NewDecoder(file).Decode(&h); err != nil || !slackTime.MatchString(h.Oldest) || h.Sent == nil {
 		return h, errors.New("invalid Slack history checkpoint")
 	}
+	if len(h.Sent) > 256 {
+		h.Sent = make(map[string]bool)
+	}
 	return h, nil
+}
+
+func (h *history) remember(ts string) {
+	if len(h.Sent) >= 256 {
+		clear(h.Sent)
+	}
+	h.Sent[ts] = true
 }
 
 func (h history) save(queue string) error {
@@ -84,7 +96,7 @@ func (s slackBridge) catchUp(ctx context.Context, queue string, h *history) erro
 			return nil
 		}
 	}
-	q := url.Values{"channel": {s.channel}, "oldest": {h.Oldest}, "latest": {h.Latest}, "limit": {"100"}}
+	q := url.Values{"channel": {s.channel}, "oldest": {h.Oldest}, "latest": {h.Latest}, "limit": {"32"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://slack.com/api/conversations.history?"+q.Encode(), nil)
 	if err != nil {
 		return err
@@ -113,7 +125,7 @@ func (s slackBridge) catchUp(ctx context.Context, queue string, h *history) erro
 			Cursor string `json:"next_cursor"`
 		} `json:"response_metadata"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&page) != nil || !page.OK || page.Messages == nil {
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&page) != nil || !page.OK || page.Messages == nil {
 		return errors.New("calling Slack conversations.history failed")
 	}
 	oldest := h.Latest
@@ -141,22 +153,78 @@ func (s slackBridge) catchUp(ctx context.Context, queue string, h *history) erro
 		h.Latest = oldest
 		return h.save(queue)
 	}
-	entries, err := os.ReadDir(stage)
+	f, err := os.Open(stage)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if !e.Type().IsRegular() || s.postTime(e.Name()) == "" {
-			continue
-		}
-		path := filepath.Join(stage, e.Name())
-		if err = os.Link(path, filepath.Join(queue, e.Name())); err != nil && !errors.Is(err, os.ErrExist) {
+	defer func() { _ = f.Close() }()
+	for {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err = os.Remove(path); err != nil {
-			return err
+		entries, readErr := f.ReadDir(queueLimit)
+		for _, e := range entries {
+			name := e.Name()
+			if !e.Type().IsRegular() || s.postTime(name) == "" {
+				continue
+			}
+			path := filepath.Join(stage, name)
+			if err = os.Link(path, filepath.Join(queue, name)); err != nil && !errors.Is(err, os.ErrExist) {
+				return err
+			}
+			if err = os.Remove(path); err != nil {
+				return err
+			}
+		}
+		if errors.Is(readErr, io.EOF) {
+			break
+		}
+		if readErr != nil {
+			return readErr
 		}
 	}
 	h.Complete = true
 	return h.save(queue)
+}
+
+const queueLimit = 32
+
+// Keep the first page in filename order, independent of backlog size.
+func (s slackBridge) queuePage(ctx context.Context, dir string) ([]string, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var names []string
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		entries, err := f.ReadDir(queueLimit)
+		for _, e := range entries {
+			name := e.Name()
+			if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
+				continue
+			}
+			if s.thread(name) == "" && !localName.MatchString(name) {
+				continue
+			}
+			at, _ := slices.BinarySearch(names, name)
+			if at == queueLimit {
+				continue
+			}
+			if len(names) < queueLimit {
+				names = append(names, "")
+			}
+			copy(names[at+1:], names[at:])
+			names[at] = name
+		}
+		if errors.Is(err, io.EOF) {
+			return names, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 }

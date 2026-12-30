@@ -551,26 +551,23 @@ func (s slackBridge) sync(ctx context.Context, queue string) error {
 		return err
 	}
 	historyErr := s.catchUp(ctx, queue, &h)
-	entries, err := os.ReadDir(queue)
+	entries, err := s.queuePage(ctx, queue)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if !e.Type().IsRegular() || (s.thread(e.Name()) == "" && !localName.MatchString(e.Name())) {
-			continue
-		}
-		path := filepath.Join(queue, e.Name())
+	for _, name := range entries {
+		path := filepath.Join(queue, name)
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		ts := s.postTime(e.Name())
+		ts := s.postTime(name)
 		if ts == "" || !h.Sent[ts] {
-			if _, err = s.exchange(ctx, e.Name(), body); err != nil {
+			if _, err = s.exchange(ctx, name, body); err != nil {
 				return err
 			}
 			if ts != "" && s.bot != "" {
-				h.Sent[ts] = true
+				h.remember(ts)
 				if err = h.save(queue); err != nil {
 					return err
 				}
@@ -582,14 +579,6 @@ func (s slackBridge) sync(ctx context.Context, queue string) error {
 	}
 	if h.Complete {
 		h.Oldest, h.Upper, h.Latest, h.Complete = h.Upper, "", "", false
-		// Retain recent receipts for delayed socket redeliveries. Never
-		// discard a pending live post just because it predates the scan.
-		cutoff := min(h.Oldest, stamp(s.started-time.Hour.Microseconds()))
-		for ts := range h.Sent {
-			if ts < cutoff {
-				delete(h.Sent, ts)
-			}
-		}
 		if err = h.save(queue); err != nil {
 			return err
 		}

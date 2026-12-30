@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -177,10 +178,26 @@ type ExternalPending struct {
 	AnswerMessageID string `json:"answer_message_id,omitempty"`
 }
 type ExternalSync struct {
+	Reports   []ExternalReport  `json:"-"`
 	Accepted  []ExternalIntake  `json:"accepted"`
 	Published []string          `json:"published"`
 	Pending   []ExternalPending `json:"pending"`
 	More      bool              `json:"more"`
+}
+
+func (out *ExternalSync) keepReport(r ExternalReport) {
+	at := sort.Search(len(out.Reports), func(i int) bool {
+		other := out.Reports[i]
+		return other.CreatedAt.After(r.CreatedAt) || other.CreatedAt.Equal(r.CreatedAt) && other.ID >= r.ID
+	})
+	if at >= 16 {
+		return
+	}
+	if len(out.Reports) < 16 {
+		out.Reports = append(out.Reports, ExternalReport{})
+	}
+	copy(out.Reports[at+1:], out.Reports[at:])
+	out.Reports[at] = r
 }
 
 func externalReports(ctx context.Context, ws *os.Root, b ExternalBinding) ([]Message, error) {
@@ -381,6 +398,19 @@ func externalNoticeAttempted(ws *os.Root, id, recipient string) (bool, error) {
 // SyncExternal scans the channel with fixed directory batches. A producer invokes
 // it after atomic file publication and again on startup/reconnect.
 func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding) (ExternalSync, error) {
+	return m.syncExternal(ctx, rt, b, nil)
+}
+
+// SyncAdapter retains just one page of routable, outstanding deliveries.
+// A nil filter is reserved for the one-shot filesystem protocol.
+func (m Mail) SyncAdapter(ctx context.Context, rt ExternalRuntime, b ExternalBinding, route func(string) bool) (ExternalSync, error) {
+	if b.Destination == "" || len(b.Senders) != 0 || route == nil {
+		return ExternalSync{}, ErrUnknown
+	}
+	return m.syncExternal(ctx, rt, b, route)
+}
+
+func (m Mail) syncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding, route func(string) bool) (ExternalSync, error) {
 	out := ExternalSync{Accepted: []ExternalIntake{}, Published: []string{}, Pending: []ExternalPending{}}
 	key := b.key()
 	initial, err := rt.Snapshot(ctx)
@@ -427,7 +457,43 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			if err != nil {
 				return err
 			}
-			reports, err := externalReports(ctx, ws, b)
+			var reports []Message
+			if route == nil {
+				reports, err = externalReports(ctx, ws, b)
+			} else {
+				err = walkExternalSummaryBox(ctx, ws, b.Node, "sent", func(msg Message) error {
+					x := msg.External
+					if x == nil || x.Binding != key || x.Direction != "out" {
+						return nil
+					}
+					if err := projectExternalReport(root, outbox, b, msg.ID, []byte(externalReportText(msg))); err != nil {
+						return err
+					}
+					fresh := x.State == remoteMessageState
+					if !fresh && !route(x.Filename) {
+						return nil
+					}
+					_, fileErr := outbox.Lstat(msg.ID + ".md")
+					_, claimErr := outbox.Lstat("." + msg.ID + ".claim")
+					if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
+						return fileErr
+					}
+					if claimErr != nil && !errors.Is(claimErr, os.ErrNotExist) {
+						return claimErr
+					}
+					// Both present means uncertain delivery. Only a claim means
+					// interrupted cleanup after moving the original to sent.
+					if (fileErr == nil) == (claimErr == nil) {
+						return nil
+					}
+					created, err := time.Parse(time.RFC3339Nano, msg.CreatedAt)
+					if err != nil {
+						return err
+					}
+					out.keepReport(ExternalReport{ID: msg.ID, Body: msg.Body, State: x.State, Fresh: fresh, SourceFile: x.Filename, CreatedAt: created})
+					return nil
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -435,12 +501,40 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			// streaming and reloaded only for selected inputs that need attention.
 			answered := map[string]string{}
 			acceptedByName := map[string]externalInputFact{}
+			var omitted bool
 			err = walkExternalSummaryBox(ctx, ws, externalRole(key), "sent", func(input Message) error {
 				if input.External == nil || input.External.Binding != key || input.External.Direction != "in" {
 					return nil
 				}
 				fact := externalInputFact{ID: input.ID, Filename: input.External.Filename, BodyDigest: sha256.Sum256([]byte(input.Body))}
 				nameKey := strings.ToLower(fact.Filename)
+				if route != nil && !slices.ContainsFunc(inboxNames, func(n string) bool { return strings.EqualFold(n, fact.Filename) }) {
+					attempted, err := externalNoticeAttempted(ws, input.ID, b.Node)
+					if err != nil || attempted {
+						return err
+					}
+					if claimed, openErr := openOwnBox(ws, b.Node, "read"); openErr == nil {
+						_, claimErr := claimed.Lstat(input.ID + ".md")
+						_ = claimed.Close()
+						if claimErr == nil {
+							return nil
+						}
+						if !errors.Is(claimErr, os.ErrNotExist) {
+							return claimErr
+						}
+					} else if !errors.Is(openErr, os.ErrNotExist) {
+						return openErr
+					}
+					if _, err = read.Lstat(fact.Filename); errors.Is(err, os.ErrNotExist) {
+						return nil
+					} else if err != nil {
+						return err
+					}
+					if len(acceptedByName) >= len(inboxNames)+17 {
+						omitted = true
+						return nil
+					}
+				}
 				if prior, exists := acceptedByName[nameKey]; exists && prior.ID != fact.ID {
 					return errors.New("multiple transport identities for one external input")
 				}
@@ -458,6 +552,9 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			// retain only the earliest 17 actionable names for this pass.
 			readNames, readOmitted, err := channelInputNames(ctx, read, func(name string) (bool, error) {
 				prior, found := acceptedByName[strings.ToLower(name)]
+				if route != nil && !found {
+					return false, nil
+				}
 				if !found || prior.Filename != name {
 					return false, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
 				}
@@ -608,7 +705,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					return nil
 				}
 			}
-			out.More = readOmitted
+			out.More = readOmitted || omitted
 			return nil
 		})
 	}()
