@@ -69,6 +69,7 @@ type StatusCoverage struct {
 	Reason       string `json:"reason,omitempty"`
 }
 type ServerStatus struct {
+	Graph     *StatusGraph    `json:"graph,omitempty"`
 	Version   int             `json:"version"`
 	Server    StatusServer    `json:"server"`
 	StartedAt string          `json:"started_at"`
@@ -97,19 +98,21 @@ func (p StatusPane) role() string {
 }
 
 type StatusPane struct {
-	RoleOption string         `json:"role_option,omitempty"`
-	ID         string         `json:"id"`
-	PID        string         `json:"pid"`
-	Title      string         `json:"title"`
-	Workspace  string         `json:"workspace,omitempty"`
-	Top        int            `json:"top"`
-	Left       int            `json:"left"`
-	Dead       bool           `json:"dead"`
-	Linked     bool           `json:"linked"`
-	Capture    *StatusCapture `json:"capture"`
-	Status     *NodeStatus    `json:"status"`
-	Scope      *StatusScope   `json:"scope"`
-	Reason     string         `json:"reason,omitempty"`
+	CurrentCommand string         `json:"current_command"`
+	Pending        []PendingMail  `json:"pending,omitempty"`
+	RoleOption     string         `json:"role_option,omitempty"`
+	ID             string         `json:"id"`
+	PID            string         `json:"pid"`
+	Title          string         `json:"title"`
+	Workspace      string         `json:"workspace,omitempty"`
+	Top            int            `json:"top"`
+	Left           int            `json:"left"`
+	Dead           bool           `json:"dead"`
+	Linked         bool           `json:"linked"`
+	Capture        *StatusCapture `json:"capture"`
+	Status         *NodeStatus    `json:"status"`
+	Scope          *StatusScope   `json:"scope"`
+	Reason         string         `json:"reason,omitempty"`
 }
 type StatusCapture struct {
 	At          string  `json:"at"`
@@ -120,6 +123,10 @@ type StatusCapture struct {
 
 // Scope is saved configuration attribution, not permission to manage/send/read.
 type StatusScope struct {
+	header      string
+	defs        []string
+	classes     map[string][]string
+	external    string
 	Config      string              `json:"config"`
 	Builtin     bool                `json:"builtin,omitempty"`
 	Fingerprint string              `json:"fingerprint"`

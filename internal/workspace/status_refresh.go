@@ -310,7 +310,12 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 	// names after all native IDs, roles, directories and geometry still match.
 	for si := range snapshot.Sessions {
 		for wi := range snapshot.Sessions[si].Windows {
-			snapshot.Sessions[si].Windows[wi].Name = last.Sessions[si].Windows[wi].Name
+			window := &snapshot.Sessions[si].Windows[wi]
+			final := last.Sessions[si].Windows[wi]
+			window.Name = final.Name
+			for pi := range window.Panes {
+				window.Panes[pi].CurrentCommand = final.Panes[pi].CurrentCommand
+			}
 		}
 	}
 	snapshot.Coverage.Complete = snapshot.Coverage.Unavailable == 0 && snapshot.Coverage.UnknownNodes == 0
@@ -367,7 +372,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 	result := ServerStatus{Version: 1, Sessions: []StatusSession{}}
 	prefix := "panepals-status-server\t"
 	format := prefix + "#{socket_path}\t#{pid}\t#{start_time}"
-	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{@panepals_role}\t#{pane_current_path}", ";", "display-message", "-p", format)
+	out, err := tmuxOutputLimited(ctx, 256*1024, t.Socket, "display-message", "-p", format, ";", "list-sessions", "-F", "S\t#{session_id}\t#{session_name}", ";", "list-windows", "-a", "-F", "W\t#{session_id}\t#{window_id}\t#{window_index}\t#{window_name}\t#{window_layout}", ";", "list-panes", "-a", "-F", "P\t#{session_id}\t#{window_id}\t#{pane_id}\t#{pane_pid}\t#{pane_title}\t#{pane_dead}\t#{window_linked}\t#{pane_top}\t#{pane_left}\t#{@panepals_role}\t#{pane_current_path}\t#{pane_current_command}", ";", "display-message", "-p", format)
 	if err != nil {
 		return result, fmt.Errorf("enumerate native server: %w", err)
 	}
@@ -425,7 +430,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 			windows[key] = [2]int{si, len(result.Sessions[si].Windows)}
 			result.Sessions[si].Windows = append(result.Sessions[si].Windows, StatusWindow{ID: f[2], Index: idx, Name: f[4], Layout: f[5], Panes: []StatusPane{}})
 		case "P":
-			if len(f) != 12 || !statusNativeID(f[3], '%') || !positivePID(f[4]) || (f[6] != "0" && f[6] != "1") || (f[7] != "0" && f[7] != "1") {
+			if len(f) != 13 || !statusNativeID(f[3], '%') || !positivePID(f[4]) || (f[6] != "0" && f[6] != "1") || (f[7] != "0" && f[7] != "1") {
 				return result, ErrUnknown
 			}
 			key := f[1] + "/" + f[2]
@@ -444,7 +449,7 @@ func (t Tmux) enumerateStatus(ctx context.Context, server ServerContext) (Server
 			if re != nil {
 				reason = "workspace attribution: " + re.Error()
 			}
-			p := StatusPane{ID: f[3], PID: f[4], Title: f[5], RoleOption: f[10], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
+			p := StatusPane{CurrentCommand: f[12], ID: f[3], PID: f[4], Title: f[5], RoleOption: f[10], Workspace: root, Top: top, Left: left, Dead: f[6] == "1", Linked: f[7] == "1", Reason: reason}
 			w := &result.Sessions[where[0]].Windows[where[1]]
 			w.Panes = append(w.Panes, p)
 			result.Coverage.Enumerated++
