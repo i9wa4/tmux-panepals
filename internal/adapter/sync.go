@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -23,6 +24,7 @@ import (
 )
 
 type slackBridge struct {
+	dirty                           *atomic.Bool
 	exchange                        Exchange
 	bot, channel, self, team, botID string
 	workspace                       string
@@ -542,7 +544,11 @@ func (s slackBridge) receive(queue string, e slackEnvelope) error {
 	if name == "" {
 		return nil
 	}
-	return enqueue(queue, name, body)
+	err := enqueue(queue, name, body)
+	if err == nil && s.dirty != nil {
+		s.dirty.Store(true)
+	}
+	return err
 }
 
 func (s slackBridge) sync(ctx context.Context, queue string) error {

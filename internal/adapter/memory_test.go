@@ -22,7 +22,7 @@ func TestQueuePageAndReceiptsStayBounded(t *testing.T) {
 		}
 	}
 	page, err := s.queuePage(t.Context(), dir)
-	if err != nil || len(page) != queueLimit || s.postTime(page[0]) != "1700000000.000001" || s.postTime(page[queueLimit-1]) != "1700000000.000032" {
+	if err != nil || len(page) != QueueLimit || s.postTime(page[0]) != "1700000000.000001" || s.postTime(page[QueueLimit-1]) != "1700000000.000032" {
 		t.Fatal(page, err)
 	}
 }

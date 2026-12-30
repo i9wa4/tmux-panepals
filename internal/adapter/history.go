@@ -162,7 +162,7 @@ func (s slackBridge) catchUp(ctx context.Context, queue string, h *history) erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entries, readErr := f.ReadDir(queueLimit)
+		entries, readErr := f.ReadDir(QueueLimit)
 		for _, e := range entries {
 			name := e.Name()
 			if !e.Type().IsRegular() || s.postTime(name) == "" {
@@ -187,7 +187,7 @@ func (s slackBridge) catchUp(ctx context.Context, queue string, h *history) erro
 	return h.save(queue)
 }
 
-const queueLimit = 32
+const QueueLimit = 32
 
 // Keep the first page in filename order, independent of backlog size.
 func (s slackBridge) queuePage(ctx context.Context, dir string) ([]string, error) {
@@ -201,7 +201,7 @@ func (s slackBridge) queuePage(ctx context.Context, dir string) ([]string, error
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		entries, err := f.ReadDir(queueLimit)
+		entries, err := f.ReadDir(QueueLimit)
 		for _, e := range entries {
 			name := e.Name()
 			if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
@@ -211,10 +211,10 @@ func (s slackBridge) queuePage(ctx context.Context, dir string) ([]string, error
 				continue
 			}
 			at, _ := slices.BinarySearch(names, name)
-			if at == queueLimit {
+			if at == QueueLimit {
 				continue
 			}
-			if len(names) < queueLimit {
+			if len(names) < QueueLimit {
 				names = append(names, "")
 			}
 			copy(names[at+1:], names[at:])

@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime/debug"
+	"strings"
 	"syscall"
 	"time"
 
@@ -44,68 +47,90 @@ func runAdapter(args []string) error {
 	if _, err = os.Lstat(filepath.Join(state, "external", "workspace.json")); !os.IsNotExist(err) {
 		return errors.New("external conflicts with existing workspace state")
 	}
+	dir := filepath.Join(root, "queue")
+	const pass = "PANEPALS_SLACK_PASS"
+	if task := os.Getenv(pass); task != "" {
+		if err := os.Unsetenv(pass); err != nil {
+			return err
+		}
+		// The parent retains the session lock while this executable runs once.
+		lock := os.NewFile(3, "adapter-lock")
+		if lock == nil {
+			return errors.New("missing adapter lock")
+		}
+		defer func() { _ = lock.Close() }()
+		syscall.CloseOnExec(3)
+		held, err := lock.Stat()
+		if err != nil {
+			return err
+		}
+		expected, err := os.Lstat(filepath.Join(root, ".adapter.lock"))
+		if err != nil || !os.SameFile(held, expected) || syscall.Flock(3, syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+			return errors.New("invalid adapter session lock")
+		}
+		destination, mode, _ := strings.Cut(task, ":")
+		g.b.Root = root
+		g.b.Destination = destination
+		active := mode == "mail"
+		more := false
+		imported := 0
+		err = adapter.SyncSlack(ctx, dir, destination, func(route func(string) bool) adapter.Exchange {
+			return func(parent context.Context, name string, body []byte) (adapter.Batch, error) {
+				ctx, stop := context.WithTimeout(parent, 40*time.Second)
+				defer stop()
+				var batch adapter.Batch
+				if name != "" {
+					active = true
+					imported++
+					_, err := g.c.mail.DeliverExternalInput(ctx, g.rt, g.b, name, body)
+					return batch, err
+				}
+				if !active {
+					return batch, nil
+				}
+				if err := g.c.prepareRecipientContext(ctx, g.c.topology.InterfaceNode, false); err != nil {
+					return batch, err
+				}
+				result, err := g.c.mail.SyncAdapter(ctx, g.rt, g.b, route)
+				if err != nil {
+					return batch, err
+				}
+				more = result.More || len(result.Reports) > 0
+				return adapter.Batch{Root: root, Reports: result.Reports}, nil
+			}
+		})
+		if err != nil {
+			return err
+		}
+		if more || imported >= adapter.QueueLimit {
+			_, err = fmt.Fprint(os.Stdout, "more")
+		}
+		return err
+	}
 	lock, err := adapter.Lock(root)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
-	// Pin the original session but rediscover the interface after pane replacement.
-	original := g.b
-	return adapter.Slack(ctx, filepath.Join(root, "queue"), func(destination string, route func(string) bool) adapter.Exchange {
-		var nextRecovery time.Time
-		var last [2]time.Time
-		var active bool
-		var pending = true
-		return func(parent context.Context, name string, body []byte) (adapter.Batch, error) {
-			ctx, stop := context.WithTimeout(parent, 40*time.Second)
-			defer stop()
-			var batch adapter.Batch
-			stamp, ok := mailStamp(root)
-			if name == "" && !pending && ok && stamp == last && time.Now().Before(nextRecovery) {
-				if active {
-					debug.FreeOSMemory()
-					active = false
-				}
-				return batch, nil
-			}
-			active = true
-			live, err := externalInterface(ctx, source)
-			if err != nil {
-				return batch, err
-			}
-			if live.b.Session != original.Session || live.b.Workspace != original.Workspace || live.b.Node != original.Node {
-				return batch, errors.New("adapter session, workspace or interface changed")
-			}
-			live.b.Root = root
-			live.b.Destination = destination
-			pending = true
-			if name != "" {
-				_, err = live.c.mail.DeliverExternalInput(ctx, live.rt, live.b, name, body)
-				return batch, err
-			}
-			if err = live.c.prepareRecipientContext(ctx, live.c.topology.InterfaceNode, false); err != nil {
-				return batch, err
-			}
-			result, err := live.c.mail.SyncAdapter(ctx, live.rt, live.b, route)
-			if err != nil {
-				return batch, err
-			}
-			last = stamp
-			pending = result.More || len(result.Reports) > 0
-			nextRecovery = time.Now().Add(10 * time.Minute)
-			return adapter.Batch{Root: root, Reports: result.Reports}, nil
-		}
-	})
-}
-
-// Capture before scanning so concurrent publications wake the next pass.
-func mailStamp(root string) (stamp [2]time.Time, ok bool) {
-	for i, box := range []string{"inbox", "outbox"} {
-		info, err := os.Stat(filepath.Join(root, box))
-		if err != nil {
-			return stamp, false
-		}
-		stamp[i] = info.ModTime()
+	exe, err := os.Executable()
+	if err != nil {
+		return err
 	}
-	return stamp, true
+	return adapter.Slack(ctx, dir, func(destination string, active bool) (bool, error) {
+		mode := "history"
+		if active {
+			mode = "mail"
+		}
+		worker := exec.CommandContext(ctx, exe, "adapter", "slack")
+		for _, entry := range os.Environ() {
+			if !strings.HasPrefix(entry, "SLACK_APP_TOKEN=") && !strings.HasPrefix(entry, "SLACK_USER_TOKEN=") {
+				worker.Env = append(worker.Env, entry)
+			}
+		}
+		worker.Env = append(worker.Env, pass+"="+destination+":"+mode)
+		worker.ExtraFiles = []*os.File{lock}
+		worker.Stderr = os.Stderr
+		raw, err := worker.Output()
+		return bytes.Equal(raw, []byte("more")), err
+	})
 }

@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -80,7 +81,7 @@ func Lock(dir string) (*os.File, error) {
 	return f, nil
 }
 
-func Slack(ctx context.Context, dir string, bind func(string, func(string) bool) Exchange) error {
+func Slack(ctx context.Context, dir string, run func(string, bool) (bool, error)) error {
 	// Keep the runtime scavenger responsive to bursts without overriding
 	// a tighter operator limit. This is a soft Go memory budget, not an RSS cap.
 	previous := debug.SetMemoryLimit(-1)
@@ -100,10 +101,6 @@ func Slack(ctx context.Context, dir string, bind func(string, func(string) bool)
 	if err != nil {
 		return err
 	}
-	s.exchange = bind(s.team+"-"+s.channel, func(name string) bool { return s.thread(name) != "" })
-	if _, err = s.exchange(ctx, "", nil); err != nil {
-		return err
-	}
 	var targets []string
 	if user != "" {
 		auth, err := s.call(ctx, "auth.test", user, map[string]any{})
@@ -121,6 +118,18 @@ func Slack(ctx context.Context, dir string, bind func(string, func(string) bool)
 			}
 		}
 	}
+	// Run once before subscribing to establish the binding.
+	destination := s.team + "-" + s.channel
+	root := filepath.Dir(dir)
+	previousStamp, _ := mailStamp(root)
+	pending, err := run(destination, true)
+	if err != nil {
+		return err
+	}
+	s.client.CloseIdleConnections()
+	debug.FreeOSMemory()
+	var dirty atomic.Bool
+	s.dirty = &dirty
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
@@ -137,19 +146,42 @@ func Slack(ctx context.Context, dir string, bind func(string, func(string) bool)
 			}
 		}
 	}()
-	for ctx.Err() == nil {
-		worker := s
-		worker.started = time.Now().UnixMicro()
-		if err := worker.sync(ctx, queue); err != nil && ctx.Err() == nil {
-			log.Printf("Slack sync: %v", err)
-		}
+	nextHistory := time.Now().Add(time.Minute)
+	nextRecovery := time.Now().Add(10 * time.Minute)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(5 * time.Second):
+		case now := <-ticker.C:
+			stamp, ok := mailStamp(root)
+			received := dirty.Swap(false)
+			active := received || pending || !ok || stamp != previousStamp || now.After(nextRecovery)
+			if !active && now.Before(nextHistory) {
+				continue
+			}
+			previousStamp = stamp
+			more, err := run(destination, active)
+			if received {
+				// The handoff is durable. Scavenge once per burst, never on idle ticks.
+				debug.FreeOSMemory()
+			}
+			pending = more || err != nil
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Printf("Slack sync: %v", err)
+				}
+				continue
+			}
+			if active {
+				nextRecovery = now.Add(10 * time.Minute)
+			}
+			if now.After(nextHistory) {
+				nextHistory = now.Add(time.Minute)
+			}
 		}
 	}
-	return nil
 }
 
 func (s slackBridge) socket(ctx context.Context, app, queue string, targets []string) error {
@@ -197,6 +229,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string, targets []st
 		if err = s.ingest(queue, e, targets); err != nil {
 			return err
 		}
+
 		if err = c.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
 			return err
 		}
@@ -239,5 +272,37 @@ func (s slackBridge) ingest(queue string, e slackEnvelope, targets []string) err
 	if m.Thread != "" && m.Thread != m.TS {
 		link += "?thread_ts=" + m.Thread + "&cid=" + channel
 	}
-	return queueReview(queue, m, link)
+	err := queueReview(queue, m, link)
+	if err == nil && s.dirty != nil {
+		s.dirty.Store(true)
+	}
+	return err
+}
+
+// Capture before scanning so concurrent publications wake the next pass.
+func mailStamp(root string) (stamp [2]time.Time, ok bool) {
+	for i, box := range []string{"inbox", "outbox"} {
+		info, err := os.Stat(filepath.Join(root, box))
+		if err != nil {
+			return stamp, false
+		}
+		stamp[i] = info.ModTime()
+	}
+	return stamp, true
+}
+
+func SyncSlack(ctx context.Context, dir, destination string, bind func(func(string) bool) Exchange) error {
+	s, err := newBridge(ctx)
+	if err != nil {
+		return err
+	}
+	if s.team+"-"+s.channel != destination {
+		return errors.New("Slack destination changed")
+	}
+	queue, err := s.pending(dir)
+	if err != nil {
+		return err
+	}
+	s.exchange = bind(func(name string) bool { return s.thread(name) != "" })
+	return s.sync(ctx, queue)
 }
