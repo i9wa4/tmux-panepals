@@ -9,6 +9,7 @@ import (
 // Links refer to indices in Nodes. Parent links run from parent to child.
 // Verified means observed in this frame, never a grant to deliver mail.
 type StatusGraph struct {
+	Header    string      `json:"header,omitempty"`
 	Nodes     []GraphNode `json:"nodes"`
 	Links     []GraphLink `json:"links"`
 	ClassDefs []string    `json:"class_defs,omitempty"`
@@ -89,6 +90,13 @@ func (g *StatusGraph) addGroup(session, root string, panes []StatusPane, scope *
 	if scope == nil {
 		return -1
 	}
+	if scope.header != "" {
+		if g.Header == "" {
+			g.Header = scope.header
+		} else if g.Header != scope.header {
+			g.Header = "graph LR"
+		}
+	}
 	for _, def := range scope.defs {
 		if !slices.Contains(g.ClassDefs, def) {
 			g.ClassDefs = append(g.ClassDefs, def)
@@ -125,22 +133,16 @@ func (g *StatusGraph) connect(interfaces []graphInterface) {
 		}
 	}
 	// An unattested intermediate interface must not be silently bypassed.
+	directories := make([]DirectoryInterface, len(interfaces))
+	for i, candidate := range interfaces {
+		n := g.Nodes[candidate.node]
+		directories[i] = DirectoryInterface{Session: n.Session, Root: n.Workspace, InterfaceRole: n.Role}
+	}
 	for _, child := range interfaces {
 		c := g.Nodes[child.node]
-		var nearest []graphInterface
-		depth := -1
-		for _, candidate := range interfaces {
-			p := g.Nodes[candidate.node]
-			if !directoryContains(p.Workspace, c.Workspace) || len(p.Workspace) < depth {
-				continue
-			}
-			if len(p.Workspace) > depth {
-				nearest = nil
-				depth = len(p.Workspace)
-			}
-			nearest = append(nearest, candidate)
-		}
-		for _, parent := range nearest {
+		nearest := nearestDirectoryParents(directories, c.Workspace)
+		for _, index := range nearest {
+			parent := interfaces[index]
 			p := g.Nodes[parent.node]
 			a, b := parent.scope, child.scope
 			reason := ""
@@ -151,11 +153,6 @@ func (g *StatusGraph) connect(interfaces []graphInterface) {
 				reason = cmp.Or(p.Reason, c.Reason, "interface configuration unavailable")
 			case a.Fingerprint == "" || a.Fingerprint != b.Fingerprint || a.Config != b.Config || a.Builtin != b.Builtin || p.Role != c.Role:
 				reason = "interface configurations differ"
-			default:
-				_, err := DirectDirectoryPeer([]DirectoryInterface{{Session: p.Session, Root: p.Workspace}, {Session: c.Session, Root: c.Workspace}}, p.Session, c.Session)
-				if err != nil {
-					reason = err.Error()
-				}
 			}
 			g.link(parent.node, child.node, "parent", reason)
 		}
@@ -166,6 +163,9 @@ func (s *StatusScope) graphStyle(statements []string) {
 	s.classes = map[string][]string{}
 	for _, line := range statements {
 		fields := strings.Fields(line)
+		if len(fields) == 2 && (fields[0] == "graph" || fields[0] == "flowchart") {
+			s.header = line
+		}
 		if len(fields) < 3 {
 			continue
 		}

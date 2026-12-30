@@ -163,7 +163,7 @@ func parseWorkspaceTopology(ctx context.Context, content string) (WorkspaceTopol
 	}
 	for _, line := range mermaidStatements(block) {
 		fields := strings.Fields(line)
-		if len(fields) > 0 && (fields[0] == "class" || fields[0] == "classDef") {
+		if len(fields) > 0 && (fields[0] == "graph" || fields[0] == "flowchart" || fields[0] == "class" || fields[0] == "classDef") {
 			result.GraphStyles = append(result.GraphStyles, strings.Join(fields, " "))
 			continue
 		}

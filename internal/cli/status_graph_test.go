@@ -129,3 +129,27 @@ func TestGraphAgeAndMail(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedJSONFeedsBothViews(t *testing.T) {
+	const raw = `{
+ "graph":{"header":"graph TD","nodes":[{"session":"$3","pane":"%17","role":"lead","classes":["interface_node"]}]},
+ "coverage":{"complete":true},
+ "sessions":[{"id":"$3","name":"team","windows":[{"panes":[{"id":"%17","role_option":"lead","current_command":"codex",
+ "pending":[{"kind":"outbound","role":"peer","count":1,"oldest_at":"2026-01-01T01:20:00Z"}],
+ "status":{"node":"lead","unread_count":0,"inbound_count":0,"outbound_count":1,"last_capture_at":"2026-01-01T02:00:00Z","last_screen_change_at":"2026-01-01T01:28:00Z"}}]}]}]}`
+	var snapshot workspace.ServerStatus
+	if err := json.Unmarshal([]byte(raw), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 1, 1, 2, 0, 0, 0, time.UTC)
+	var graph, line, diag bytes.Buffer
+	if err := writeStatusGraph(&graph, snapshot, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeStatusOneline(&line, &diag, snapshot, now); err != nil {
+		t.Fatal(err)
+	}
+	if line.String() != "[3]❤️\n" || diag.Len() != 0 || !strings.HasPrefix(graph.String(), "graph TD\n") || !strings.Contains(graph.String(), "❤️ %17 lead 32m") || !strings.Contains(graph.String(), "class p17 interface_node") {
+		t.Fatal(line.String(), graph.String(), diag.String())
+	}
+}

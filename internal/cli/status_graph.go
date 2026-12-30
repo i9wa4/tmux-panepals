@@ -13,8 +13,9 @@ import (
 
 // Identifiers are generated. Never interpret saved labels as Mermaid syntax.
 var (
+	graphHeader     = regexp.MustCompile(`^(graph|flowchart) (LR|RL|TD|TB|BT)$`)
 	graphClass      = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9]*$`)
-	graphDefinition = regexp.MustCompile(`^classDef [a-zA-Z_][a-zA-Z_0-9,]* [a-zA-Z0-9#,:. %_-]+$`)
+	graphDefinition = regexp.MustCompile(`^classDef [a-zA-Z_][a-zA-Z_0-9,]* [a-zA-Z0-9#,:. %_()-]+$`)
 )
 
 func graphText(s string) string {
@@ -38,7 +39,11 @@ func writeStatusGraph(out io.Writer, s workspace.ServerStatus, now time.Time) er
 		return errors.New("snapshot predates graph collection; run get-status --refresh --graph")
 	}
 	var b strings.Builder
-	b.WriteString("graph LR\n")
+	header := g.Header
+	if !graphHeader.MatchString(header) {
+		header = "graph LR"
+	}
+	b.WriteString(header + "\n")
 	coverage := "complete"
 	if !s.Coverage.Complete {
 		coverage = "partial " + s.Coverage.Reason

@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -122,4 +123,48 @@ func TestStatusGraphSparseSessions(t *testing.T) {
 	if len(g.Nodes) != 48 || len(want) != 0 {
 		t.Fatal(len(g.Nodes), want)
 	}
+}
+
+func TestStatusPendingMailFromExistingScan(t *testing.T) {
+	m := mailFixture(t)
+	first := sendMail(t, m)
+	second := sendMail(t, m)
+	inspect := func(role string) []PendingMail {
+		t.Helper()
+		var rows []PendingMail
+		err := m.Store.withView(t.Context(), mailRuntime(role), func(ws *os.Root, _ Snapshot) error {
+			idx := pendingIndex{}
+			n := collectNodeSummary(t.Context(), ws, role, idx)
+			if n.Reason != "" {
+				t.Fatal(n.Reason)
+			}
+			rows = idx.rows(n)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	rows := inspect("worker")
+	firstAt, _ := time.Parse(time.RFC3339Nano, first.CreatedAt)
+	if len(rows) != 1 || rows[0].Kind != "outbound" || rows[0].Role != "peer" || rows[0].Count != 2 || !rows[0].OldestAt.Equal(firstAt) {
+		t.Fatal(rows)
+	}
+	if got := inspect("peer"); len(got) != 2 || got[0].Kind != "inbound" || got[1].Kind != "unread" {
+		t.Fatal(got)
+	}
+	if _, err := m.Claim(t.Context(), mailRuntime("peer"), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SendWithReply(t.Context(), mailRuntime("peer"), "worker", "done", first.ID, first.InputRequestID, false); err != nil {
+		t.Fatal(err)
+	}
+	secondAt, _ := time.Parse(time.RFC3339Nano, second.CreatedAt)
+	for _, row := range inspect("worker") {
+		if row.Kind == "outbound" && row.Count == 1 && row.OldestAt.Equal(secondAt) {
+			return
+		}
+	}
+	t.Fatal("remaining request was not retained")
 }

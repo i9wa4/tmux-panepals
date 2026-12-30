@@ -18,6 +18,22 @@ last_screen_change_at and optional reason. Unknown counts are null, never
 fabricated zeroes. Scope records attributed configuration, outgoing edges and
 interface role.
 
+The saved JSON is the single input to both views. Rendering uses the clock
+only for age. Each pane includes `current_command` and can include `pending`
+groups sorted by oldest message first. For example:
+
+```json
+{
+  "current_command": "codex",
+  "pending": [
+    {"kind":"outbound","role":"builder","count":2,"oldest_at":"2026-12-30T01:02:00Z"}
+  ]
+}
+```
+
+This pane awaits two answers from its local builder. See
+`panepals help server-status` for group semantics.
+
 This is an operator-wide observation, not authority to manage/send/read any
 visible mailbox. Select your assigned server/session/native pane/workspace
 before using a row. Parent/child interface relations require current native

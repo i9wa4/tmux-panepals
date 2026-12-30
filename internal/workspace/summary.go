@@ -144,7 +144,7 @@ func readBoxEntries(ctx context.Context, ws *os.Root, role, box string, entriesF
 		diagnostic.From(ctx).Add("summary_body_bytes_decoded", int64(len(msg.Body)), 0)
 		if factsOnly {
 			msg = Message{
-				ID: msg.ID, InputRequestID: msg.InputRequestID,
+				ID: msg.ID, CreatedAt: msg.CreatedAt, InputRequestID: msg.InputRequestID,
 				From: msg.From, FromSession: msg.FromSession,
 				To: msg.To, ToSession: msg.ToSession,
 				ReplyTo: msg.ReplyTo, FillsInputRequestID: msg.FillsInputRequestID,
@@ -229,6 +229,68 @@ func hasExactAnswer(ctx context.Context, request Message, byRequest map[string][
 }
 
 func nodeSummary(ctx context.Context, ws *os.Root, role string) NodeStatus {
+	return collectNodeSummary(ctx, ws, role, nil)
+}
+
+// The server snapshot groups outstanding mail during the existing scan.
+// Operation-local summaries keep their original shape and cost.
+type PendingMail struct {
+	Kind     string    `json:"kind"`
+	Role     string    `json:"role"`
+	Session  string    `json:"session,omitempty"`
+	Count    int       `json:"count"`
+	OldestAt time.Time `json:"oldest_at"`
+}
+
+type pendingIndex map[[3]string]*PendingMail
+
+func (idx pendingIndex) add(kind string, msg Message) {
+	if idx == nil {
+		return
+	}
+	session, role := msg.FromSession, msg.From
+	if kind == "outbound" {
+		session, role = msg.ToSession, msg.To
+	}
+	key := [3]string{kind, session, role}
+	item := idx[key]
+	if item == nil {
+		item = &PendingMail{Kind: kind, Session: session, Role: role}
+		idx[key] = item
+	}
+	// readMessage has already validated created_at.
+	created, _ := time.Parse(time.RFC3339Nano, msg.CreatedAt)
+	if item.Count == 0 || created.Before(item.OldestAt) {
+		item.OldestAt = created.UTC()
+	}
+	item.Count++
+}
+
+func (idx pendingIndex) rows(status NodeStatus) []PendingMail {
+	var rows []PendingMail
+	for _, row := range idx {
+		if row.Kind != "unread" && status.OutboundCount == nil {
+			continue
+		}
+		rows = append(rows, *row)
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if !a.OldestAt.Equal(b.OldestAt) {
+			return a.OldestAt.Before(b.OldestAt)
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if a.Session != b.Session {
+			return a.Session < b.Session
+		}
+		return a.Role < b.Role
+	})
+	return rows
+}
+
+func collectNodeSummary(ctx context.Context, ws *os.Root, role string, pending pendingIndex) NodeStatus {
 	node := NodeStatus{Node: role}
 	boxes := map[string][]Message{}
 	statusScan := func(root *os.Root) ([]os.DirEntry, error) { return statusEntries(ctx, root) }
@@ -257,6 +319,11 @@ func nodeSummary(ctx context.Context, ws *os.Root, role string) NodeStatus {
 		switch box {
 		case "inbox":
 			node.UnreadCount = countPointer(len(messages))
+			if pending != nil {
+				for _, msg := range messages {
+					pending.add("unread", msg)
+				}
+			}
 		case "read":
 			if !latestPop.IsZero() {
 				value := latestPop.UTC().Format(time.RFC3339Nano)
@@ -308,6 +375,7 @@ func nodeSummary(ctx context.Context, ws *os.Root, role string) NodeStatus {
 						}
 						if !answered {
 							inbound++
+							pending.add("inbound", req)
 						}
 					}
 				}
@@ -324,6 +392,7 @@ func nodeSummary(ctx context.Context, ws *os.Root, role string) NodeStatus {
 						}
 						if !answered {
 							outbound++
+							pending.add("outbound", req)
 						}
 					}
 				}

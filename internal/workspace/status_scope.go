@@ -265,7 +265,9 @@ func (m Mail) aggregateStatus(ctx context.Context, snapshot *ServerStatus) {
 					pane.Status.Reason = "saved binding changed before mail aggregation"
 					continue
 				}
-				status := nodeSummary(ctx, ws, current.Role)
+				pending := pendingIndex{}
+				status := collectNodeSummary(ctx, ws, current.Role, pending)
+				pane.Pending = pending.rows(status)
 				if pane.Capture != nil {
 					status.LastCaptureAt = &pane.Capture.At
 					status.LastScreenChangeAt = pane.Capture.ChangedAt

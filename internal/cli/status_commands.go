@@ -88,13 +88,14 @@ func renderSavedStatus(args []string, graph bool) error {
 		}
 		return errors.Join(refreshErr, err)
 	}
+	now := time.Now().UTC()
 	if graph {
-		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot, time.Now().UTC()))
+		return errors.Join(refreshErr, writeStatusGraph(os.Stdout, snapshot, now))
 	}
-	return errors.Join(refreshErr, writeStatusOneline(snapshot))
+	return errors.Join(refreshErr, writeStatusOneline(os.Stdout, os.Stderr, snapshot, now))
 }
 
-func writeStatusOneline(snapshot workspace.ServerStatus) error {
+func writeStatusOneline(out, diagnosticsOut io.Writer, snapshot workspace.ServerStatus, now time.Time) error {
 	// Session IDs are native, never ordinal positions or digits from names.
 	var output []string
 	for _, session := range snapshot.Sessions {
@@ -107,22 +108,22 @@ func writeStatusOneline(snapshot workspace.ServerStatus) error {
 				}
 			}
 		}
-		line, diagnostics := renderStatusOneline(rows, time.Now().UTC())
+		line, diagnostics := renderStatusOneline(rows, now)
 		if line == "" {
 			line = fmt.Sprintf("[%d]", number)
 		}
 		output = append(output, line)
 		for _, reason := range diagnostics {
-			_, _ = fmt.Fprintln(os.Stderr, reason)
+			_, _ = fmt.Fprintln(diagnosticsOut, reason)
 		}
 	}
 	if len(output) == 0 {
-		_, _ = fmt.Fprintln(os.Stdout, "?")
+		_, _ = fmt.Fprintln(out, "?")
 		return errors.New("saved server has no sessions")
 	}
-	_, err := fmt.Fprintln(os.Stdout, strings.Join(output, " "))
+	_, err := fmt.Fprintln(out, strings.Join(output, " "))
 	if !snapshot.Coverage.Complete {
-		_, _ = fmt.Fprintln(os.Stderr, "saved status has partial coverage: "+snapshot.Coverage.Reason)
+		_, _ = fmt.Fprintln(diagnosticsOut, "saved status has partial coverage: "+snapshot.Coverage.Reason)
 	}
 	return err
 }
