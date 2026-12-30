@@ -931,7 +931,7 @@ func (m Mail) separateExternalRoot(b ExternalBinding) error {
 func AdapterRoot(state, session string) string {
 	root := filepath.Join(state, "external")
 	if dir, err := os.OpenRoot(root); err == nil {
-		defer dir.Close()
+		defer func() { _ = dir.Close() }()
 		var b ExternalBinding
 		if readJSON(dir, "binding.json", &b) == nil && b.Session == session {
 			return root

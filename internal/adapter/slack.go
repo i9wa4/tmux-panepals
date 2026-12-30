@@ -154,7 +154,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string, targets []st
 	}
 	c, _, err := websocket.DefaultDialer.DialContext(ctx, r.URL, nil)
 	if err != nil {
-		return errors.New("Socket Mode dial failed")
+		return errors.New("socket mode dial failed")
 	}
 	defer func() { _ = c.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
@@ -174,7 +174,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string, targets []st
 		}
 		_, raw, err := c.ReadMessage()
 		if err != nil {
-			return errors.New("Socket Mode disconnected")
+			return errors.New("socket mode disconnected")
 		}
 		var e slackEnvelope
 		if json.Unmarshal(raw, &e) != nil {
@@ -193,7 +193,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string, targets []st
 			return err
 		}
 		if err = c.WriteJSON(map[string]string{"envelope_id": e.ID}); err != nil {
-			return errors.New("Socket Mode acknowledgment failed")
+			return errors.New("socket mode acknowledgment failed")
 		}
 	}
 }
