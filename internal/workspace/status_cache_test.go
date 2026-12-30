@@ -14,7 +14,10 @@ func TestStatusContextPreservesSocketMetacharacters(t *testing.T) {
 	if err != nil || got.Socket != socket || got.PID != 123 {
 		t.Fatal(got, err)
 	}
-	for _, raw := range []string{"", "relative,123,0", "/tmp/a,-1,0", "/tmp/a,pid,0", "/tmp/a,1,no", "/tmp/../tmp/a,1,0"} {
+	if job, err := ParseServerContext(socket + ",123,-1"); err != nil || job != got {
+		t.Fatal(job, err)
+	}
+	for _, raw := range []string{"", "/tmp/a,123,-2", "relative,123,0", "/tmp/a,-1,0", "/tmp/a,pid,0", "/tmp/a,1,no", "/tmp/../tmp/a,1,0"} {
 		if _, err := ParseServerContext(raw); err == nil {
 			t.Fatal("invalid context", raw)
 		}
