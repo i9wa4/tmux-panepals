@@ -37,7 +37,7 @@ func runAdapter(args []string) error {
 	}
 	state := g.c.mail.Store.StateRoot
 	root := workspace.AdapterRoot(state, g.b.Session)
-	if err = os.MkdirAll(filepath.Dir(root), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Dir(root), 0o700); err != nil {
 		return err
 	}
 	if _, err = os.Lstat(filepath.Join(state, "external", "workspace.json")); !os.IsNotExist(err) {
@@ -47,7 +47,7 @@ func runAdapter(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	// Pin the original session but rediscover the interface after pane replacement.
 	return adapter.Slack(ctx, filepath.Join(root, "queue"), func(destination string) adapter.Exchange {
 		return func(parent context.Context, name string, body []byte) (adapter.Batch, error) {

@@ -58,22 +58,22 @@ func enqueue(dir, name string, body []byte) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	return d.Sync()
 }
 
 var code = regexp.MustCompile("(?s)```.*?```|`[^`]*`")
 
 func Lock(dir string) (*os.File, error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, ".adapter.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0600)
+	f, err := os.OpenFile(filepath.Join(dir, ".adapter.lock"), os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {
 		return nil, err
 	}
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, fmt.Errorf("adapter already running or unavailable: %w", err)
 	}
 	return f, nil
@@ -156,7 +156,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string, targets []st
 	if err != nil {
 		return errors.New("Socket Mode dial failed")
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = c.Close() })
 	defer stop()
 	c.SetReadLimit(4 << 20)

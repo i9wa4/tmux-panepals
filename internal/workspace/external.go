@@ -253,20 +253,16 @@ func decisionFilename(id, scope, choice string) string {
 	return "answer--" + id + "--" + scope + "--" + choice + ".md"
 }
 
-func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body string, reports []Message) (Message, error) {
+func externalInput(ws *os.Root, b ExternalBinding, name, body string, reports []Message) (Message, error) {
 	identity, err := newAvailableMailIdentity(ws)
 	if err != nil {
 		return Message{}, err
 	}
 	id := identity.ID
-	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Destination: b.Destination, GitHub: b.GitHub}
-	to := b.Node
+	x := &ExternalMessage{Binding: b.key(), Filename: name, ExchangeID: id, Direction: "in", Destination: b.Destination}
 	if strings.HasPrefix(name, "answer--") {
 		if b.Destination != "" {
 			return Message{}, errors.New("cannot accept decisions via external mail")
-		}
-		if b.GitHub {
-			return Message{}, errors.New("GitHub mail cannot carry a decision")
 		}
 		parts := strings.Split(strings.TrimSuffix(name, ".md"), "--")
 		if len(parts) != 4 || !messageID(parts[1]) || !hashString(parts[2]) || (parts[3] != "approve" && parts[3] != "decline") {
@@ -287,7 +283,7 @@ func externalInput(ws *os.Root, s Snapshot, b ExternalBinding, name, body string
 		}
 		x.ExchangeID, x.DecisionID, x.Scope, x.Choice = decision.External.ExchangeID, decision.ID, parts[2], parts[3]
 	}
-	return Message{ID: id, From: externalRole(b.key()), To: to, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5, External: x}, nil
+	return Message{ID: id, From: externalRole(b.key()), To: b.Node, NeedsReply: true, InputRequestID: inputRequestID(id), CreatedAt: identity.CreatedAt, Body: body, GuidanceVersion: 5, External: x}, nil
 }
 
 // channelInputNames validates the complete channel box before intake effects.
@@ -675,7 +671,7 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 	if !published {
 		return Message{}, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
 	}
-	msg, err := externalInput(ws, s, b, name, body, reports)
+	msg, err := externalInput(ws, b, name, body, reports)
 	if err != nil {
 		return Message{}, err
 	}

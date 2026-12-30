@@ -8,8 +8,8 @@
    settings. If **OAuth & Permissions → User Token Scopes** is empty, add
    the five scopes under `oauth_config.scopes.user` in the manifest below.
    Also check `settings.event_subscriptions.user_events` for personal alerts.
-2. Install or reinstall after adding scopes. For optional personal notifications authorize one user and invite
-   the bot to the channel.
+2. Install or reinstall after adding scopes. For optional personal notifications
+   authorize one user and invite the bot to the channel.
 3. Open [Your Apps](https://api.slack.com/apps), select your app and follow
    the table below to get all three tokens. The manifest enables Socket Mode.
 4. Stop any previous listeners for this app. Slack may send each event to

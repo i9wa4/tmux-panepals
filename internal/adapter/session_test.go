@@ -14,23 +14,23 @@ func TestExclusiveSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Close()
 	if other, err := Lock(dir); err == nil {
-		other.Close()
+		_ = other.Close()
 		t.Fatal("second adapter accepted")
 	}
 	second, err := Lock(filepath.Join(root, "two"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.Close()
-	first.Close()
+	defer func() { _ = second.Close() }()
+	_ = first.Close()
 	next, err := Lock(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	next.Close()
+	_ = next.Close()
 }
+
 func TestPersonalDurableBeforeAck(t *testing.T) {
 	s := slackBridge{channel: "C1234", team: "T1", workspace: "https://example.slack.com"}
 	dir := t.TempDir()
