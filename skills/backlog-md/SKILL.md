@@ -15,6 +15,9 @@ Read [intake](references/intake.md) for unassigned requests, replies and
 daily decisions. PanePals handles mail. Task decisions grant no execution
 authority and cannot discharge mail.
 
+Read the [decision index](references/decision-index.md) for periodic review
+and source checks when reusing prior decisions.
+
 Share one local Git board at `$HOME/backlog` per trust boundary. Use one
 working tree on `main`. Keep the internal loop offline. Link project issues
 and PRs as evidence.
