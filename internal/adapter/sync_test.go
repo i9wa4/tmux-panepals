@@ -31,6 +31,12 @@ func TestSlackRouting(t *testing.T) {
 		t.Fatal("unstable retry")
 	}
 	e.Payload.Event.Thread = "1700000000.000000"
+	for _, subtype := range []string{"", "thread_broadcast", "file_share", "me_message"} {
+		e.Payload.Event.Subtype = subtype
+		if id, _ := s.request(e); s.thread(id) != e.Payload.Event.Thread {
+			t.Fatalf("lost unmentioned reply with subtype %q", subtype)
+		}
+	}
 	e.Payload.Event.Subtype = "bot_message"
 	e.Payload.Event.BotID = "B2"
 	e.Payload.Event.Username = "mini-uma"
@@ -47,6 +53,7 @@ func TestSlackRouting(t *testing.T) {
 		t.Fatal(reply)
 	}
 	for _, change := range []func(*slackEnvelope){
+		func(x *slackEnvelope) { x.Payload.Event.Channel = "D1234" },
 		func(x *slackEnvelope) { x.Payload.Event.BotID = "B1" },
 		func(x *slackEnvelope) { x.Payload.Event.TS = "1700000000.999999" },
 		func(x *slackEnvelope) { x.Payload.Team = "T2" },

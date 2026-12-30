@@ -1,6 +1,6 @@
 # Slack adapter design
 
-[Setup](../slack.md) covers permissions and startup. This document explains
+[Setup](../setup/slack.md) covers permissions and startup. This document explains
 which work survives a restart and what costs memory. The public entry point
 is `panepals adapter slack`. Agent commands and routing stay unchanged.
 
@@ -86,8 +86,8 @@ timestamp cannot permanently suppress recovery.
 
 The parent passes its locked file as descriptor 3. The child verifies the
 file identity and lock before delivery. It rechecks the session and the
-Slack destination. The child receives the bot token. The app and user
-tokens stay out of its environment. Only a continuation signal returns
+Slack destination. The child receives the bot token. The app token
+stays out of its environment. Only a continuation signal returns
 through stdout. Payloads stay on disk. Interrupting the parent cancels the
 worker and closes the socket. A surviving child still holds the lock
 until it exits.
@@ -122,9 +122,11 @@ same file in the queue, inbox or read archive. Clearing the recent receipt
 cache only costs an extra lookup. The durable mailbox identity prevents
 a second delivery. Keep archives and the binding together.
 
-Personal alerts store a link and a review prompt. History covers eligible
-top-level channel messages. Thread-only replies and personal alerts missed
-during a disconnect cannot be reconstructed by that scan.
+The bot subscribes to `message.groups`. Only the configured workspace
+and private channel feed this queue. No mention is required. History
+recovers eligible top-level posts. Thread replies missed during a
+disconnect cannot be recovered by that scan. Personal conversations
+and mentions in other channels stay outside the adapter.
 
 ## 4. Send and reconcile
 
@@ -169,7 +171,7 @@ flowchart TD
     R --> L
 ```
 
-- The listener keeps connection state, mention targets, timestamps and
+- The listener keeps connection state, timestamps and
   wake-up flags. Socket frames have a 4 MiB read limit. The Go runtime
   uses a 32 MiB soft budget unless a tighter limit is already configured.
   RSS also includes code, stacks, mapped pages and runtime overhead.
@@ -198,6 +200,6 @@ For a resident-memory check, run the TLS mock in a separate process.
 Measure listener RSS before traffic, immediately after a burst and after
 the release step. Sample the child separately during a backlog. Compare
 successive bursts with identical traffic and check that idle memory
-returns to a stable range. Record platform, binary, message sizes and
-whether personal alerts are enabled. A queue-only Go heap measurement
+returns to a stable range. Record platform, binary and message sizes.
+A queue-only Go heap measurement
 cannot predict the resident size of the full application.

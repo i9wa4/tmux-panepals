@@ -28,7 +28,7 @@ outgoing message confirms local publication only.
 
 Run `panepals adapter slack` in a separate pane of the interface session.
 The adapter handles both directions and reconnects until stopped with
-Ctrl-C. See [Slack setup](../docs/slack.md) for credentials and migration.
+Ctrl-C. See [Slack setup](../docs/setup/slack.md) for credentials and migration.
 
 For local reminders pipe UTF-8 text to `panepals external` after binding.
 No Slack credentials are needed for reminders.

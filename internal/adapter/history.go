@@ -16,8 +16,7 @@ import (
 	"time"
 )
 
-// The session worker scans top-level posts serially. Live replies and
-// personal links stay independent.
+// The worker scans top-level posts. Replies arrive over Socket Mode.
 type history struct {
 	Oldest, Upper, Latest string
 	Next                  int64
@@ -207,7 +206,7 @@ func (s slackBridge) queuePage(ctx context.Context, dir string) ([]string, error
 			if !e.Type().IsRegular() || !strings.HasSuffix(name, ".md") {
 				continue
 			}
-			if s.thread(name) == "" && !localName.MatchString(name) {
+			if s.thread(name) == "" {
 				continue
 			}
 			at, _ := slices.BinarySearch(names, name)

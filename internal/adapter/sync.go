@@ -33,10 +33,6 @@ type slackBridge struct {
 }
 
 type slackResponse struct {
-	Groups []struct {
-		ID    string
-		Users []string
-	} `json:"usergroups"`
 	SplitMessageTimestamps json.RawMessage `json:"split_message_timestamps"`
 	Warning                string
 	Message                struct {
@@ -111,8 +107,6 @@ type slackEnvelope struct {
 }
 
 type slackMessage struct {
-	ChannelType                            string `json:"channel_type"`
-	Message                                *slackMessage
 	Type, Subtype, Channel, User, Text, TS string
 	Username                               string
 	BotID                                  string `json:"bot_id"`
@@ -127,7 +121,13 @@ var (
 
 func (s slackBridge) request(env slackEnvelope) (string, []byte) {
 	e := env.Payload.Event
-	if env.Type != "events_api" || env.Payload.Team != s.team || e.Channel != s.channel || e.Type != "message" || (e.Subtype != "" && e.Subtype != "bot_message") || e.User == s.self || !slackTime.MatchString(e.TS) {
+	if env.Type != "events_api" || env.Payload.Team != s.team || e.Channel != s.channel || e.Type != "message" || e.User == s.self || !slackTime.MatchString(e.TS) {
+		return "", nil
+	}
+	// Deliver new posts and replies, including messages without a mention.
+	switch e.Subtype {
+	case "", "bot_message", "thread_broadcast", "file_share", "me_message":
+	default:
 		return "", nil
 	}
 	posted, err := strconv.ParseInt(strings.Replace(e.TS, ".", "", 1), 10, 64)
@@ -604,5 +604,3 @@ type Batch struct {
 }
 
 type Exchange func(context.Context, string, []byte) (Batch, error)
-
-var localName = regexp.MustCompile(`^local-[A-Z2-7]+\.md$`)
