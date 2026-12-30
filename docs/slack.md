@@ -62,3 +62,5 @@ first start, move the previous worker's `TEAM-CHANNEL` queue directory,
 including hidden checkpoints, into the original session's
 `$XDG_STATE_HOME/panepals/external/queue/`. The default state directory is
 `~/.local/state`. Never overwrite or merge queues.
+
+See [adapter design](design/slack-adapter.md) for delivery and recovery.
