@@ -70,15 +70,9 @@ func runAdapter(args []string) error {
 			if err = live.Intake(ctx); err != nil {
 				return batch, err
 			}
-			reports, err := live.c.mail.ExternalReports(ctx, live.rt, live.b)
-			if err != nil {
-				return batch, err
-			}
 			batch.Root = root
-			for _, r := range reports {
-				batch.Reports = append(batch.Reports, adapter.Report{ID: r.ID, Body: r.Body, State: r.State, SourceFile: r.SourceFile, Fresh: r.Fresh})
-			}
-			return batch, nil
+			batch.Reports, err = live.c.mail.ExternalReports(ctx, live.rt, live.b)
+			return batch, err
 		}
 	})
 }

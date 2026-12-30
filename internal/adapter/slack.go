@@ -132,7 +132,7 @@ func Slack(ctx context.Context, dir string, bind func(string) Exchange) error {
 	for ctx.Err() == nil {
 		worker := s
 		worker.started = time.Now().UnixMicro()
-		if err := worker.sync(ctx, dir); err != nil && ctx.Err() == nil {
+		if err := worker.sync(ctx, queue); err != nil && ctx.Err() == nil {
 			log.Printf("Slack sync: %v", err)
 		}
 		select {

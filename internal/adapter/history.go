@@ -15,8 +15,8 @@ import (
 	"time"
 )
 
-// The sync directory lock serializes scans. Only top-level channel posts
-// participate in history. Live replies and personal links stay independent.
+// The session worker scans top-level posts serially. Live replies and
+// personal links stay independent.
 type history struct {
 	Oldest, Upper, Latest string
 	Next                  int64

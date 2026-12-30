@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
 type slackBridge struct {
@@ -52,7 +54,7 @@ type slackResponse struct {
 
 const maxSlackResponseBytes = 1 << 20
 
-var errSlackRateLimited = errors.New("Report was rate limited by Slack before posting")
+var errSlackRateLimited = errors.New("report was rate limited by Slack before posting")
 
 func (s slackBridge) call(ctx context.Context, method, token string, data map[string]any) (slackResponse, error) {
 	var result slackResponse
@@ -189,7 +191,7 @@ func validSlackReportID(id string) bool {
 	return err == nil && at.Year() >= 1
 }
 
-func (r Report) matchesOutbox(raw []byte) bool {
+func matchesOutbox(r Report, raw []byte) bool {
 	if r.Fresh && r.State == "message" || !r.Fresh && r.State == "reply" {
 		return bytes.Equal(raw, []byte(r.Body))
 	}
@@ -235,7 +237,7 @@ func privateOutboxEntry(info os.FileInfo, directory bool) bool {
 func openSlackOutbox(path, destination string) (*slackOutbox, error) {
 	physical, err := filepath.EvalSymlinks(path)
 	if err != nil || !filepath.IsAbs(path) || physical != path {
-		return nil, errors.New("Report route for Slack must be a physical path")
+		return nil, errors.New("report route for Slack must be a physical path")
 	}
 	root, err := os.OpenRoot(path)
 	if err != nil {
@@ -288,7 +290,7 @@ func (o *slackOutbox) withLock(fn func() error) (resultErr error) {
 	opened, rootErr := o.root.Stat(".")
 	if err != nil || physical != o.path || pathErr != nil || rootErr != nil ||
 		!privateOutboxEntry(current, true) || !os.SameFile(current, opened) || !samePrivateFile(o.root, ".lock", o.lock) {
-		return errors.New("Report route or lock for Slack changed")
+		return errors.New("report route or lock for Slack changed")
 	}
 	raw, err := readPrivateOutbox(o.root, "binding.json", 8192)
 	if err != nil {
@@ -400,12 +402,12 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thre
 		}
 		source, sourceErr := readPrivateOutbox(outbox.root, original, 64*1024)
 		if archivedErr == nil {
-			if !r.matchesOutbox(archived) || sourceErr == nil && !bytes.Equal(archived, source) ||
+			if !matchesOutbox(r, archived) || sourceErr == nil && !bytes.Equal(archived, source) ||
 				sourceErr != nil && !errors.Is(sourceErr, os.ErrNotExist) {
 				return errors.New("conflicting archived Slack report")
 			}
 			source = archived
-		} else if sourceErr != nil || !r.matchesOutbox(source) {
+		} else if sourceErr != nil || !matchesOutbox(r, source) {
 			return errors.New("slack report does not match its outbox projection")
 		}
 		reportBytes = source
@@ -543,19 +545,7 @@ func (s slackBridge) receive(queue string, e slackEnvelope) error {
 	return enqueue(queue, name, body)
 }
 
-func (s slackBridge) sync(ctx context.Context, dir string) (resultErr error) {
-	queue, err := s.pending(dir)
-	if err != nil {
-		return err
-	}
-	lock, err := os.Open(queue)
-	if err != nil {
-		return err
-	}
-	defer func() { resultErr = errors.Join(resultErr, lock.Close()) }()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return err
-	}
+func (s slackBridge) sync(ctx context.Context, queue string) error {
 	h, err := loadHistory(queue, s.started)
 	if err != nil {
 		return err
@@ -611,10 +601,8 @@ func (s slackBridge) sync(ctx context.Context, dir string) (resultErr error) {
 	return errors.Join(historyErr, s.sendReports(ctx, result.Root, result.Reports))
 }
 
-type Report struct {
-	ID, State, Body, SourceFile string
-	Fresh                       bool
-}
+type Report = workspace.ExternalReport
+
 type Batch struct {
 	Root    string
 	Reports []Report

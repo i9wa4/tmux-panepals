@@ -48,7 +48,7 @@ func TestHistoryRecovery(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
-	if err = s.sync(t.Context(), dir); err != nil {
+	if err = s.sync(t.Context(), queue); err != nil {
 		t.Fatal(err)
 	}
 	var env slackEnvelope
@@ -61,20 +61,20 @@ func TestHistoryRecovery(t *testing.T) {
 	if err = listener.receive(queue, env); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.sync(t.Context(), dir); err == nil {
+	if err = s.sync(t.Context(), queue); err == nil {
 		t.Fatal("expected partial failure")
 	}
 	h, err := loadHistory(queue, s.started)
 	if err != nil || h.Oldest != "1699996500.000000" || !h.Sent["1700000001.000001"] {
 		t.Fatal(h, err)
 	}
-	if err = s.sync(t.Context(), dir); err != nil {
+	if err = s.sync(t.Context(), queue); err != nil {
 		t.Fatal(err)
 	}
 	if err = listener.receive(queue, env); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.sync(t.Context(), dir); err != nil {
+	if err = s.sync(t.Context(), queue); err != nil {
 		t.Fatal(err)
 	}
 	h, err = loadHistory(queue, s.started)
