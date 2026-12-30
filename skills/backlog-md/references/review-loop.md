@@ -12,10 +12,13 @@ Use the [board check](bootstrap.md) before any Backlog.md command.
 
 Backlog.md commits each create or edit itself, so agents do not commit task
 edits. Every step below is one `backlog task edit` call, which makes one commit,
-and that commit of the task file is the record. Find the latest one with:
+and that commit of the task file is the record. Resolve the task's
+project-relative path from the selected project. Verify the task's owning Git
+root and express paths relative to it. Use that root throughout review and
+acceptance. Find the latest task-file commit with:
 
 ```sh
-git -C "$HOME/backlog" log -1 --format=%H -- "<task file>"
+git -C "<task Git root>" log -1 --format=%H -- "<relative current task path>"
 ```
 
 Use this, not HEAD: with `auto_commit` on, HEAD may be another task's commit.
@@ -46,24 +49,25 @@ Children use the same loop, with the coordinator as acceptor.
 ## 1. Review
 
 First check that `<previous>` really is the latest Return or Accept commit of
-that file, or its first assignment commit. If unsure, ask the submitter. Show
-the reviewer, for this task only:
+that file, or its first assignment commit. If unsure, ask the submitter.
+For a title-only rename with the same directory and filename prefix, show
+the reviewer this task's history using paths relative to its Git root:
 
 ```sh
-git -C "$HOME/backlog" log -p -M <previous>..<submitted> -- "all-projects/tasks/task-<n> - *"
-git -C "$HOME/backlog" show <previous>:"<task path at previous>"
-git -C "$HOME/backlog" log --reverse -p <previous> -- "all-projects/tasks/task-<n> - *"
+git -C "<task Git root>" log -p -M <previous>..<submitted> -- "<relative task directory>/<task filename prefix> - *"
+git -C "<task Git root>" show <previous>:"<relative task path at previous>"
+git -C "<task Git root>" log --reverse -p <previous> -- "<relative task directory>/<task filename prefix> - *"
 ```
 
 The second command shows the baseline file. Check the third command's history
-through that commit for the original request, assignment and corrections. `<n>`
-is the number in the task ID. A title edit renames the task file
-(`task-<n> - <title>.md`); the pattern matches the file under every title it
-ever had, so the range keeps the commits before the rename. Do not use
-`--follow` here: it also follows copies, so a new task can show another task's
-history. Read the output with the original criteria beside it, the exact
-artifact revision, reproduction steps and observed results. A checked box alone
-is insufficient.
+through that commit for the original request, assignment and corrections.
+The filename prefix includes the task ID and matches earlier titles in that
+directory. If the directory or prefix changed, include every verified
+historical path in the range and history queries. Stop and report a gap if the
+owning repository or historical paths cannot be verified. Avoid `--follow`
+because it can follow copies into another task's history. Read the output
+alongside the original criteria, exact artifact revision, reproduction steps
+and observed results.
 
 ## 2. Acceptance
 
@@ -89,7 +93,7 @@ backlog task edit <id> -s Done --final-summary "<summary>" \
 After it lands, run:
 
 ```sh
-git -C "$HOME/backlog" log -2 --format=%H -- "<task file>"
+git -C "<task Git root>" log -2 --format=%H -- "<relative current task path>"
 ```
 
 The second line must be the submitted hash; if not, the accept is not valid:
@@ -99,3 +103,9 @@ A repeated or delayed decision for a submission after a return, a resubmission
 or an accept fails the same check, because the latest commit is no longer that
 submission. Keep cancellation distinct from acceptance. Reopening is a new edit
 and a new submission; earlier decisions stay readable in the file's history.
+
+Use `backlog task archive <id>` for an explicit archive. Finished records move
+to the board's completed directory and unfinished records to its archive tasks
+directory, with their IDs preserved. Archiving does not supply acceptance.
+Keep source review, isolated CLI evidence and installed rollout evidence
+separate when reporting validation.
