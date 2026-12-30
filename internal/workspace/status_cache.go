@@ -44,8 +44,11 @@ func ParseServerContext(value string) (ServerContext, error) {
 	if err != nil || pid < 0 || !filepath.IsAbs(socket) || filepath.Clean(socket) != socket || strings.ContainsAny(socket, "\x00\r\n") {
 		return ServerContext{}, errors.New("invalid explicit TMUX server context")
 	}
-	if _, err := strconv.ParseUint(value[last+1:], 10, 64); err != nil {
-		return ServerContext{}, ErrUnknown
+	// tmux status jobs run without a session and use index -1.
+	if index := value[last+1:]; index != "-1" {
+		if _, err := strconv.ParseUint(index, 10, 64); err != nil {
+			return ServerContext{}, ErrUnknown
+		}
 	}
 	return ServerContext{socket, pid}, nil
 }
