@@ -1,6 +1,6 @@
 # Slack adapter
 
-## Configure one Slack app
+## 1. Configure one Slack app
 
 1. [Create PingPals with the manifest](https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22PingPals%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22PingPals%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22channels%3Ahistory%22%2C%22groups%3Ahistory%22%2C%22chat%3Awrite%22%5D%2C%22user%22%3A%5B%22channels%3Ahistory%22%2C%22groups%3Ahistory%22%2C%22im%3Ahistory%22%2C%22mpim%3Ahistory%22%2C%22usergroups%3Aread%22%5D%7D%7D%2C%22settings%22%3A%7B%22event_subscriptions%22%3A%7B%22bot_events%22%3A%5B%22message.channels%22%2C%22message.groups%22%5D%2C%22user_events%22%3A%5B%22message.channels%22%2C%22message.groups%22%2C%22message.im%22%2C%22message.mpim%22%5D%7D%2C%22socket_mode_enabled%22%3Atrue%7D%7D)
    in your workspace. Review the settings before creating it. To reuse an app,
@@ -16,10 +16,10 @@
    [any open connection](https://docs.slack.dev/apis/events-api/using-socket-mode/).
    Do not run the old notification watcher alongside this listener.
 
-| Variable           | Value                                 | Commands              | How to obtain                                                                                                                                              |
-| ------------------ | ------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SLACK_APP_TOKEN`  | App token (xapp)                      | adapter slack         | Open **Basic Information → App-Level Tokens**. Select **Generate Token and Scopes**, name the token, add `connections:write` and copy the generated token. |
-| `SLACK_USER_TOKEN` | User OAuth token (xoxp)               | adapter slack         | Open **OAuth & Permissions → OAuth Tokens** and copy **User OAuth Token** for the authorized user.                                                         |
+| Variable           | Value                                 | Commands      | How to obtain                                                                                                                                              |
+| ------------------ | ------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SLACK_APP_TOKEN`  | App token (xapp)                      | adapter slack | Open **Basic Information → App-Level Tokens**. Select **Generate Token and Scopes**, name the token, add `connections:write` and copy the generated token. |
+| `SLACK_USER_TOKEN` | User OAuth token (xoxp)               | adapter slack | Open **OAuth & Permissions → OAuth Tokens** and copy **User OAuth Token** for the authorized user.                                                         |
 | `SLACK_BOT_TOKEN`  | Bot OAuth token (xoxb)                | adapter slack | Open **OAuth & Permissions → OAuth Tokens** and copy **Bot User OAuth Token**.                                                                             |
 | `SLACK_CHANNEL_ID` | Selected public or private channel ID | adapter slack | Copy the channel link in Slack. In `https://example.slack.com/archives/C0123456789`, use `C0123456789`.                                                    |
 
@@ -60,7 +60,7 @@ settings:
   socket_mode_enabled: true
 ```
 
-## Run
+## 2. Run
 
 Export the variables in a private shell file. Omit SLACK_USER_TOKEN to
 disable personal notifications. Stop the previous listener and sync worker.
