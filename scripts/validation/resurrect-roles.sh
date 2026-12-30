@@ -55,7 +55,7 @@ start_server() {
   tmux -S "$root/$1" new-session -d -s "$2" -c "$HOME" -x 140 -y 48
   TMUX=$(tmux -S "$root/$1" display-message -p '#{socket_path},#{pid},0')
   export TMUX
-  tmux set-option -g @resurrect-dir "$root/snapshots"
+  tmux set-option -g @resurrect-dir "$3"
   tmux set-option -g @resurrect-processes false
   tmux source-file "$root/hooks.conf"
 }
@@ -64,19 +64,38 @@ view() {
   tmux list-panes -s -t "$new_session" -F '#{window_index}.#{pane_index}|#{@panepals_role}|#{pane_title}|#{pane_current_path}'
 }
 
+snapshot_last() {
+  local directory target parent target_dir
+  directory=$(cd -P "$1" && pwd -P) || return 1
+  target=$(readlink "$directory/last") || return 1
+  if [[ $target != /* ]]; then
+    target="$directory/$target"
+  fi
+  parent=$(dirname "$target") || return 1
+  target_dir=$(cd -P "$parent" && pwd -P) || return 1
+  test "$target_dir" = "$directory" || return 1
+  test -f "$target" || return 1
+  test ! -L "$target" || return 1
+  printf '%s/%s\n' "$target_dir" "${target##*/}"
+}
+
+old_snapshots="$root/old-snapshots"
+new_snapshots="$root/new-snapshots"
+mkdir "$old_snapshots" "$new_snapshots"
+
 # Keep an exact old snapshot and its role trailer for rollback evidence.
-start_server save repo
 # Resurrect names saves to the second. Keep the baseline out of the next save's directory.
-tmux set-option -g @resurrect-dir "$root/old-snapshots"
+start_server save repo "$old_snapshots"
 tmux set-option -p -t repo:0.0 @panepals_role helper
 "$plugin/scripts/save.sh" quiet
-cp -p "$root/old-snapshots/last" "$root/old-resurrect-roles.txt"
+old_last=$(snapshot_last "$old_snapshots") || exit 1
+cp -p "$old_last" "$root/old-resurrect-roles.txt"
 grep -q '^#panepals-roles-v1' "$root/old-resurrect-roles.txt"
 cp -p "$root/old-resurrect-roles.txt" "$root/old-pair-verification.txt"
 tmux kill-server
 wait "$server"
 
-start_server save "$new_session"
+start_server save "$new_session" "$new_snapshots"
 mkdir -p "$root/outside"
 ln -s "$HOME/repo" "$HOME/alias"
 ln -s "$root/outside" "$HOME/escape"
@@ -115,16 +134,22 @@ before=$(view)
 printf '%s\n' "$before"
 old=$(tmux list-panes -s -t "$new_session" -F '#{pane_id}')
 "$plugin/scripts/save.sh" quiet
-last="$root/snapshots/last"
+last=$(snapshot_last "$new_snapshots") || exit 1
 grep -q '^#panepals-roles-v1' "$last"
 tmux kill-server
 wait "$server"
 
-start_server restore bootstrap
+start_server restore bootstrap "$new_snapshots"
 "$plugin/scripts/restore.sh"
 view
 test "$before" = "$(view)"
+restored_old_last=$(snapshot_last "$old_snapshots") || exit 1
+test "$restored_old_last" = "$old_last"
+cmp -s "$old_last" "$root/old-resurrect-roles.txt"
 cmp -s "$root/old-resurrect-roles.txt" "$root/old-pair-verification.txt"
+grep -q '^#panepals-roles-v1' "$old_last"
+restored_new_last=$(snapshot_last "$new_snapshots") || exit 1
+test "$restored_new_last" = "$last"
 grep -qF "$new_session" "$last"
 if cmp -s "$root/old-resurrect-roles.txt" "$last"; then
   echo "old and new snapshot pairs must differ" >&2
