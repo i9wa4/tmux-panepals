@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,7 +44,8 @@ func RunExternal(args []string) error {
 	if err != nil {
 		return err
 	}
-	if f.fs.NArg() != 1 || !validDestination.MatchString(f.fs.Arg(0)) {
+	local := f.fs.NArg() == 0
+	if !local && (f.fs.NArg() != 1 || !validDestination.MatchString(f.fs.Arg(0))) {
 		return errors.New("external requires a destination ID")
 	}
 	var req struct{ Name, Body string }
@@ -55,11 +57,17 @@ func RunExternal(args []string) error {
 		if len(raw) > 256*1024 {
 			return errors.New("external request too large")
 		}
-		if len(raw) > 0 {
+		if local {
+			req.Name = "local-" + rand.Text() + ".md"
+			req.Body = string(raw)
+		} else if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &req); err != nil {
 				return err
 			}
 		}
+	}
+	if local && req.Body == "" {
+		return errors.New("expected local message on stdin")
 	}
 	if (req.Name == "") != (req.Body == "") {
 		return errors.New("supply both name and body")
@@ -73,9 +81,15 @@ func RunExternal(args []string) error {
 	if g.c.topology.ExternalRoot != "" {
 		return errors.New("remove legacy external mailbox settings before attaching an adapter")
 	}
-	g.b.Root = externalDirectory(g.c.mail.Store.StateRoot)
+	g.b.Root = workspace.AdapterRoot(g.c.mail.Store.StateRoot, g.b.Session)
 	g.b.Destination = f.fs.Arg(0)
-	if err := os.MkdirAll(g.c.mail.Store.StateRoot, 0o700); err != nil {
+	if local {
+		g.b.Destination, err = workspace.ExternalDestination(g.b.Root, g.b.Workspace, g.b.Session, g.b.Node)
+		if err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(g.b.Root), 0o700); err != nil {
 		return err
 	}
 	if _, err := os.Lstat(filepath.Join(g.b.Root, "workspace.json")); !os.IsNotExist(err) {
@@ -92,6 +106,9 @@ func RunExternal(args []string) error {
 	if err := g.Intake(ctx); err != nil {
 		return err
 	}
+	if local {
+		return nil
+	}
 	var reports []workspace.ExternalReport
 	if req.Name == "" {
 		reports, err = g.c.mail.ExternalReports(ctx, g.rt, g.b)
@@ -104,7 +121,6 @@ func RunExternal(args []string) error {
 		Reports []workspace.ExternalReport
 	}{g.b.Root, reports})
 }
-func externalDirectory(state string) string { return filepath.Join(state, "external") }
 
 type externalSyncChannel struct {
 	c  workspaceCommand

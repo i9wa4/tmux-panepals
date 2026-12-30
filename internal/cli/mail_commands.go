@@ -381,7 +381,7 @@ func (c *workspaceCommand) sendRemote(ctx context.Context, trace *diagnostic.Rec
 	if err != nil {
 		return err
 	}
-	b := workspace.ExternalBinding{Root: externalDirectory(c.mail.Store.StateRoot), Workspace: c.caller.Root, Session: rt.Name(), Node: c.topology.InterfaceNode}
+	b := workspace.ExternalBinding{Root: workspace.AdapterRoot(c.mail.Store.StateRoot, rt.Name()), Workspace: c.caller.Root, Session: rt.Name(), Node: c.topology.InterfaceNode}
 	b.Destination, err = workspace.ExternalDestination(b.Root, b.Workspace, b.Session, b.Node)
 	if err != nil {
 		return err

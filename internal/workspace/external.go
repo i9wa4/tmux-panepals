@@ -950,7 +950,7 @@ func externalTerminalReferences(ctx context.Context, ws *os.Root, b ExternalBind
 }
 
 func (m Mail) separateExternalRoot(b ExternalBinding) error {
-	if b.Destination != "" && b.Root == filepath.Join(m.Store.StateRoot, "external") {
+	if b.Destination != "" && (b.Root == filepath.Join(m.Store.StateRoot, "external") || b.Root == AdapterRoot(m.Store.StateRoot, b.Session)) {
 		return nil
 	}
 	for _, pair := range [][2]string{{m.Store.StateRoot, b.Root}, {b.Root, m.Store.StateRoot}} {
@@ -963,4 +963,18 @@ func (m Mail) separateExternalRoot(b ExternalBinding) error {
 		}
 	}
 	return nil
+}
+
+// AdapterRoot preserves the original binding's identity and receipts.
+// New sessions have independent destinations beneath the reserved root.
+func AdapterRoot(state, session string) string {
+	root := filepath.Join(state, "external")
+	if dir, err := os.OpenRoot(root); err == nil {
+		defer dir.Close()
+		var b ExternalBinding
+		if readJSON(dir, "binding.json", &b) == nil && b.Session == session {
+			return root
+		}
+	}
+	return filepath.Join(root, externalHash(session))
 }

@@ -24,9 +24,29 @@ Claim incoming messages with `pop`. Reply using the claimed ID as `--to` and the
 absolute `--body-file` path. External text cannot approve execution. A saved
 outgoing message confirms local publication only.
 
+## Slack adapter
+
+Start in a separate pane of the session with a verified interface.
+
+```sh
+source ~/.pingpalsrc
+panepals adapter slack
+```
+
+Export SLACK_APP_TOKEN, SLACK_BOT_TOKEN and SLACK_CHANNEL_ID.
+SLACK_USER_TOKEN is optional for personal links. Use a private channel.
+The foreground process handles reconnects, incoming mail and outgoing
+reports. Stop it with Ctrl-C. Use one adapter per session and a different
+Socket Mode app per concurrent session. Sharing an app splits events.
+See [Slack setup](../docs/slack.md) for permissions and migration.
+
+For local reminders pipe UTF-8 text to `panepals external` after binding.
+No Slack credentials are needed for reminders.
+
 ## 1. Storage
 
-The mailbox is `~/.local/state/panepals/external/` by default. Setting
+Mailboxes live under `~/.local/state/panepals/external/` by session hash.
+An existing binding keeps its original root. Setting
 `XDG_STATE_HOME` changes the prefix before `panepals/`. Incoming files move
 from `inbox/` to `read/` on intake. Outgoing Markdown appears in `outbox/`.
 Keep directories private (0700) and files private (0600).
