@@ -34,6 +34,8 @@ type Result struct {
 func Dispatch(command string, args []string, h Handlers) Result {
 	var handler func([]string) error
 	switch command {
+	case "dev":
+		handler = runDev
 	case "skill":
 		handler = h.Skill
 	case "launch-agents":
