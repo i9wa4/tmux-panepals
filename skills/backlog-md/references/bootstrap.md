@@ -51,8 +51,9 @@ board, version or cutover is uncertain. A v2 command such as `backlog task list`
 can upgrade a v1 board automatically. Follow the staged cutover in the
 [upstream migration guide][migration].
 
-On a verified board, `backlog agent-instructions` prints the upstream CLI
-guide. Use this Skill for the shared board and PanePals workflow.
+On a verified board, start with `backlog agent-instructions` and the bundled
+command help. Use this Skill for the shared board and PanePals workflow.
+Keep first-use migration checks separate from ordinary task reads.
 
 ## 3. Initialize a new board
 
@@ -91,8 +92,10 @@ the corresponding file is absent.
 
 Use `-l team:<team>` when creating a task with a known team. Use `--add-label`
 to add one label to an existing task. In v2, `projects` configures child
-backlog paths in a workspace. For categories carried over from v1, use their
-migrated labels. Quote record paths with spaces.
+backlog paths in a workspace. Use `backlog workspace list --json` to verify a
+mounted project's key before selecting it with `--project`. Use `--project .`
+for records in the verified workspace root. Team and migrated category labels
+are metadata. Quote record paths with spaces.
 
 ## 5. Read-only mode
 

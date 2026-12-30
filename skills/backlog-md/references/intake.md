@@ -75,14 +75,42 @@ Read `tasks` from `task-list` and `task` from `task-view`. Filter task lists
 with `--labels` and read `labels` from tasks and documents. An empty
 `task.questions[].answers` array means an open question. Keep replies in the
 order recorded and verify the source and scope of any answer. Use Questions
-and Answers for task-specific choices. `backlog task ask` and
-`backlog task answer` append records without `--revision`. Link a Decision
-only when a verified answer applies to future work, with its source and scope
-intact. Task answers and decisions do not confer approval or replace exact
-PanePals replies or the Git submission check.
+and Answers for task-specific choices. Ask one concrete question when the
+verified owner can
+decide it. Include the options, recommendation and effects. Bind each answer
+to the exact task and question, and preserve corrections and revocations in
+the same task history. `backlog task ask` and `backlog task answer` append
+records without `--revision`. The first answer clears its question from the
+feedback filter, and later answers append to the history. Task answers and
+decisions do not confer execution approval or replace exact PanePals replies
+or the Git submission check.
 
-Use `backlog task flow` when dependency order matters. Check the task and its
-prerequisites before using that order to schedule work.
+For a bounded feedback read, use `backlog task list --needs-feedback --json`
+on the verified project. Require schema 3, kind `task-list`, unique task IDs
+within scope and positive integer `openQuestionCount` values. Count task
+rows and sum open questions separately. Share counts by default. Keep raw
+records private. Check diagnostics for skipped or unreadable records before
+reporting a complete result. Surface partial coverage and keep a valid empty
+result distinct from a failed read. Track drafts, proposed decisions and
+technical blockers separately.
+
+Keep task-specific answers in the task. Link reusable policy to its
+authoritative source. Use `promote-answer` only when the project intentionally
+uses Backlog.md decisions for that choice. Select the exact answer when more
+than one exists with
+`backlog task promote-answer <id> <question> --answer <answer>`. Keep the source
+and scope with the proposed decision and verify approval before accepting it.
+
+Use `backlog task flow` to inspect order within the selected project.
+Check the task and exact same-project prerequisites before scheduling. Ready
+uses the first configured status and satisfied dependencies. Check owner
+readiness separately from that view.
+
+Prefer one-shot reads. If an authorized interactive consumer uses task-list
+watch, read each complete JSON value as a replacement snapshot, including an
+empty list. Handle a watch failure separately from an empty result. Use
+`backlog statistics --json` for structured diagnosis and verify schema 3,
+kind `statistics`, before consuming it.
 
 ## 2. Draft when a reply is useful
 
