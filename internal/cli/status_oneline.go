@@ -31,24 +31,10 @@ func statusGlyph(node workspace.NodeStatus, now time.Time) (string, string) {
 		{"💚", "💛", "🧡", "❤️", "🖤"},
 	}
 	unknown := func(reason string) (string, string) { return palette[shape][4], reason }
-	if node.LastCaptureAt == nil {
-		return unknown("capture unavailable")
+	age, reason := screenChangeAge(node, now)
+	if reason != "" {
+		return unknown(reason)
 	}
-	captured, err := time.Parse(time.RFC3339Nano, *node.LastCaptureAt)
-	if err != nil || captured.After(now) {
-		return unknown("invalid or future capture timestamp")
-	}
-	if now.Sub(captured) >= operatorCaptureFreshness {
-		return unknown("capture is at least two minutes old")
-	}
-	if node.LastScreenChangeAt == nil {
-		return unknown("no comparable observed screen change")
-	}
-	changed, err := time.Parse(time.RFC3339Nano, *node.LastScreenChangeAt)
-	if err != nil || changed.After(captured) || changed.After(now) {
-		return unknown("invalid, future or inconsistent screen-change timestamp")
-	}
-	age := now.Sub(changed)
 	color := 3
 	switch {
 	case age < time.Minute:
@@ -59,6 +45,27 @@ func statusGlyph(node workspace.NodeStatus, now time.Time) (string, string) {
 		color = 2
 	}
 	return palette[shape][color], ""
+}
+
+func screenChangeAge(node workspace.NodeStatus, now time.Time) (time.Duration, string) {
+	if node.LastCaptureAt == nil {
+		return 0, "capture unavailable"
+	}
+	captured, err := time.Parse(time.RFC3339Nano, *node.LastCaptureAt)
+	if err != nil || captured.After(now) {
+		return 0, "invalid or future capture timestamp"
+	}
+	if now.Sub(captured) >= operatorCaptureFreshness {
+		return 0, "capture is at least two minutes old"
+	}
+	if node.LastScreenChangeAt == nil {
+		return 0, "no comparable observed screen change"
+	}
+	changed, err := time.Parse(time.RFC3339Nano, *node.LastScreenChangeAt)
+	if err != nil || changed.After(captured) || changed.After(now) {
+		return 0, "invalid, future or inconsistent screen-change timestamp"
+	}
+	return now.Sub(changed), ""
 }
 
 func renderStatusOneline(input []workspace.OperatorNode, now time.Time) (string, []string) {

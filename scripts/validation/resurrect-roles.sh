@@ -84,6 +84,7 @@ new_snapshots="$root/new-snapshots"
 mkdir "$old_snapshots" "$new_snapshots"
 
 # Keep an exact old snapshot and its role trailer for rollback evidence.
+# Resurrect names saves to the second. Keep the baseline out of the next save's directory.
 start_server save repo "$old_snapshots"
 tmux set-option -p -t repo:0.0 @panepals_role helper
 "$plugin/scripts/save.sh" quiet

@@ -44,8 +44,11 @@ func ParseServerContext(value string) (ServerContext, error) {
 	if err != nil || pid < 0 || !filepath.IsAbs(socket) || filepath.Clean(socket) != socket || strings.ContainsAny(socket, "\x00\r\n") {
 		return ServerContext{}, errors.New("invalid explicit TMUX server context")
 	}
-	if _, err := strconv.ParseUint(value[last+1:], 10, 64); err != nil {
-		return ServerContext{}, ErrUnknown
+	// tmux status jobs run without a session and use index -1.
+	if index := value[last+1:]; index != "-1" {
+		if _, err := strconv.ParseUint(index, 10, 64); err != nil {
+			return ServerContext{}, ErrUnknown
+		}
 	}
 	return ServerContext{socket, pid}, nil
 }
@@ -66,6 +69,7 @@ type StatusCoverage struct {
 	Reason       string `json:"reason,omitempty"`
 }
 type ServerStatus struct {
+	Graph     *StatusGraph    `json:"graph,omitempty"`
 	Version   int             `json:"version"`
 	Server    StatusServer    `json:"server"`
 	StartedAt string          `json:"started_at"`
@@ -94,19 +98,21 @@ func (p StatusPane) role() string {
 }
 
 type StatusPane struct {
-	RoleOption string         `json:"role_option,omitempty"`
-	ID         string         `json:"id"`
-	PID        string         `json:"pid"`
-	Title      string         `json:"title"`
-	Workspace  string         `json:"workspace,omitempty"`
-	Top        int            `json:"top"`
-	Left       int            `json:"left"`
-	Dead       bool           `json:"dead"`
-	Linked     bool           `json:"linked"`
-	Capture    *StatusCapture `json:"capture"`
-	Status     *NodeStatus    `json:"status"`
-	Scope      *StatusScope   `json:"scope"`
-	Reason     string         `json:"reason,omitempty"`
+	CurrentCommand string         `json:"current_command"`
+	Pending        []PendingMail  `json:"pending,omitempty"`
+	RoleOption     string         `json:"role_option,omitempty"`
+	ID             string         `json:"id"`
+	PID            string         `json:"pid"`
+	Title          string         `json:"title"`
+	Workspace      string         `json:"workspace,omitempty"`
+	Top            int            `json:"top"`
+	Left           int            `json:"left"`
+	Dead           bool           `json:"dead"`
+	Linked         bool           `json:"linked"`
+	Capture        *StatusCapture `json:"capture"`
+	Status         *NodeStatus    `json:"status"`
+	Scope          *StatusScope   `json:"scope"`
+	Reason         string         `json:"reason,omitempty"`
 }
 type StatusCapture struct {
 	At          string  `json:"at"`
@@ -117,6 +123,10 @@ type StatusCapture struct {
 
 // Scope is saved configuration attribution, not permission to manage/send/read.
 type StatusScope struct {
+	header      string
+	defs        []string
+	classes     map[string][]string
+	external    string
 	Config      string              `json:"config"`
 	Builtin     bool                `json:"builtin,omitempty"`
 	Fingerprint string              `json:"fingerprint"`
