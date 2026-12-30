@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 func operatorLine(t *testing.T, f *publicApprovalFixture) (string, string, error) {
@@ -146,10 +148,6 @@ func TestStatusOnelineRenamedOrReplacedPaneCannotKeepHealthyCounts(t *testing.T)
 }
 
 func TestStatusOnelineActualTmuxStatusJobAndEmojiPresentation(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
 	f := newPublicApprovalFixture(t)
 	wrong := newPublicApprovalFixture(t)
 	rebuilt := newRebuiltCLIFixture(t)
@@ -159,13 +157,34 @@ func TestStatusOnelineActualTmuxStatusJobAndEmojiPresentation(t *testing.T) {
 	before := statusTree(t, f.stateRoot())
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, python, "scripts/validation/status-oneline-smoke.py",
-		"--postman", rebuilt.bin, "--socket", f.socket, "--wrong-socket", wrong.socket,
-		"--config", f.config, "--home", f.home, "--state", f.stateHome,
-		"--output", filepath.Join(rebuilt.dir, "tmux-status-terminal.log"))
-	command.Dir = repositorySource(t)
-	if out, err := command.CombinedOutput(); err != nil {
-		t.Fatalf("real status job: %v\n%s", err, out)
+	for k, v := range map[string]string{"HOME": f.home, "XDG_STATE_HOME": f.stateHome, "TMUX": wrong.socket + ",0,0", "TMUX_PANE": "%999999"} {
+		f.tmux("set-environment", "-g", k, v)
+	}
+	f.tmux("set-option", "-g", "status", "2")
+	f.tmux("set-option", "-g", "status-interval", "1")
+	f.tmux("set-option", "-g", "status-format[0]", "palette 🟢🟡🟠🔴⚫ 🟩🟨🟧🟥⬛ 💚💛🧡❤️🖤")
+	job := "env -u TMUX_PANE TMUX='#{socket_path},#{pid},0' " + launchShellWord(rebuilt.bin) + " get-status --oneline 2>/dev/null"
+	f.tmux("set-option", "-g", "status-format[1]", "#[align=right]#("+job+")")
+	cmd := exec.CommandContext(ctx, "tmux", "-S", f.socket, "attach-session", "-t", "work")
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(v, "TMUX=") && !strings.HasPrefix(v, "TMUX_PANE=") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	cmd.Env = append(cmd.Env, "TERM=xterm-256color")
+	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 24, Cols: 160})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cancel(); _ = terminal.Close(); _ = cmd.Wait() }()
+	var raw []byte
+	buf := make([]byte, 65536)
+	for !bytes.Contains(raw, []byte("[0]⬛🖤")) || !bytes.Contains(raw, []byte("❤️")) {
+		n, err := terminal.Read(buf)
+		raw = append(raw, buf[:n]...)
+		if err != nil {
+			t.Fatalf("real tmux status job: %v, %q", err, raw[max(0, len(raw)-5000):])
+		}
 	}
 	if after := statusTree(t, f.stateRoot()); !reflect.DeepEqual(before, after) {
 		t.Fatal("actual status job mutated mail/capture/binding files")

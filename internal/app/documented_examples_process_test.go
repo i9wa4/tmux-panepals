@@ -9,14 +9,11 @@ import (
 )
 
 func TestDocumentedMinimalFirstExchange(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
 	f := newRebuiltCLIFixture(t)
+	validator := f.validator(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "scripts/validation/notification-smoke.py", "--postman", f.bin,
+	cmd := exec.CommandContext(ctx, validator, "notification", "--postman", f.bin,
 		"--agent", "fixture", "--case", "rally", "--terminal", "both", "--timeout", "10",
 		"--postman-md", "testdata/config/minimal.md", "--output", filepath.Join(f.dir, "documented-first-exchange.json"))
 	cmd.Dir = repositorySource(t)

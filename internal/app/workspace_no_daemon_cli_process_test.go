@@ -34,7 +34,7 @@ type rebuiltCLIFixture struct {
 }
 
 // go test runs this package from internal/app. Standalone CLI rebuilds and
-// repository-owned Python fixtures must still run from the module root.
+// repository-owned validation fixtures must still run from the module root.
 func repositorySource(t *testing.T) string {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))

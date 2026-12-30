@@ -65,16 +65,16 @@ complete-file reading and exact replies. No model or runtime API is required.
 go test ./... -count=1 -timeout=15m
 nix run '.#notification-smoke' -- --case all --output /tmp/panepals-report.json
 # Without Nix:
-python3 scripts/validation/notification-smoke.py \
+go run ./scripts/validation notification \
   --postman "$(command -v panepals)" --agent fixture --terminal both
 ```
 
-The default matrix has thirty cases: plain editor input and
+The default matrix has twenty-four cases: plain editor input and
 bracketed-paste input, each covering rally, busy recipient, concurrent
 independent messages, parent-to-child, child-to-parent, approval, rejection,
 blocked notification, an always-absorbed Enter, a first-Enter newline recovered
-by a spaced retry, an eight-request approval burst, and external
-done/blocked/exact-decision round trips. `TestNotificationDrivenTerminalAgents`
+by a spaced retry, a minimal redraw, and an
+eight-request approval burst. `TestNotificationDrivenTerminalAgents`
 runs it during `go test` and `nix build`. Nix flake checks also build this
 package. Default checks require no AI client or model server. `--case` selects a
 single case.
@@ -175,7 +175,7 @@ calls. This replaces model decisions only; the actual Codex input editor and
 its recipient tools handle the notification. It needs no account or API key:
 
 ```sh
-python3 scripts/validation/notification-smoke.py --agent codex --case rally \
+go run ./scripts/validation notification --agent codex --case rally \
   --codex "$(command -v codex)" --postman "$(command -v panepals)"
 ```
 
@@ -303,8 +303,8 @@ skill and trigger-fixture changes.
 ```sh
 nix run '.#skill-trigger-check'
 # In nix develop, inspect metadata without starting an evaluator:
-python3 scripts/validation/validate-skill-triggers.py --preflight-only
-python3 scripts/validation/test-skill-triggers.py
+go run ./scripts/validation/triggers --preflight-only
+go test ./scripts/validation/triggers
 ```
 
 The pinned `waza-overlay` flake input provisions Waza CLI for Linux

@@ -57,7 +57,7 @@ unbounded over time by explicit user policy; cadence reduces redundant captures
 but does not provide a storage ceiling.
 
 ```sh
-python3 scripts/validation/benchmark-invocations.py \
+go run ./scripts/validation benchmark \
   --baseline /absolute/baseline --candidate /absolute/candidate \
   --samples 5 --history 30 --concurrency 4
 ```
