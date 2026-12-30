@@ -89,5 +89,4 @@ func TestStatusGraphCLI(t *testing.T) {
 	}
 	run("--graph", "graph LR\n    observation[\"as_of "+stamp+" / coverage partial", false, false)
 	run("--oneline", "[9]\n", false, true)
-
 }
