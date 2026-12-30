@@ -1,17 +1,27 @@
 # Slack adapter
 
-Run `panepals adapter slack` in a separate pane of the interface session.
-Use a private channel with trusted participants. The adapter receives
-text posts and replies in the configured channel without a mention.
-Verify the sender before acting on a message.
+One command connects a private Slack channel to the interface node in
+a tmux session. Posts and thread replies reach the interface without a
+mention. Replies from the interface go back to the original thread.
 
-## 1. Set up Slack
+## 1. Set up the channel and app
 
-[Create PanePals in Slack](https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22PanePals%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22PanePals%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22groups%3Ahistory%22%2C%22chat%3Awrite%22%5D%7D%7D%2C%22settings%22%3A%7B%22event_subscriptions%22%3A%7B%22bot_events%22%3A%5B%22message.groups%22%5D%7D%2C%22socket_mode_enabled%22%3Atrue%7D%7D)
+Use a private channel with trusted participants. Invite the bot only to
+this channel. Slack grants the bot history access to every private channel
+it joins. PanePals accepts messages from the configured channel only.
 
-Select the workspace and review the permissions before creating the app.
-If the form is empty, choose **From an app manifest** and paste the YAML
-below. Install the app and invite the bot to the configured channel.
+1. [Create PanePals in Slack](https://api.slack.com/apps?new_app=1&manifest_json=%7B%22display_information%22%3A%7B%22name%22%3A%22PanePals%22%7D%2C%22features%22%3A%7B%22bot_user%22%3A%7B%22display_name%22%3A%22PanePals%22%7D%7D%2C%22oauth_config%22%3A%7B%22scopes%22%3A%7B%22bot%22%3A%5B%22groups%3Ahistory%22%2C%22chat%3Awrite%22%5D%7D%7D%2C%22settings%22%3A%7B%22event_subscriptions%22%3A%7B%22bot_events%22%3A%5B%22message.groups%22%5D%7D%2C%22socket_mode_enabled%22%3Atrue%7D%7D)
+   in the workspace that owns the channel. If the form is empty, choose
+   **From an app manifest**, select the workspace and paste the YAML below.
+2. Review the two bot scopes, the `message.groups` event and Socket Mode.
+   Leave **User Token Scopes** empty. Select **Create**.
+3. Open **OAuth & Permissions** and install the app to the workspace.
+   Review the requested permissions and select **Allow**.
+4. In the private channel, send `/invite @PanePals`. If you renamed the
+   bot, use its Slack name.
+
+<details>
+<summary>Slack app manifest</summary>
 
 ```yaml
 display_information:
@@ -31,29 +41,49 @@ settings:
   socket_mode_enabled: true
 ```
 
+</details>
+
+If you are reducing permissions on an existing installation, drain pending
+mail and stop the adapter first. Remove the user token from its environment.
+Revoke the old grants and reinstall with the manifest above. Check the
+granted scopes and copy the new bot token. Keep the workspace, channel
+and tmux session unchanged to preserve local delivery records.
+
 ## 2. Configure the adapter
 
-The adapter reads these environment variables. Keep tokens out of Git.
+Open [Your Apps](https://api.slack.com/apps) and select your app. Set
+these three environment variables in the pane that will run the adapter.
+Keep tokens out of Git and Slack messages.
 
-- `SLACK_APP_TOKEN` from Basic Information with `connections:write`
-- `SLACK_BOT_TOKEN` from OAuth & Permissions
-- `SLACK_CHANNEL_ID` from the channel link
+| Variable | Where to get the value |
+| -------- | ---------------------- |
+| `SLACK_APP_TOKEN` | Open **Basic Information → App-Level Tokens → Generate Token and Scopes**. Name the token, add `connections:write`, select **Generate** and copy the `xapp-` token. |
+| `SLACK_BOT_TOKEN` | Open **OAuth & Permissions → OAuth Tokens** and copy **Bot User OAuth Token** (`xoxb-`). |
+| `SLACK_CHANNEL_ID` | In Slack, copy the private channel link. For `https://example.slack.com/archives/C0123456789`, use `C0123456789`. |
 
-Use a separate app per concurrent session. Slack distributes events across
-[open connections](https://docs.slack.dev/apis/events-api/using-socket-mode/).
-Invite the bot only to this channel. Slack grants history access to
-every private channel the bot joins. PanePals filters by workspace and
-channel ID. History recovers unedited top-level posts only. Replies
-require a live connection. The adapter skips its own posts, edits,
-deletions, empty text and messages over 32 KiB.
+## 3. Start the adapter and verify delivery
 
-## 3. Reduce permissions on an existing installation
+Check the [external mailbox configuration](../help/external.md) in
+`panepals.md`. Open a separate pane in the same tmux session as the
+interface node. Stop any other listener using this app. Slack distributes
+events across [open connections](https://docs.slack.dev/apis/events-api/using-socket-mode/).
+Use a separate app for each concurrent session.
 
-Drain pending mail, stop the adapter and remove the old user token from
-its environment. Revoke previous grants, uninstall the old installation
-and install with the manifest above. Verify the granted bot scopes and
-absence of user scopes. Update the bot token and invite the bot again.
-Keep the same workspace, channel and session to preserve local delivery
-records.
+```sh
+panepals adapter slack
+```
 
-See [adapter design](design/slack-adapter.md) for delivery and recovery.
+1. Leave the command running. In Slack, post a short text message without
+   mentioning the bot. Check that it reaches the interface node.
+2. Have the interface reply to the received message ID. Confirm that the
+   reply appears in the original Slack thread.
+3. Reply in that thread from Slack and check that the interface receives
+   it. Press Ctrl-C in the adapter pane when you want to disconnect.
+
+If nothing arrives, check the bot's channel membership, the channel ID
+and **Event Subscriptions → Subscribe to bot events → message.groups**.
+Verify the sender before acting on a message.
+
+History can recover unedited top-level posts. Thread replies require a
+live connection. The adapter skips its own posts, edits, deletions, empty
+text and messages over 32 KiB. See [delivery and recovery](design/slack-adapter.md).
