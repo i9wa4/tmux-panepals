@@ -404,7 +404,7 @@ func TestLaunchReturnsToSameInteractiveShell(t *testing.T) {
 			if err != nil {
 				t.Skip(err)
 			}
-			f := newTmuxFixture(t)
+			f := newTmuxFixtureWithProcessWait(t, true)
 			f.run(t, "set-option", "-g", "default-shell", shell)
 			plan := nativeLaunchPlan(t, f, "interactive")
 			// Run two different foreground jobs. The second returns naturally.
