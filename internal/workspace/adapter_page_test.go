@@ -28,7 +28,7 @@ func TestAdapterRoundTrip(t *testing.T) {
 	m, rt, b := externalFixture(t)
 	b.Root += "-adapter"
 	b.Destination = "T1-C1234"
-	route := func(name string) bool { return name == "event.md" }
+	route := func(report ExternalReport) bool { return report.SourceFile == "event.md" }
 	if _, err := m.DeliverExternalInput(ctx, rt, b, "event.md", []byte("question")); err != nil {
 		t.Fatal(err)
 	}

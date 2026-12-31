@@ -72,7 +72,7 @@ func newPublicApprovalFixtureAtHome(t *testing.T, startAtHome bool) *publicAppro
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	f := &publicApprovalFixture{t: t, socket: filepath.Join(dir, "s"), home: filepath.Join(dir, "home"), stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "xdg", "panepals", "panepals.md")}
+	f := &publicApprovalFixture{t: t, socket: filepath.Join(dir, "s"), home: filepath.Join(dir, "home"), stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "xdg", "panepals", "PANEPALS.md")}
 	work := filepath.Join(f.home, "work")
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		t.Fatal(err)

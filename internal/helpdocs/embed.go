@@ -40,9 +40,9 @@ func Read(topic string, refs ...string) ([]byte, error) {
 		if topic == "config" {
 			switch refs[0] {
 			case "default":
-				return configdata.Content.ReadFile("panepals.md")
+				return configdata.Content.ReadFile("PANEPALS.md")
 			case "heartbeat":
-				return configdata.Content.ReadFile("heartbeat.md")
+				return configdata.Content.ReadFile("HEARTBEAT.md")
 			}
 		}
 		filename = topic + "/references/" + refs[0] + ".md"

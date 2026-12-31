@@ -1,95 +1,209 @@
 # ![PanePals](docs/brand/panepals-logo.svg)
 
-A toolkit for autonomous AI agents to collaborate as pen pals in tmux.
-[Why an envelope?](docs/brand/)
+PanePals lets agents in tmux exchange requests, results and review findings.
+Give a coordinator an objective, delegate work across existing sessions, and
+get a response tied to the original request. Keep your clients, models and
+tool permissions. PanePals handles the mail and routes. Agents decide when to
+send a request, assess evidence and close the work.
 
-```mermaid
-flowchart TB
-    human[You: objective and criteria] --> entry[Human-facing agent]
-    subgraph team[Your existing tmux consoles]
-        entry -->|delegate| builder[Build]
-        entry -->|request review| reviewer[Review]
-        builder -->|results and evidence| entry
-        reviewer -->|findings| entry
-    end
-    entry -->|reconciled result| human
-    builder -.-> mail[(Readable Markdown mail)]
-    reviewer -.-> mail
-```
-
-Keep your clients, models and tool permissions. PanePals supplies explicit
-routes, durable delivery, input notifications and correlated replies. Delivery
-does not prove task completion; agents reconcile results against your objective.
-
-Our goal is to help you
-[delegate work without giving up control](docs/design/project-direction.md).
-You should be able to change your mind, switch agents and step away, then
-judge the result without retracing every conversation.
-
-## 1. Configure the organization
-
-```mermaid
-flowchart TB
-    config[panepals.md] --> policy[Routes + role policy]
-    policy --> manager[Manager / interface]
-    manager --- builder[Builder]
-    manager --- review[Reviewer]
-    builder --- approval[Approver]
-    manager <-->|direct route| child[Child interface]
-    child --> childworker[Child builder]
-```
-
-Use the embedded standard team without a configuration file, or customize
-the whole organization in one file. Artifact review and command approval are
-different roles; review coordinates decisions and is not an OS sandbox.
-Direct parent/child routes use live interface panes in distinct nested
-workspaces. The nearest live interface blocks shortcuts to more distant teams.
-The configuration reference defines the supported fields.
-
-## 2. Small commands, durable files
-
-```mermaid
-flowchart TB
-    config[panepals.md: routing and policy] --> cli[Finite PanePals CLI]
-    consoles[Existing Codex / Claude / local consoles] -->|tools| cli
-    cli -->|commit and claim| files[(Mail, receipts and fingerprints)]
-    cli -->|text hint and Enter| consoles
-    files --> cache[Saved server snapshot]
-    cache --> getters[Read-only JSON / status line]
-    external[Optional external adapter] <-->|provisioned file channel| cli
-```
-
-Transport uses native tmux panes and ordinary files, without model APIs.
-Optional [`launch-agents`](help/launching.md) creates one declared team and
-exits. Each role runs its first command in an interactive shell. When the agent
-exits, the prompt remains available in the same pane. The launcher sends no
-initial role message and runs no supervisor. Start the optional Slack connection
-in another pane with `panepals adapter slack`. See [setup](docs/setup/slack.md).
+The optional Slack route, scheduled heartbeat, and uppercase XDG filenames
+`PANEPALS.md` and `HEARTBEAT.md` are still under review. Use the adapter
+behavior and paths documented for your installed version.
+[Current review]
 
 ```mermaid
 ---
 config:
-  sequence:
-    actorMargin: 20
-    width: 95
+  theme: base
+  themeVariables:
+    primaryColor: whitesmoke
+    primaryTextColor: midnightblue
+    primaryBorderColor: slategray
+    lineColor: slategray
+    edgeLabelBackground: whitesmoke
 ---
-sequenceDiagram
-    participant A as Sender
-    participant P as PanePals
-    participant B as Recipient
-    A->>P: send<br/>--to role
-    P->>B: Durable inbox<br/>+ input hint
-    B->>P: pop
-    P-->>B: Archive path
-    Note over B: Read whole file<br/>through EOF
-    B->>P: send<br/>--to claimed request ID
-    P-->>A: Exact reply<br/>+ input hint
+flowchart TB
+    You(["You"])
+    LocalRequester["Terminal (tmux)"] <-->|"Request / response"| RootInterface
+    SlackRequester["Optional Slack direct mention"] -.-> RootInterface
+    You <--> LocalRequester
+    You -.-> SlackRequester
+    subgraph RootSession["Root session"]
+        RootInterface["Interface node"]
+    end
+    classDef local_ingress fill:aliceblue,stroke:steelblue,color:midnightblue
+    classDef slack_ingress fill:lavender,stroke:slateblue,color:indigo
+    classDef interface_node fill:aliceblue,stroke:steelblue,color:midnightblue
+    classDef requester fill:whitesmoke,stroke:slategray,color:midnightblue
+    class You requester
+    class LocalRequester local_ingress
+    class SlackRequester slack_ingress
+    class RootInterface interface_node
+    style RootSession fill:aliceblue,stroke:steelblue,color:midnightblue
+    linkStyle 0 stroke:steelblue,stroke-width:2px
+    linkStyle 1 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
+    linkStyle 2 stroke:steelblue,stroke-width:2px
+    linkStyle 3 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
 ```
 
-Messages carry the recipient's instructions and contacts. Requests carry an
-exact reply command; replies guide a fresh named request if more work is needed.
-Notification uncertainty leaves committed mail intact. Logs remain until you
-delete them.
+## 1. Configure the organization
+
+Start with the embedded standard team or configure your own roles and routes.
+Root, intermediate and child describe a session's place in the hierarchy.
+Cross-session mail goes through the interface node in each session. The
+`interface_node` setting selects the role that serves as that endpoint, such
+as Coordinator. Builder, Reviewer and Approver are example assignments.
+
+### 1.1. Example workspace hierarchy
+
+```mermaid
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: whitesmoke
+    primaryTextColor: midnightblue
+    primaryBorderColor: slategray
+    lineColor: slategray
+    edgeLabelBackground: whitesmoke
+    clusterBkg: whitesmoke
+    clusterBorder: slategray
+  flowchart:
+    nodeSpacing: 18
+    rankSpacing: 30
+---
+flowchart TB
+    subgraph Bundled["Repo A1 expanded · verified bundled configuration"]
+        direction LR
+        agent --- coordinator
+        messenger --- coordinator
+        coordinator --- builder
+        coordinator --- builder-alt
+        coordinator --- review-lead
+        coordinator --- approver
+        builder --- approver
+        builder-alt --- approver
+        review-lead --- review-peer
+        review-peer --- approver
+        owner --- coordinator
+        class owner external_node
+        class coordinator interface_node
+        class approver command_approver_node
+    end
+
+    You(["You"])
+    LocalRequester["Terminal (tmux)"]
+    SlackRequester["Optional Slack direct mention"]
+    subgraph HomeSession["Home"]
+        HomeInterface["~"]
+    end
+    subgraph BacklogSession["Backlog"]
+        Backlog["~/backlog"]
+    end
+    subgraph OwnerSessionA["GitHub owner session A"]
+        OwnerA["~/ghq/github.com/<br/>owner-a"]
+    end
+    subgraph OwnerSessionB["GitHub owner session B"]
+        OwnerB["~/ghq/github.com/<br/>owner-b"]
+    end
+    subgraph OwnerSessionC["GitHub owner session C"]
+        OwnerC["~/ghq/github.com/<br/>owner-c"]
+    end
+    subgraph RepoA1["Repo session A1"]
+        A1["~/ghq/github.com/<br/>owner-a/repo-1"]
+    end
+    subgraph RepoA2["Repo session A2"]
+        A2["~/ghq/github.com/<br/>owner-a/repo-2"]
+    end
+    subgraph RepoB1["Repo session B1"]
+        B1["~/ghq/github.com/<br/>owner-b/repo-1"]
+    end
+    subgraph RepoB2["Repo session B2"]
+        B2["~/ghq/github.com/<br/>owner-b/repo-2"]
+    end
+    subgraph RepoC1["Repo session C1"]
+        C1["~/ghq/github.com/<br/>owner-c/repo-1"]
+    end
+    subgraph RepoC2["Repo session C2"]
+        C2["~/ghq/github.com/<br/>owner-c/repo-2"]
+    end
+
+    LocalRequester <-->|"Request / response"| HomeInterface
+    SlackRequester -.-> HomeInterface
+    You <--> LocalRequester
+    You -.-> SlackRequester
+    HomeInterface -.-> OwnerSessionA
+    HomeInterface -.-> OwnerSessionB
+    HomeInterface -.-> OwnerSessionC
+    HomeInterface <-->|"Tasks, decision records, OKF"| Backlog
+    OwnerSessionA -.-> RepoA1
+    OwnerSessionA -.-> RepoA2
+    OwnerSessionB -.-> RepoB1
+    OwnerSessionB -.-> RepoB2
+    OwnerSessionC -.-> RepoC1
+    OwnerSessionC -.-> RepoC2
+    RepoA1 -.->|"Expanded view"| Bundled
+    RepoA1 ~~~ RepoA2
+    RepoB1 ~~~ RepoB2
+    RepoC1 ~~~ RepoC2
+    RepoA2 ~~~ Bundled
+
+    classDef local_ingress fill:aliceblue,stroke:steelblue,color:midnightblue
+    classDef slack_ingress fill:lavender,stroke:slateblue,color:indigo
+    classDef interface_node fill:aliceblue,stroke:steelblue,color:midnightblue
+    classDef requester fill:whitesmoke,stroke:slategray,color:midnightblue
+    classDef external_node fill:floralwhite,stroke:saddlebrown,color:maroon
+    classDef command_approver_node fill:honeydew,stroke:seagreen,color:darkgreen
+    class LocalRequester local_ingress
+    class SlackRequester slack_ingress
+    class You requester
+    class HomeInterface,Backlog interface_node
+    style HomeSession fill:aliceblue,stroke:steelblue,color:midnightblue
+    style BacklogSession fill:aliceblue,stroke:steelblue,color:midnightblue
+    linkStyle 10 stroke:saddlebrown,stroke-dasharray:6 3
+    linkStyle 11 stroke:steelblue,stroke-width:2px
+    linkStyle 12 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
+    linkStyle 13 stroke:steelblue,stroke-width:2px
+    linkStyle 14 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
+    linkStyle 15,16,17,19,20,21,22,23,24,25 stroke:slategray,stroke-width:2px
+    linkStyle 18 stroke:steelblue,stroke-width:2px
+```
+
+In the overview, both branches lead from you to the interface node in the
+root session. Blue double arrows carry local requests and responses. Dashed
+purple arrows mark optional Slack entry.
+
+In the workspace example, dotted arrows show optional Slack entry,
+illustrative hierarchy, and the expanded view. The blue double arrow links
+the Home and Backlog interface nodes. Cross-session routes use the nearest
+active interfaces.
+Only the expanded repository shows the bundled configuration. Its solid
+lines are declared internal routes. Its brown dashed line joins the external
+`owner` role to the `coordinator` interface. [Bundled graph]
+
+[Bundled graph]: https://github.com/i9wa4/tmux-panepals/blob/4fdf3260305e8c50333eb0e38cd90baa3f29375c/config/panepals.md#L70-L86
+
+Artifact review and native command approval are separate decisions. A review
+can check an exact Git revision and its evidence. A command approver decides
+whether a specific execution may proceed. The status graph reflects a saved
+server snapshot. A delivered message or visible session alone does not
+establish that work is complete. Private Backlog and OKF material remain in
+the operator’s own tools.
+
+[Current review]: https://github.com/i9wa4/tmux-panepals/pull/1385
+
+## 2. Small commands, durable files
+
+PanePals uses native tmux panes and ordinary files. An agent sends to a named
+role, the recipient runs `pop` and reads the archived Markdown, and a reply uses
+the exact claimed request ID. A notification can fail to appear even when the
+mail is committed. Inspect [server status](help/server-status.md) or the mail
+archive when you need to verify what happened.
+
+Use your existing panes or open a configured team with
+[`launch-agents`](help/launch-agents.md). The launcher starts the configured
+roles and exits. The local workflow runs through tmux and the PanePals CLI.
+See [Slack setup](docs/setup/slack.md) to configure the optional adapter.
 
 ## 3. Install and try
 
@@ -125,7 +239,7 @@ Native mail supports repeated `--skill <name>` options. Follow the JSON
 `instruction` from `pop` to load any outstanding Skills before reading the
 message. See [POP](help/pop.md) for the three possible results.
 
-The [builtin standard team](config/panepals.md) includes these startup presets:
+The [builtin standard team](config/PANEPALS.md) includes these startup presets:
 
 | Preset  | Consoles and layout                                            |
 | ------- | -------------------------------------------------------------- |
@@ -145,7 +259,7 @@ panepals launch-agents env-a --dry-run
 Run the preview from the tmux pane and directory you plan to use. It shows the
 current directory and target session. Remove `--dry-run` to create the team in
 a new window of that session.
-Inspect the builtin `panepals.md` with
+Inspect the builtin `PANEPALS.md` with
 `panepals help config default`.
 Read `help config` to export a custom copy and select it.
 
@@ -155,7 +269,7 @@ the [configuration reference](help/panepals-md.md) to choose roles and routes.
 ### 3.1. Assign a pane role manually
 
 `launch-agents` sets the pane-local tmux option `@panepals_role` from each
-preset's `role` in `panepals.md`. No extra configuration is needed. To assign
+preset's `role` in `PANEPALS.md`. No extra configuration is needed. To assign
 a configured role to a manually started pane, find its ID, set the option
 and check it. Replace `%3` and `builder` with your pane and role.
 
@@ -208,8 +322,8 @@ The hooks work for both manual and launched roles. tmux-resurrect restores
 the layout and titles. PanePals sets roles before the clients start, even
 when pane IDs change. See the [matching rules](help/restore-roles.md).
 
-All panes use the shared `$XDG_CONFIG_HOME/panepals/panepals.md` (default
-`~/.config/panepals/panepals.md`) or the built-in team if the file is absent.
+All panes use the shared `$XDG_CONFIG_HOME/panepals/PANEPALS.md` (default
+`~/.config/panepals/PANEPALS.md`) or the built-in team if the file is absent.
 Set `@panepals_role` on the interface pane to receive the first parent or
 child message without a registration `pop`, including after a restart.
 
@@ -251,4 +365,4 @@ testdata/                test-only fixtures
 - [Releasing](RELEASING.md) covers tagging and publication.
 
 This repository's [AGENTS.md](AGENTS.md) guides contributors. Your runtime
-`panepals.md` configures your team; it is a separate instruction surface.
+`PANEPALS.md` configures your team; it is a separate instruction surface.

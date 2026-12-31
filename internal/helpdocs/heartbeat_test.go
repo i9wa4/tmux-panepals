@@ -7,7 +7,7 @@ import (
 )
 
 func TestEmbeddedHeartbeat(t *testing.T) {
-	want, err := os.ReadFile("../../config/heartbeat.md")
+	want, err := os.ReadFile("../../config/HEARTBEAT.md")
 	if err != nil {
 		t.Fatal(err)
 	}

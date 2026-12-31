@@ -120,7 +120,7 @@ def run_case(case):
     socket = str(root / "s")
     parents = case_tree(case)
     active = [name for name in parents if name != "team-missing"]
-    config, tree_file = home / "config/panepals/panepals.md", root / "tree.json"
+    config, tree_file = home / "config/panepals/PANEPALS.md", root / "tree.json"
     config.parent.mkdir(parents=True, exist_ok=True)
     tree_file.write_text(
         json.dumps(
@@ -157,7 +157,7 @@ def run_case(case):
     env.pop("TMUX_PANE", None)
 
     if args.builtin:
-        env["POSTMAN_BUILTIN_POLICY"] = str(repo / "config/panepals.md")
+        env["POSTMAN_BUILTIN_POLICY"] = str(repo / "config/PANEPALS.md")
     panes, commands, nonces, roots = {}, {}, {}, {}
     report = {
         "case": case,

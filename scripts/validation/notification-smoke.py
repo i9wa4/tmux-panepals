@@ -76,7 +76,7 @@ def run_case(case, terminal):
         dirs["builder"] = work / "child"
         dirs["builder"].mkdir()
         sessions["builder"] = "child"
-    configs = {role: home / ".config/panepals/panepals.md" for role in roles}
+    configs = {role: home / ".config/panepals/PANEPALS.md" for role in roles}
     for path in configs.values():
         path.parent.mkdir(parents=True, exist_ok=True)
     for role in roles:

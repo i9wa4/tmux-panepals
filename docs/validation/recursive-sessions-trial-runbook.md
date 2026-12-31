@@ -41,7 +41,7 @@ An optional consumer policy is read into a private copy:
 
 ```sh
 nix run '.#recursive-smoke' -- --case root \
-  --postman-md /absolute/panepals.md \
+  --postman-md /absolute/PANEPALS.md \
   --skill-root /absolute/consumer-skills
 ```
 
@@ -53,7 +53,7 @@ check has no consumer dependency.
 
 There is no installed configuration-generator command. The private helper under
 `scripts/validation/recursive_team` assembles only fixture configuration; normal
-users author `panepals.md` using the published format and configuration Skill.
+users author `PANEPALS.md` using the published format and configuration Skill.
 Reports retain captures, per-hop archives and proof paths after the owned tmux
 server is cleaned up. A passing scripted workflow proves those checks, not
 human acceptance, real-model judgment or activation of a live fleet.

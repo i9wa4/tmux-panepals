@@ -48,7 +48,7 @@ func TestStatusFingerprintSeparatesAuthoredPolicyFromRoutingTopology(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundled, err := fs.ReadFile(helpdocs.Assets(), "config/panepals.md")
+	bundled, err := fs.ReadFile(helpdocs.Assets(), "config/PANEPALS.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package adapter
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -59,7 +58,26 @@ func Lock(dir string) (*os.File, error) {
 	return f, nil
 }
 
-func Slack(ctx context.Context, dir string, run func(string, bool) (bool, error)) error {
+type AdapterPass struct {
+	More              bool
+	HeartbeatInterval time.Duration
+}
+
+type HeartbeatDriver struct {
+	Path  string
+	Start func(context.Context, string, time.Time, time.Duration) (<-chan error, error)
+}
+
+func heartbeatFileChanged(path string, before os.FileInfo) (os.FileInfo, bool) {
+	after, _ := os.Stat(path)
+	if before == nil || after == nil {
+		return after, (before == nil) != (after == nil)
+	}
+	return after, !os.SameFile(before, after) || before.Size() != after.Size() ||
+		before.Mode() != after.Mode() || !before.ModTime().Equal(after.ModTime())
+}
+
+func Slack(ctx context.Context, dir string, heartbeat HeartbeatDriver, run func(string) (AdapterPass, error)) error {
 	// Keep the runtime scavenger responsive to bursts without overriding
 	// a tighter operator limit. This is a soft Go memory budget, not an RSS cap.
 	previous := debug.SetMemoryLimit(-1)
@@ -83,17 +101,29 @@ func Slack(ctx context.Context, dir string, run func(string, bool) (bool, error)
 	destination := s.team + "-" + s.channel
 	root := filepath.Dir(dir)
 	previousStamp, _ := mailStamp(root)
-	pending, err := run(destination, true)
+	heartbeatStamp, _ := heartbeatFileChanged(heartbeat.Path, nil)
+	pass, err := run(destination)
 	if err != nil {
 		return err
 	}
+	pending := pass.More
+	interval := pass.HeartbeatInterval
+	var cadence HeartbeatCadence
+	cadence.Due(time.Now(), interval, false)
 	s.client.CloseIdleConnections()
 	debug.FreeOSMemory()
 	var dirty atomic.Bool
 	s.dirty = &dirty
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	defer func() { cancel(); <-done }()
+	var collecting <-chan error
+	defer func() {
+		cancel()
+		<-done
+		if collecting != nil {
+			<-collecting
+		}
+	}()
 	go func() {
 		defer close(done)
 		for ctx.Err() == nil {
@@ -107,7 +137,6 @@ func Slack(ctx context.Context, dir string, run func(string, bool) (bool, error)
 			}
 		}
 	}()
-	nextHistory := time.Now().Add(time.Minute)
 	nextRecovery := time.Now().Add(10 * time.Minute)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -115,31 +144,43 @@ func Slack(ctx context.Context, dir string, run func(string, bool) (bool, error)
 		select {
 		case <-ctx.Done():
 			return nil
+		case err := <-collecting:
+			collecting = nil
+			pending = true
+			if err != nil && ctx.Err() == nil {
+				log.Print("heartbeat collection held or skipped")
+			}
 		case now := <-ticker.C:
 			stamp, ok := mailStamp(root)
+			changedStamp, changed := heartbeatFileChanged(heartbeat.Path, heartbeatStamp)
+			heartbeatStamp = changedStamp
 			received := dirty.Swap(false)
-			active := received || pending || !ok || stamp != previousStamp || now.After(nextRecovery)
-			if !active && now.Before(nextHistory) {
-				continue
-			}
-			previousStamp = stamp
-			more, err := run(destination, active)
-			if received {
-				// The handoff is durable. Scavenge once per burst, never on idle ticks.
-				debug.FreeOSMemory()
-			}
-			pending = more || err != nil
-			if err != nil {
-				if ctx.Err() == nil {
-					log.Printf("Slack sync: %v", err)
+			if received || pending || changed || !ok || stamp != previousStamp || now.After(nextRecovery) {
+				previousStamp = stamp
+				pass, err := run(destination)
+				if received {
+					// The handoff is durable. Scavenge once per burst, never on idle ticks.
+					debug.FreeOSMemory()
 				}
-				continue
+				pending = pass.More || err != nil
+				if err != nil {
+					if changed {
+						interval = 0
+					}
+					if ctx.Err() == nil {
+						log.Printf("Slack sync: %v", err)
+					}
+				} else {
+					interval = pass.HeartbeatInterval
+					nextRecovery = now.Add(10 * time.Minute)
+				}
 			}
-			if active {
-				nextRecovery = now.Add(10 * time.Minute)
-			}
-			if now.After(nextHistory) {
-				nextHistory = now.Add(time.Minute)
+			if due := cadence.Due(time.Now(), interval, collecting != nil); !due.IsZero() && heartbeat.Start != nil {
+				var err error
+				collecting, err = heartbeat.Start(ctx, destination, due, interval)
+				if err != nil && ctx.Err() == nil {
+					log.Print("could not start the scheduled heartbeat collector")
+				}
 			}
 		}
 	}
@@ -178,7 +219,7 @@ func (s slackBridge) socket(ctx context.Context, app, queue string) error {
 			return errors.New("socket mode disconnected")
 		}
 		var e slackEnvelope
-		if json.Unmarshal(raw, &e) != nil {
+		if !slackJSONObject(raw, &e, "type", "envelope_id", "payload") {
 			return errors.New("invalid Socket Mode event")
 		}
 		if e.Type == "disconnect" {
@@ -212,7 +253,7 @@ func mailStamp(root string) (stamp [2]time.Time, ok bool) {
 	return stamp, true
 }
 
-func SyncSlack(ctx context.Context, dir, destination string, bind func(func(string) bool) Exchange) error {
+func SyncSlack(ctx context.Context, dir, destination string, bind func(func(Report) bool) Exchange) error {
 	s, err := newBridge(ctx)
 	if err != nil {
 		return err
@@ -224,6 +265,6 @@ func SyncSlack(ctx context.Context, dir, destination string, bind func(func(stri
 	if err != nil {
 		return err
 	}
-	s.exchange = bind(func(name string) bool { return s.thread(name) != "" })
+	s.exchange = bind(s.reportEligible)
 	return s.sync(ctx, queue)
 }

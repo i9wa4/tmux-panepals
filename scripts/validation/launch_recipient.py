@@ -34,7 +34,7 @@ def receive():
     message = read_archive(archive)
     proof = {"archive": path, "message": message,
              "sha256": hashlib.sha256(full).hexdigest(), "nonce": nonce,
-             "selected_config": str(pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "panepals/panepals.md")}
+             "selected_config": str(pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "panepals/PANEPALS.md")}
     if "LAUNCH_SELECTED_COMMON_POLICY" not in full.decode():
         raise RuntimeError("wrong selected common policy")
     if message.get("kind") == "execution-request":
@@ -57,7 +57,7 @@ def receive():
 
 if phase == "setup":
     (evidence / (role + ".ready.json")).write_text(json.dumps({
-        "nonce": nonce, "config": str(pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "panepals/panepals.md")}))
+        "nonce": nonce, "config": str(pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "panepals/PANEPALS.md")}))
     print("LAUNCH_RECIPIENT_READY", role)
 else:
     remaining = 1

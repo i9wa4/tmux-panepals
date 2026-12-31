@@ -33,7 +33,7 @@ func TestNotificationDrivenTerminalAgents(t *testing.T) {
 		t.Fatalf("terminal-driven notification matrix: %v\n%s", err, out)
 	}
 	t.Log("30 real-tmux cases passed, including external done/blocked/exact-decision round trips in plain and bracketed editors")
-	// Exercise a production-shaped, numbered panepals.md rather than replacing
+	// Exercise a production-shaped, numbered PANEPALS.md rather than replacing
 	// the user's established template sections with an edges-only topology.
 	for _, scenario := range []string{"rally", "approval", "rejected"} {
 		t.Run("existing-config/"+scenario, func(t *testing.T) {

@@ -63,7 +63,7 @@ func newRebuiltCLIFixture(t *testing.T) *rebuiltCLIFixture {
 	f := &rebuiltCLIFixture{
 		t: t, dir: dir, bin: filepath.Join(dir, "postman-cli"),
 		tmuxFixture: rt, home: filepath.Join(dir, "home"),
-		stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "config", "panepals", "panepals.md"),
+		stateHome: filepath.Join(dir, "state"), config: filepath.Join(dir, "config", "panepals", "PANEPALS.md"),
 	}
 	t.Cleanup(func() {
 		if err := f.cleanModCache(); err != nil {

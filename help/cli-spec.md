@@ -32,8 +32,8 @@ credentials, extraction or runtime mutation. `help <name>` and
 Skill manager owns installation and updates. See `panepals help skills`.
 
 Operational commands accept `--help` and use the shared file at
-`$XDG_CONFIG_HOME/panepals/panepals.md`, or
-`$HOME/.config/panepals/panepals.md` when XDG_CONFIG_HOME is unset.
+`$XDG_CONFIG_HOME/panepals/PANEPALS.md`, or
+`$HOME/.config/panepals/PANEPALS.md` when XDG_CONFIG_HOME is unset.
 Duplicate
 options, unexpected positional arguments and removed options are errors.
 `--postman-md` is removed from the product CLI. The notification test driver's

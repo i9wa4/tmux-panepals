@@ -40,6 +40,17 @@ func (m Mail) addMessageContext(ctx context.Context, snapshot Snapshot, msg *Mes
 	return validateMessageContext(*msg)
 }
 
+// SlackMentionReplyInstructions is available only while rendering context for
+// a verified adapter publication. It does not interpret the sender body.
+func (msg Message) SlackMentionReplyInstructions() string {
+	if !msg.slackMentionAdmission {
+		return ""
+	}
+	return "Read the request in the sender JSON's `text` field. Write only the recipient-facing answer in the reply file. " +
+		"Leave out the JSON wrapper, reply link, and delivery metadata. Reply once to the displayed PanePals message ID. " +
+		"Use that ID in the command below. Slack timestamps are for the adapter."
+}
+
 // NewArchiveContext captures the rendered layout once, before publication.
 func NewArchiveContext(markdown string, offset int) *ArchiveContext {
 	c := &ArchiveContext{Version: 2, Bytes: len(markdown), BodyOffset: offset, Markdown: markdown}
@@ -75,8 +86,13 @@ func validateMessageContext(msg Message) error {
 	if err != nil {
 		return err
 	}
-	if c.Bytes <= 0 || c.Bytes > 48*1024 || c.Bytes != len(c.Markdown) ||
-		!utf8.ValidString(c.Markdown[:at]) || !utf8.ValidString(c.Markdown[at:]) || c.SHA256 != c.digest() {
+	if c.Bytes <= 0 || c.Bytes != len(c.Markdown) {
+		return errors.New("invalid or oversized generated recipient context")
+	}
+	if c.Bytes > 48*1024 {
+		return errMailArchiveLimit
+	}
+	if !utf8.ValidString(c.Markdown[:at]) || !utf8.ValidString(c.Markdown[at:]) || c.SHA256 != c.digest() {
 		return errors.New("invalid or oversized generated recipient context")
 	}
 	return nil

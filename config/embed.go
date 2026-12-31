@@ -3,5 +3,5 @@ package config
 
 import "embed"
 
-//go:embed panepals.md heartbeat.md
+//go:embed PANEPALS.md HEARTBEAT.md
 var Content embed.FS

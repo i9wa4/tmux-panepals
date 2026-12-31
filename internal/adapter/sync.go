@@ -9,11 +9,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -24,35 +23,24 @@ import (
 )
 
 type slackBridge struct {
-	dirty                           *atomic.Bool
-	exchange                        Exchange
-	bot, channel, self, team, botID string
-	workspace                       string
-	started                         int64
-	client                          *http.Client
+	dirty                                *atomic.Bool
+	exchange                             Exchange
+	app, bot, channel, self, team, botID string
+	workspace                            string
+	webhook                              string
+	client                               *http.Client
 }
 
 type slackResponse struct {
-	SplitMessageTimestamps json.RawMessage `json:"split_message_timestamps"`
-	Warning                string
-	Message                struct {
-		Thread *string `json:"thread_ts"`
-	}
-	Metadata struct {
-		Warnings []string
-	} `json:"response_metadata"`
-	OK          *bool
-	Channel, TS string
-	URL         string
-	User        string `json:"user_id"`
-	BotID       string `json:"bot_id"`
-	Team        string `json:"team_id"`
-	Error       string
+	OK    *bool
+	URL   string
+	User  string `json:"user_id"`
+	BotID string `json:"bot_id"`
+	Team  string `json:"team_id"`
+	Error string
 }
 
 const maxSlackResponseBytes = 1 << 20
-
-var errSlackRateLimited = errors.New("report was rate limited by Slack before posting")
 
 func (s slackBridge) call(ctx context.Context, method, token string, data map[string]any) (slackResponse, error) {
 	var result slackResponse
@@ -71,25 +59,11 @@ func (s slackBridge) call(ctx context.Context, method, token string, data map[st
 		return result, fmt.Errorf("calling Slack %s request failed", method)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if method == "chat.postMessage" && resp.StatusCode == http.StatusTooManyRequests {
-		return result, errSlackRateLimited
-	}
 	if resp.StatusCode != http.StatusOK {
 		return result, fmt.Errorf("calling Slack %s failed (HTTP %d)", method, resp.StatusCode)
 	}
-	if method == "chat.postMessage" {
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, maxSlackResponseBytes+1))
-		if err != nil || len(raw) > maxSlackResponseBytes || json.Unmarshal(raw, &result) != nil {
-			return result, errors.New("invalid Slack report acknowledgment")
-		}
-		if result.OK != nil && !*result.OK && (result.Error == "ratelimited" || result.Error == "rate_limited") {
-			return result, errSlackRateLimited
-		}
-	}
-	if method != "chat.postMessage" {
-		if err := json.NewDecoder(io.LimitReader(resp.Body, maxSlackResponseBytes)).Decode(&result); err != nil {
-			return result, fmt.Errorf("calling Slack %s failed (HTTP %d)", method, resp.StatusCode)
-		}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxSlackResponseBytes)).Decode(&result); err != nil {
+		return result, fmt.Errorf("invalid Slack %s response", method)
 	}
 	if result.OK == nil || !*result.OK {
 		return result, fmt.Errorf("calling Slack %s failed (HTTP %d): %s", method, resp.StatusCode, result.Error)
@@ -99,84 +73,124 @@ func (s slackBridge) call(ctx context.Context, method, token string, data map[st
 
 type slackEnvelope struct {
 	Type    string
-	ID      string `json:"envelope_id"`
-	Payload struct {
-		Team  string `json:"team_id"`
-		Event slackMessage
-	}
+	ID      string          `json:"envelope_id"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type slackEventPayload struct {
+	App   string          `json:"api_app_id"`
+	Team  string          `json:"team_id"`
+	Event json.RawMessage `json:"event"`
 }
 
 type slackMessage struct {
 	Type, Subtype, Channel, User, Text, TS string
-	Username                               string
 	BotID                                  string `json:"bot_id"`
 	Thread                                 string `json:"thread_ts"`
-	Edited                                 *struct{}
 }
 
 var (
 	slackTime    = regexp.MustCompile(`^[0-9]{10,12}[.][0-9]{6}$`)
 	slackChannel = regexp.MustCompile(`^[CG][A-Z0-9]{3,24}$`)
+	slackUser    = regexp.MustCompile(`^[UW][A-Z0-9]+$`)
 )
 
 func (s slackBridge) request(env slackEnvelope) (string, []byte) {
-	e := env.Payload.Event
-	if env.Type != "events_api" || env.Payload.Team != s.team || e.Channel != s.channel || e.Type != "message" || e.User == s.self || !slackTime.MatchString(e.TS) {
+	var payload slackEventPayload
+	var e slackMessage
+	if env.Type != "events_api" || !slackJSONObject(env.Payload, &payload, "api_app_id", "team_id", "event") ||
+		!fitsSlackArchive(payload.Event) || !slackJSONObject(payload.Event, &e, "type", "subtype", "channel", "user", "text", "ts", "bot_id", "thread_ts") ||
+		payload.App != s.app || payload.Team != s.team ||
+		e.Channel != s.channel || e.Type != "app_mention" || e.Subtype != "" ||
+		!slackUser.MatchString(e.User) || e.User == s.self || (s.botID != "" && e.BotID == s.botID) ||
+		!slackTime.MatchString(e.TS) || (e.Thread != "" && !slackTime.MatchString(e.Thread)) ||
+		!strings.Contains(e.Text, "<@"+s.self+">") || !utf8.ValidString(e.Text) ||
+		strings.ContainsRune(e.Text, 0) || len(e.Text) > 32768 {
 		return "", nil
 	}
-	// Deliver new posts and replies, including messages without a mention.
-	switch e.Subtype {
-	case "", "bot_message", "thread_broadcast", "file_share", "me_message":
-	default:
-		return "", nil
-	}
-	posted, err := strconv.ParseInt(strings.Replace(e.TS, ".", "", 1), 10, 64)
-	if err != nil || posted < s.started || (s.botID != "" && e.BotID == s.botID) || strings.TrimSpace(e.Text) == "" || strings.ContainsRune(e.Text, 0) {
-		return "", nil
-	}
-	thread := e.Thread
-	if thread == "" {
-		thread = e.TS
-	}
-	if !slackTime.MatchString(thread) {
-		return "", nil
-	}
-	name := "slack-" + s.channel + "-" + strings.ReplaceAll(thread+"-"+e.TS, ".", "_") + ".md"
-	body := []byte(e.Text)
-	if len(body) > 32768 {
-		return "", nil
-	}
-	header := "Slack sender:"
-	if e.Username != "" {
-		header += fmt.Sprintf(" name=%q", e.Username)
-	}
-	if e.User != "" {
-		header += " <@" + e.User + ">"
-	}
-	if e.BotID != "" {
-		header += fmt.Sprintf(" bot=%q", e.BotID)
-	}
-	if s.workspace != "" {
-		link := s.workspace + "/archives/" + s.channel + "/p" + strings.Replace(e.TS, ".", "", 1)
-		if thread != e.TS {
-			link += "?thread_ts=" + thread + "&cid=" + s.channel
-		}
-		header += "\nSource: " + link
-	}
-	header += "\nReplies go to the original Slack thread. Use Slack mrkdwn."
-	if len(header)+2+len(body) <= 32768 {
-		body = []byte(header + "\n\n" + e.Text)
-	}
-	return name, body
+	name := "mention-" + s.app + "-" + s.channel + "-" + strings.ReplaceAll(e.TS, ".", "_") + ".md"
+	return name, payload.Event
 }
 
-func (s slackBridge) thread(name string) string {
-	suffix, ok := strings.CutPrefix(name, "slack-"+s.channel+"-")
-	parts := strings.Split(strings.ReplaceAll(strings.TrimSuffix(suffix, ".md"), "_", "."), "-")
-	if !ok || !strings.HasSuffix(name, ".md") || len(parts) != 2 || !slackTime.MatchString(parts[0]) || !slackTime.MatchString(parts[1]) {
+// The native transaction JSON-encodes the body again. Reserve message
+// metadata headroom below its 60 KiB durable record limit.
+func fitsSlackArchive(event []byte) bool {
+	if len(event) > 32*1024 {
+		return false
+	}
+	encoded, err := json.Marshal(string(event))
+	return err == nil && len(encoded) <= 56*1024
+}
+
+// Slack routing objects must contain one unambiguous value per field. Decode
+// only for verification, retaining the raw event for native mail.
+func slackJSONObject(raw []byte, target any, canonicalKeys ...string) bool {
+	if !utf8.Valid(raw) {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	token, err := dec.Token()
+	if err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := make(map[string]bool)
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		folded := strings.ToLower(name)
+		if err != nil || !ok || seen[folded] {
+			return false
+		}
+		for _, canonical := range canonicalKeys {
+			if name != canonical && strings.EqualFold(name, canonical) {
+				return false
+			}
+		}
+		seen[folded] = true
+		if dec.Decode(new(json.RawMessage)) != nil {
+			return false
+		}
+	}
+	return json.Unmarshal(raw, target) == nil
+}
+
+func (s slackBridge) permalink(event string) string {
+	return s.workspace + "/archives/" + s.channel + "/p" + strings.Replace(event, ".", "", 1)
+}
+
+func (s slackBridge) mentionTime(name string) string {
+	suffix, ok := strings.CutPrefix(name, "mention-"+s.app+"-"+s.channel+"-")
+	ts, markdown := strings.CutSuffix(suffix, ".md")
+	ts = strings.ReplaceAll(ts, "_", ".")
+	if !ok || !markdown || !slackTime.MatchString(ts) {
 		return ""
 	}
-	return parts[0]
+	return ts
+}
+
+func (s slackBridge) reportText(r Report) (string, bool) {
+	if r.Fresh {
+		return r.Body, r.State == "message" && r.VerifiedFreshAdapterMessage()
+	}
+	if r.State != "reply" {
+		return "", false
+	}
+	if r.VerifiedLocalReply() || r.VerifiedScheduledReply() {
+		return r.Body, true
+	}
+	if ts := s.mentionTime(r.SourceFile); ts != "" && r.VerifiedMentionReply() {
+		return s.mentionReplyText(ts, r.Body), true
+	}
+	return "", false
+}
+
+func (s slackBridge) mentionReplyText(ts, body string) string {
+	return "<" + s.permalink(ts) + "|↩︎ 返信先>\n\n" + body
+}
+
+func (s slackBridge) reportEligible(r Report) bool {
+	_, ok := s.reportText(r)
+	return ok
 }
 
 var slackReportID = regexp.MustCompile("^m-(?:[0-9a-f]{32}|[0-9]{8}T[0-9]{6}[.][0-9]{9}Z-(?:[A-Za-z0-9]{6}|[0-9a-f]{32}))$")
@@ -194,33 +208,7 @@ func validSlackReportID(id string) bool {
 }
 
 func matchesOutbox(r Report, raw []byte) bool {
-	if r.Fresh && r.State == "message" || !r.Fresh && r.State == "reply" {
-		return bytes.Equal(raw, []byte(r.Body))
-	}
-	parts := strings.SplitN(string(raw), "\n\n", 3)
-	if len(parts) != 3 || parts[0] != "# "+r.State {
-		return false
-	}
-	fields := strings.Split(parts[1], "\n")
-	if len(fields) != 3 || !strings.HasPrefix(fields[0], "Exchange: ") ||
-		!validSlackReportID(strings.TrimPrefix(fields[0], "Exchange: ")) ||
-		fields[1] != "Report: "+r.ID || fields[2] != "State: "+r.State {
-		return false
-	}
-	switch r.State {
-	case "done", "blocked":
-		return parts[2] == r.Body
-	case "pending":
-		tail, ok := strings.CutPrefix(parts[2], r.Body+"\n\nScope SHA256: ")
-		scope, _, found := strings.Cut(tail, "\n")
-		if !ok || !found || len(scope) != 64 || strings.Trim(scope, "0123456789abcdef") != "" {
-			return false
-		}
-		answer := "answer--" + r.ID + "--" + scope + "--"
-		return tail == scope+"\nPublish your reason as plain text in exactly one of these inbox files:\n- "+
-			answer+"approve.md\n- "+answer+"decline.md\n"
-	}
-	return false
+	return bytes.Equal(raw, []byte(r.Body))
 }
 
 type slackOutbox struct {
@@ -349,24 +337,20 @@ func (o *slackOutbox) finishSentReport(name string, claim *os.File) error {
 
 func (s slackBridge) sendReports(ctx context.Context, root string, reports []Report) error {
 	for _, r := range reports {
-		thread := s.thread(r.SourceFile)
-		if !r.Fresh && thread == "" {
+		text, eligible := s.reportText(r)
+		if !eligible {
 			continue
 		}
-		if err := s.sendReport(ctx, root, r, thread); err != nil {
+		if err := s.sendReport(ctx, root, r, text); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thread string) error {
+func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text string) error {
 	if !validSlackReportID(r.ID) {
 		return errors.New("invalid Slack report ID")
-	}
-	text := r.Body
-	if !r.Fresh && r.State != "reply" {
-		text = "[" + r.State + "] " + text
 	}
 	if utf8.RuneCountInString(text) > 40000 {
 		return errors.New("outgoing Slack report exceeds 40000 characters")
@@ -382,6 +366,7 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thre
 	sent := "sent/" + r.ID + ".md"
 	claimName := "outbox/." + r.ID + ".claim"
 	var claim *os.File
+	var endpoint string
 	var reportBytes, claimBytes []byte
 	defer func() {
 		if claim != nil {
@@ -433,6 +418,10 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thre
 		if archivedErr == nil {
 			return nil
 		}
+		endpoint, err = installedWebhook(root, s.webhook, s.app, s.team, s.channel)
+		if err != nil {
+			return err
+		}
 		claim, err = outbox.root.OpenFile(claimName, os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
 			return err
@@ -446,26 +435,10 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thre
 		return err
 	}
 
-	post := map[string]any{"channel": s.channel, "text": text, "mrkdwn": true, "unfurl_links": false, "unfurl_media": false}
-	if r.Fresh {
-		thread = ""
-	} else {
-		post["thread_ts"] = thread
-	}
-	receipt, postErr := s.call(ctx, "chat.postMessage", s.bot, post)
-	rejected := errors.Is(postErr, errSlackRateLimited)
+	postErr := postSlackWebhook(ctx, s.client.Transport, endpoint, text)
+	rejected := errors.Is(postErr, errWebhookNoPost)
 	if postErr != nil && !rejected {
 		return postErr
-	}
-	if !rejected {
-		if receipt.Channel != s.channel || !slackTime.MatchString(receipt.TS) ||
-			receipt.Message.Thread != nil && *receipt.Message.Thread != thread {
-			return errors.New("slack report acknowledgment does not match its destination")
-		}
-		if receipt.SplitMessageTimestamps != nil || receipt.Warning == "message_truncated" ||
-			slices.Contains(receipt.Metadata.Warnings, "message_truncated") {
-			return errors.New("slack report acknowledgment indicates incomplete delivery")
-		}
 	}
 
 	err = outbox.withLock(func() error {
@@ -512,20 +485,26 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, thre
 }
 
 func newBridge(ctx context.Context) (slackBridge, error) {
-	started := time.Now().UnixMicro()
-	s := slackBridge{bot: os.Getenv("SLACK_BOT_TOKEN"), channel: os.Getenv("SLACK_CHANNEL_ID"), client: &http.Client{Timeout: 15 * time.Second}}
-	if !strings.HasPrefix(s.bot, "xoxb-") || !slackChannel.MatchString(s.channel) {
-		return s, errors.New("set SLACK_BOT_TOKEN (xoxb-) and SLACK_CHANNEL_ID")
+	s := slackBridge{app: os.Getenv("SLACK_APP_ID"), webhook: os.Getenv("SLACK_WEBHOOK_URL"), bot: os.Getenv("SLACK_BOT_TOKEN"), channel: os.Getenv("SLACK_CHANNEL_ID"), client: &http.Client{Timeout: 15 * time.Second}}
+	if !slackAppID.MatchString(s.app) || !strings.HasPrefix(s.bot, "xoxb-") || !slackChannel.MatchString(s.channel) {
+		return s, errors.New("set SLACK_APP_ID, SLACK_BOT_TOKEN (xoxb-), and SLACK_CHANNEL_ID")
 	}
 	auth, err := s.call(ctx, "auth.test", s.bot, map[string]any{})
 	if err != nil {
 		return s, err
 	}
-	if auth.User == "" || auth.Team == "" {
+	if !slackUser.MatchString(auth.User) || !teamID.MatchString(auth.Team) {
 		return s, errors.New("expected a Slack workspace bot")
 	}
-	s.workspace = strings.TrimRight(auth.URL, "/")
-	s.self, s.team, s.botID, s.started = auth.User, auth.Team, auth.BotID, started
+	location, err := url.Parse(auth.URL)
+	if err != nil || location.Scheme != "https" || location.Host != location.Hostname() ||
+		!strings.HasSuffix(location.Hostname(), ".slack.com") || location.User != nil ||
+		(location.Path != "" && location.Path != "/") || location.RawQuery != "" ||
+		location.ForceQuery || location.Fragment != "" {
+		return s, errors.New("invalid Slack workspace URL")
+	}
+	s.workspace = "https://" + location.Hostname()
+	s.self, s.team, s.botID = auth.User, auth.Team, auth.BotID
 	return s, nil
 }
 
@@ -533,7 +512,7 @@ func (s slackBridge) pending(dir string) (string, error) {
 	if !teamID.MatchString(s.team) || !slackChannel.MatchString(s.channel) {
 		return "", errors.New("invalid Slack destination")
 	}
-	path := filepath.Join(dir, s.team+"-"+s.channel)
+	path := filepath.Join(dir, "mentions-v1", s.app+"-"+s.team+"-"+s.channel)
 	return path, os.MkdirAll(path, 0o700)
 }
 
@@ -551,41 +530,38 @@ func (s slackBridge) receive(queue string, e slackEnvelope) error {
 	return err
 }
 
-func (s slackBridge) sync(ctx context.Context, queue string) error {
-	h, err := loadHistory(queue, s.started)
+func readMentionQueueEntry(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	historyErr := s.catchUp(ctx, queue, &h)
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !privateOutboxEntry(info, false) || info.Size() > 32*1024 {
+		return nil, errors.New("unsafe Slack mention queue entry")
+	}
+	body, err := io.ReadAll(io.LimitReader(f, 32*1024+1))
+	if err != nil || len(body) > 32*1024 {
+		return nil, errors.New("cannot read bounded Slack mention queue entry")
+	}
+	return body, nil
+}
+
+func (s slackBridge) sync(ctx context.Context, queue string) error {
 	entries, err := s.queuePage(ctx, queue)
 	if err != nil {
 		return err
 	}
 	for _, name := range entries {
 		path := filepath.Join(queue, name)
-		body, err := os.ReadFile(path)
+		body, err := readMentionQueueEntry(path)
 		if err != nil {
 			return err
 		}
-		ts := s.postTime(name)
-		if ts == "" || !h.Sent[ts] {
-			if _, err = s.exchange(ctx, name, body); err != nil {
-				return err
-			}
-			if ts != "" && s.bot != "" {
-				h.remember(ts)
-				if err = h.save(queue); err != nil {
-					return err
-				}
-			}
-		}
-		if err = os.Remove(path); err != nil {
+		if _, err = s.exchange(ctx, name, body); err != nil {
 			return err
 		}
-	}
-	if h.Complete {
-		h.Oldest, h.Upper, h.Latest, h.Complete = h.Upper, "", "", false
-		if err = h.save(queue); err != nil {
+		if err = os.Remove(path); err != nil {
 			return err
 		}
 	}
@@ -593,7 +569,7 @@ func (s slackBridge) sync(ctx context.Context, queue string) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(historyErr, s.sendReports(ctx, result.Root, result.Reports))
+	return s.sendReports(ctx, result.Root, result.Reports)
 }
 
 type Report = workspace.ExternalReport

@@ -35,7 +35,7 @@ type WorkspaceTopology struct {
 	builtin           bool
 }
 
-// LoadWorkspaceTopology reads one explicit panepals.md, never a warning-and-skip
+// LoadWorkspaceTopology reads one explicit PANEPALS.md, never a warning-and-skip
 // overlay chain. Missing, unreadable or malformed input is unknown, not verified
 // reviewer absence. Skill catalogs/templates are not opened or rendered here.
 // Symlinks remain supported as configuration inputs (including Nix-managed

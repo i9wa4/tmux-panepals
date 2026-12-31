@@ -42,7 +42,7 @@ Command HelpDocs live under `help/*.md`. `config/` owns bundled configuration
 assets. `docs/` holds design, research, development, validation and license
 records. Test-only configurations live in `testdata/config/`. License notices
 ship with the explicit offline resource bundle. `CLAUDE.md` points to the one
-repository instruction owner, AGENTS; runtime `panepals.md` is a separate user
+repository instruction owner, AGENTS; runtime `PANEPALS.md` is a separate user
 configuration surface.
 
 Validate maintained example configurations and their first exchange with
@@ -124,7 +124,7 @@ To test an existing configuration unchanged in private fixture panes:
 
 ```sh
 nix run '.#notification-smoke' -- --case rally \
-  --postman-md "$HOME/.config/panepals/panepals.md"
+  --postman-md "$HOME/.config/panepals/PANEPALS.md"
 ```
 
 This option copies the source into the temporary fixture; it never edits the
@@ -276,7 +276,7 @@ on a developer's HOME. Ignored generated files such as
 ### 3.1. Edit and read
 
 Keep CLI/configuration specifications in `help/`, canonical full procedures in
-`skills/<name>/`, and the actual default configuration in `config/panepals.md`.
+`skills/<name>/`, and the actual default configuration in `config/PANEPALS.md`.
 Edit source `skills/<name>/SKILL.md` and required package resources. Read an
 entry or Markdown reference with `panepals skill <name> [reference]`;
 command help remains `panepals help <topic>`.

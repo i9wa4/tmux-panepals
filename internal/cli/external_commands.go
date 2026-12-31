@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,7 +57,6 @@ func RunExternal(args []string) error {
 			return errors.New("external request too large")
 		}
 		if local {
-			req.Name = "local-" + rand.Text() + ".md"
 			req.Body = string(raw)
 		} else if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &req); err != nil {
@@ -69,7 +67,7 @@ func RunExternal(args []string) error {
 	if local && req.Body == "" {
 		return errors.New("expected local message on stdin")
 	}
-	if (req.Name == "") != (req.Body == "") {
+	if !local && (req.Name == "") != (req.Body == "") {
 		return errors.New("supply both name and body")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -95,7 +93,17 @@ func RunExternal(args []string) error {
 	if _, err := os.Lstat(filepath.Join(g.b.Root, "workspace.json")); !os.IsNotExist(err) {
 		return errors.New("external conflicts with existing workspace state")
 	}
-	if req.Name != "" {
+	if local {
+		if err := g.c.prepareRecipientContext(ctx, g.c.topology.InterfaceNode, false); err != nil {
+			return err
+		}
+		if err := retryWorkspaceAdmission(ctx, func() (bool, error) {
+			wrote, err := g.c.mail.DeliverLocalExternalInput(ctx, g.rt, g.b, []byte(req.Body))
+			return !wrote, err
+		}); err != nil {
+			return err
+		}
+	} else if req.Name != "" {
 		if err := retryWorkspaceAdmission(ctx, func() (bool, error) {
 			wrote, err := g.c.mail.DeliverExternalInput(ctx, g.rt, g.b, req.Name, []byte(req.Body))
 			return !wrote, err

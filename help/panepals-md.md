@@ -1,4 +1,4 @@
-# panepals.md format
+# PANEPALS.md format
 
 This installed reference defines runtime configuration, independently of the
 repository's contributor `AGENTS.md`. It is usable without a dotfiles checkout.
@@ -7,8 +7,8 @@ Policy is saved in each delivered archive, not injected on console startup.
 ## 1. Selection and anatomy
 
 All panes use the shared file at
-`$XDG_CONFIG_HOME/panepals/panepals.md` or
-`$HOME/.config/panepals/panepals.md`. Relative selections fail; cwd does
+`$XDG_CONFIG_HOME/panepals/PANEPALS.md` or
+`$HOME/.config/panepals/PANEPALS.md`. Relative selections fail; cwd does
 not select a config. Both status getters read a saved cache and ignore
 configuration. Symlinked config files, including Nix-managed ones, are
 supported. Each invocation reads one bounded regular file; no TOML or overlay
@@ -189,9 +189,9 @@ session, role, pane, server, and workspace identity are checked before mail is
 committed. The address remains `session:interface_node`, and exact replies use
 the saved return address subject to the same current route check.
 
-For example, give `parent` at `~/team` a `panepals.md` with
+For example, give `parent` at `~/team` a `PANEPALS.md` with
 `interface_node: gateway` and give `alpha` at `~/team/alpha` a separate
-`panepals.md` with `interface_node: messenger`. Start the live panes with those
+`PANEPALS.md` with `interface_node: messenger`. Start the live panes with those
 roles and register each configuration by a normal configured operation
 (such as `pop`); a preset launch registers its live panes after startup. The
 parent addresses `alpha:messenger`, and alpha addresses `parent:gateway`.

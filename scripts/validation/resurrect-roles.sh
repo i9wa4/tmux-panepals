@@ -26,7 +26,7 @@ alias_label=$home_label--alias
 # Exercise the published configuration verbatim, including tmux quoting.
 sed -n '/^set -g @resurrect-hook-/p' "$2" >"$root/hooks.conf"
 cd "$HOME/repo"
-cat >"$XDG_CONFIG_HOME/panepals/panepals.md" <<'CONFIG'
+cat >"$XDG_CONFIG_HOME/panepals/PANEPALS.md" <<'CONFIG'
 ---
 presets:
   test:

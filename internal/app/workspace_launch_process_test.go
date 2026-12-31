@@ -50,7 +50,7 @@ func launchConfig(t *testing.T, f *publicApprovalFixture, commands map[string]st
 	t.Helper()
 	command := func(role string) string { raw, _ := json.Marshal(commands[role]); return string(raw) }
 	source := "---\npresets:\n  dev:\n    columns:\n      - panes:\n          - role: worker\n            command: " + command("worker") + "\n          - role: peer\n            command: " + command("peer") + "\n      - panes:\n          - role: reviewer\n            command: " + command("reviewer") + "\n  single:\n    columns:\n      - panes:\n          - role: worker\n            command: " + command("worker") + "\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\nworker --- reviewer\n```\n## `common_template`\nRead the complete archive through EOF.\n"
-	path := filepath.Join(f.home, "shared", "panepals", "panepals.md")
+	path := filepath.Join(f.home, "shared", "panepals", "PANEPALS.md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestLaunchAgentsUsesCurrentDirectoryAndPassesConfigToConsoles(t *testing.T)
 	commands := map[string]string{}
 	for _, role := range []string{"worker", "peer", "reviewer"} {
 		marker := filepath.Join(directory, role+".started")
-		commands[role] = fmt.Sprintf("printf '%%s\\n' \"$XDG_CONFIG_HOME/panepals/panepals.md\" > %s; pwd > %s; printf once\\n >> %s; exec sleep 120", launchShellWord(filepath.Join(directory, role+".config")), launchShellWord(filepath.Join(directory, role+".cwd")), launchShellWord(marker))
+		commands[role] = fmt.Sprintf("printf '%%s\\n' \"$XDG_CONFIG_HOME/panepals/PANEPALS.md\" > %s; pwd > %s; printf once\\n >> %s; exec sleep 120", launchShellWord(filepath.Join(directory, role+".config")), launchShellWord(filepath.Join(directory, role+".cwd")), launchShellWord(marker))
 	}
 	path := launchConfig(t, f, commands)
 	got, err := launchCLI(t, f, "", directory, path, "launch-agents", "dev")
@@ -321,7 +321,7 @@ func TestLaunchedTerminalAgentsOwnFullReadRepliesAndExecutionApproval(t *testing
 		}
 	}
 	// Falling back to the ordinary default would reject all chosen roles.
-	if err := os.WriteFile(filepath.Join(f.home, ".config", "panepals", "panepals.md"), []byte("## `unrelated`\nWrong default policy.\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(f.home, ".config", "panepals", "PANEPALS.md"), []byte("## `unrelated`\nWrong default policy.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(directory, "executed-marker")

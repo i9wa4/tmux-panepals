@@ -302,6 +302,11 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		reply.WriteString("\n### Configured guidance\n\n" + config.MarkdownSubsectionContent(vars.Replace(policy.Footer)) + "\n")
 	}
 
+	replyText := reply.String()
+	slackGuidance := msg.SlackMentionReplyInstructions()
+	if slackGuidance != "" {
+		replyText = slackGuidance + "\n\n" + replyText
+	}
 	// Rank whole sections by stable keys. Subsections, lists and reply examples
 	// travel with their parent, including when optional policy is absent.
 	sections := []struct{ key, title, content string }{
@@ -309,7 +314,7 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 		{"skills", "Available Skills", generatedSection(policy.Catalog)},
 		{"role", msg.To + " instructions", generatedSection(policy.Nodes[msg.To].Instructions)},
 		{"contacts", "Contacts", routes},
-		{"guidance", "Reply Instructions", reply.String()},
+		{"guidance", "Reply Instructions", replyText},
 		{"body", "Sender Message", ""},
 	}
 	rank := func(key string) string {
@@ -322,7 +327,11 @@ func renderRecipientContextDirectoryWithNoticeAtLocation(policy config.Recipient
 	for _, section := range sections {
 		if section.key == "body" {
 			fence := senderFence(msg.Body)
-			text.WriteString("\n## Sender Message\n\n" + fence + "markdown\n")
+			language := "markdown"
+			if slackGuidance != "" {
+				language = "json"
+			}
+			text.WriteString("\n## Sender Message\n\n" + fence + language + "\n")
 			offset = text.Len()
 			text.WriteString("\n" + fence + "\n")
 		} else if section.content != "" {

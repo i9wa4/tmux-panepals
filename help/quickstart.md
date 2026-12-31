@@ -169,4 +169,4 @@ requirements. CONTRIBUTING (`CONTRIBUTING.md` in the source
 repository) owns test procedures and limits; RELEASING
 (`RELEASING.md` in the source repository) owns publication.
 This repository's `AGENTS.md` guides development and is distinct from your
-runtime `panepals.md`.
+runtime `PANEPALS.md`.
