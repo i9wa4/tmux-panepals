@@ -286,9 +286,14 @@
               # subPackages limits the default check to the command. Exercise
               # recipient and launch behavior in the internal packages.
               postCheck = ''
-                go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure|^(TestSlackNativeArchiveToWebhookRoundTrip|TestCollectHeartbeatMixedOutcomesAndCredentialBoundary|TestHeartbeatCommandRejectsAmbiguousShebangsBeforeLaunch|TestHeartbeatCommandCustodyChecksLookupAndInterpreter|TestHeartbeatRecoversTerminalMarkerBeforeRemovingCapture|TestAutomaticTeamConfigFilenameCase|TestReadHeartbeatTrustedSnapshotAndCase)$' \
-                  ./internal/config ./internal/cli ./internal/workspace ./internal/app ./internal/adapter
+                (
+                  # The Linux sandbox's build directory is not a trusted Heartbeat ancestor.
+                  testTmp="$(mktemp -d /tmp/panepals-check.XXXXXXXX)"
+                  trap 'rm -rf -- "$testTmp"' EXIT
+                  TMPDIR="$testTmp" go test -count=1 -v -timeout=15m \
+                    -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure|^(TestSlackNativeArchiveToWebhookRoundTrip|TestCollectHeartbeatMixedOutcomesAndCredentialBoundary|TestHeartbeatCommandRejectsAmbiguousShebangsBeforeLaunch|TestHeartbeatCommandCustodyChecksLookupAndInterpreter|TestHeartbeatRecoversTerminalMarkerBeforeRemovingCapture|TestAutomaticTeamConfigFilenameCase|TestReadHeartbeatTrustedSnapshotAndCase)$' \
+                    ./internal/config ./internal/cli ./internal/workspace ./internal/app ./internal/adapter
+                )
               '';
               ldflags = [
                 "-s"

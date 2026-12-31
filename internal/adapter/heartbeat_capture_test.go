@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -68,6 +69,11 @@ func TestReadHeartbeatTrustedSnapshotAndCase(t *testing.T) {
 }
 
 func TestCollectHeartbeatMixedOutcomesAndCredentialBoundary(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shebang := "#!" + bash + "\n"
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	t.Setenv("SLACK_APP_TOKEN", "synthetic-app")
@@ -75,12 +81,12 @@ func TestCollectHeartbeatMixedOutcomesAndCredentialBoundary(t *testing.T) {
 	t.Setenv("SLACK_WEBHOOK_URL", "synthetic-url")
 	t.Setenv("BACKLOG_CWD", filepath.Join(dir, "backlog"))
 	files := map[string]string{
-		"system-load":    "#!/bin/sh\nprintf 'system load'",
-		"backlog-status": "#!/bin/sh\n[ -z \"$SLACK_APP_TOKEN$SLACK_BOT_TOKEN$SLACK_WEBHOOK_URL\" ] && [ -n \"$BACKLOG_CWD\" ] && printf 'backlog'",
-		"failure":        "#!/bin/sh\nprintf 'private stderr' >&2\nexit 7",
+		"system-load":    shebang + "printf 'system load'",
+		"backlog-status": shebang + "[ -z \"$SLACK_APP_TOKEN$SLACK_BOT_TOKEN$SLACK_WEBHOOK_URL\" ] && [ -n \"$BACKLOG_CWD\" ] && printf 'backlog'",
+		"failure":        shebang + "printf 'private stderr' >&2\nexit 7",
 		"unstartable":    "#!/nonexistent-interpreter\n",
-		"overflow":       "#!/bin/sh\nwhile :; do printf '0123456789abcdef' >&2; done",
-		"slow":           "#!/bin/sh\n/bin/sleep 5 &\nwait",
+		"overflow":       shebang + "while :; do printf '0123456789abcdef' >&2; done",
+		"slow":           shebang + "while :; do :; done",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o700); err != nil {

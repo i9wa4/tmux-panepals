@@ -22,7 +22,7 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	if err := os.Mkdir(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	custom := filepath.Join(project, "panepals.md")
+	custom := filepath.Join(project, "PANEPALS.md")
 	if err := os.WriteFile(custom, []byte("---\nskill_path: catalog\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

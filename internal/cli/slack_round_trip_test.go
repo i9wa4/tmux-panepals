@@ -155,6 +155,10 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 	}
 	pass()
 	pass()
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
 	heartbeatPath := filepath.Join(tmp, config.HeartbeatFilename)
 	const scheduledPrompt = "scheduled prompt bytes\n"
 	const stderrMarker = "fixture raw stderr marker"
@@ -173,7 +177,7 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 	if err := os.WriteFile(heartbeatPath, []byte("---\ninterval: 1m\ncommands:\n  - collector-fixture\n---\n\n"+scheduledPrompt), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\nprintf 'started\\n' >> collector-runs\nprintf '%s\\n' '" + stderrMarker + "' \"$SLACK_APP_TOKEN\" \"$OPENAI_API_KEY\" >&2\nexit 7\n"
+	script := "#!" + bash + "\nprintf 'started\\n' >> collector-runs\nprintf '%s\\n' '" + stderrMarker + "' \"$SLACK_APP_TOKEN\" \"$OPENAI_API_KEY\" >&2\nexit 7\n"
 	if err := os.WriteFile(filepath.Join(tmp, "collector-fixture"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
