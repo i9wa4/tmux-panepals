@@ -1,0 +1,28 @@
+name: TASK-220 teardown diagnostic
+on:
+  push:
+    branches:
+      - diagnostics/task-220-linux-teardown
+permissions: {}
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Observe fixture teardown in the Linux package sandbox
+        run: |
+          nix build --impure --no-link --print-build-logs --expr '
+            let
+              flake = builtins.getFlake (toString ./.);
+              pkgs = flake.inputs.nixpkgs.legacyPackages.x86_64-linux;
+            in flake.packages.x86_64-linux.default.overrideAttrs (old: {
+              nativeCheckInputs = old.nativeCheckInputs ++ [ pkgs.strace ];
+              checkPhase = "python3 scripts/task-220-teardown.py";
+            })
+          '
