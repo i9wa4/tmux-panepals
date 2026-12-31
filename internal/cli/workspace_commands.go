@@ -87,13 +87,13 @@ func (f workspaceFlagSet) parse(args []string) (string, error) {
 	if base == "" {
 		home, err := os.UserHomeDir()
 		if err != nil || !filepath.IsAbs(home) {
-			return "", errors.New("cannot resolve absolute HOME for default panepals.md")
+			return "", errors.New("cannot resolve absolute HOME for default PANEPALS.md")
 		}
 		base = filepath.Join(home, ".config")
 	} else if !filepath.IsAbs(base) {
 		return "", errors.New("XDG_CONFIG_HOME must be absolute")
 	}
-	return filepath.Join(base, "panepals", "panepals.md"), nil
+	return filepath.Join(base, "panepals", "PANEPALS.md"), nil
 }
 
 func (f workspaceFlagSet) source(args []string) (config.Source, error) {

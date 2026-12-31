@@ -1,7 +1,7 @@
 # External mailbox
 
 The interface node exchanges messages with one external contact. The standard
-configuration uses this edge in `panepals.md`.
+configuration uses this edge in `PANEPALS.md`.
 
 ```mermaid
 graph LR
@@ -26,22 +26,13 @@ outgoing message confirms local publication only.
 
 ## 1. Slack adapter
 
-Start in a separate pane of the session with a verified interface.
+Run `panepals adapter slack` in a separate pane of the interface session.
+The adapter handles both directions and reconnects until stopped with
+Ctrl-C. See [Slack setup](../docs/setup/slack.md) for credentials and migration.
 
-```sh
-source ~/.pingpalsrc
-panepals adapter slack
-```
-
-Export SLACK_APP_TOKEN, SLACK_BOT_TOKEN and SLACK_CHANNEL_ID.
-SLACK_USER_TOKEN is optional for personal links. Use a private channel.
-The foreground process handles reconnects, incoming mail and outgoing
-reports. Stop it with Ctrl-C. Use one adapter per session and a different
-Socket Mode app per concurrent session. Sharing an app splits events.
-See [Slack setup](../docs/slack.md) for permissions and migration.
-
-For local reminders pipe UTF-8 text to `panepals external` after binding.
-No Slack credentials are needed for reminders.
+For local reminders pipe UTF-8 text to `panepals external` after binding. No
+Slack credentials are needed for reminders. Reply to the claimed reminder ID to
+post the response in the bound Slack channel. The reminder itself stays local.
 
 ## 2. Storage
 
@@ -71,6 +62,8 @@ The command prints a JSON response and exits.
 
 Reuse the same filename and exact body on retry. Use a unique basename with
 letters, digits, underscores or hyphens and a `.md` suffix (128 bytes total).
+PanePals reserves the `local-` and `mention-` prefixes, regardless of case, for
+verified local reminders and Slack mentions.
 The body must be 1 to 32768 UTF-8 bytes. PanePals writes the inbox file and
 runs intake. Sending `{}` also scans the inbox and returns retained reports.
 Responses contain `Root` and `Reports`. Deduplicate by report `ID`, post `Body`

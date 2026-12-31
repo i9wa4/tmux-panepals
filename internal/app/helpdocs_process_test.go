@@ -22,7 +22,7 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 	if err := os.Mkdir(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	custom := filepath.Join(project, "panepals.md")
+	custom := filepath.Join(project, "PANEPALS.md")
 	if err := os.WriteFile(custom, []byte("---\nskill_path: catalog\n---\n## `edges`\n```mermaid\ngraph LR\nworker --- peer\n```\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestInstalledHelpNeedNoRuntime(t *testing.T) {
 		}
 	})
 
-	wantConfig, err := fs.ReadFile(helpdocs.Assets(), "config/panepals.md")
+	wantConfig, err := fs.ReadFile(helpdocs.Assets(), "config/PANEPALS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,8 +269,9 @@ func TestBuiltinPublicSelectionAndEmptyExplicitConfig(t *testing.T) {
 	}
 	for _, args := range [][]string{{"--config=", "launch-agents", "--list"}, {"launch-agents", "--list", "--config="}, {"--config", filepath.Join(home, "missing.md"), "launch-agents", "--list"}} {
 		out, err := run(args...)
-		if err == nil || !bytes.Contains(out, []byte(`"success":false`)) {
-			t.Fatal("explicit configuration fell back", args, string(out), err)
+		if err == nil || (!bytes.Contains(out, []byte(`"success":false`)) &&
+			!bytes.Contains(out, []byte("flag provided but not defined"))) {
+			t.Fatal("retired explicit CLI flag did not fail closed", args, string(out), err)
 		}
 	}
 	if entries, err := os.ReadDir(home); err != nil || len(entries) != 0 {

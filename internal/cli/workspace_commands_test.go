@@ -10,7 +10,7 @@ func TestWorkspaceDefaultTopologyPathIsStableAcrossCWD(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("PANEPALS_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", "")
-	want := filepath.Join(home, ".config", "panepals", "panepals.md")
+	want := filepath.Join(home, ".config", "panepals", "PANEPALS.md")
 	for _, command := range []string{"send-heredoc", "pop", "get-status", "execute-heredoc", "approve", "decline"} {
 		first, err := newWorkspaceFlags(command).parse(nil)
 		if err != nil || first != want {
@@ -28,7 +28,7 @@ func TestWorkspaceTopologyPathXDGRejectsOverrides(t *testing.T) {
 	xdg := t.TempDir()
 	t.Setenv("PANEPALS_CONFIG", "")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	want := filepath.Join(xdg, "panepals", "panepals.md")
+	want := filepath.Join(xdg, "panepals", "PANEPALS.md")
 	if got, err := newWorkspaceFlags("pop").parse(nil); err != nil || got != want {
 		t.Fatalf("XDG default path: %q %v", got, err)
 	}

@@ -20,9 +20,9 @@ contributor instructions are separate.
 Run `panepals help skills` for `gh skill install` usage
 and `panepals help config` for the selected configuration contract.
 
-With no user panepals.md, the embedded standard eight-role team is available.
+With no user PANEPALS.md, the embedded standard eight-role team is available.
 Use existing titled consoles and a first send, or select a preset from the same
-default `panepals.md`. `launch-agents --list` lists `dev`, `env-a` and `env-b`.
+default `PANEPALS.md`. `launch-agents --list` lists `dev`, `env-a` and `env-b`.
 `dev` opens a focused ordinary `editor` shell beside one `agent` running its
 original explicit Codex command. The seven-role presets retain their original
 model, effort and permission arguments; preview the exact commands with

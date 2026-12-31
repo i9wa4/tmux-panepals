@@ -1,7 +1,6 @@
 package adapter
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -13,139 +12,180 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
 
-func TestSlackRouting(t *testing.T) {
-	s := slackBridge{team: "T1", channel: "C1234", self: "U1", botID: "B1", started: 1700000001000000}
-	var e slackEnvelope
-	if err := json.Unmarshal([]byte(`{"type":"events_api","payload":{"team_id":"T1","event":{"type":"message","channel":"C1234","user":"U2","text":"check","ts":"1700000001.000001"}}}`), &e); err != nil {
-		t.Fatal(err)
-	}
-	s.workspace = "https://example.slack.com"
-	name, body := s.request(e)
-	if s.thread(name) != e.Payload.Event.TS || string(body) != "Slack sender: <@U2>\nSource: https://example.slack.com/archives/C1234/p1700000001000001\nReplies go to the original Slack thread. Use Slack mrkdwn.\n\ncheck" {
-		t.Fatal(name, string(body))
-	}
-	if retry, _ := s.request(e); retry != name {
-		t.Fatal("unstable retry")
-	}
-	e.Payload.Event.Thread = "1700000000.000000"
-	e.Payload.Event.Subtype = "bot_message"
-	e.Payload.Event.BotID = "B2"
-	e.Payload.Event.Username = "mini-uma"
-	reply, message := s.request(e)
-	if !strings.Contains(string(message), `name="mini-uma" <@U2> bot="B2"`) || !strings.Contains(string(message), "p1700000001000001?thread_ts=1700000000.000000&cid=C1234") {
-		t.Fatal(string(message))
-	}
-	full := e
-	full.Payload.Event.Text = strings.Repeat("x", 32768)
-	if _, got := s.request(full); string(got) != full.Payload.Event.Text {
-		t.Fatal("lost maximum-length message")
-	}
-	if s.thread(reply) != e.Payload.Event.Thread || reply == name {
-		t.Fatal(reply)
-	}
-	for _, change := range []func(*slackEnvelope){
-		func(x *slackEnvelope) { x.Payload.Event.BotID = "B1" },
-		func(x *slackEnvelope) { x.Payload.Event.TS = "1700000000.999999" },
-		func(x *slackEnvelope) { x.Payload.Team = "T2" },
-		func(x *slackEnvelope) { x.Payload.Event.Channel = "C2222" },
-		func(x *slackEnvelope) { x.Payload.Event.User = s.self },
-		func(x *slackEnvelope) { x.Payload.Event.Text = "  " },
-		func(x *slackEnvelope) { x.Payload.Event.Subtype = "message_changed" },
-		func(x *slackEnvelope) { x.Payload.Event.TS = "../bad" },
-	} {
-		other := e
-		change(&other)
-		if got, _ := s.request(other); got != "" {
-			t.Fatal(got)
-		}
-	}
-}
+const (
+	fixtureReportID = "m-20261228T150000.000000000Z-AbCd12"
+	fixtureWebhook  = "https://hooks.slack.com/services/TestTeam/TestWebhook/FakeSecret"
+)
 
 type slackTransport func(*http.Request) (*http.Response, error)
 
 func (f slackTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestSlackThreadedReportRetry(t *testing.T) {
+func writeWebhookEvidence(t *testing.T, root, endpoint, channel string) {
+	t.Helper()
+	writeFixtureFile(t, filepath.Join(root, webhookInstallationFile),
+		fmt.Sprintf(`{"version":1,"app_id":"A1234","team_id":"T1","channel_id":%q,"credential_sha256":"%x"}`, channel, sha256.Sum256([]byte(endpoint))))
+}
+
+func TestSlackMentionRoutingUsesExactEvent(t *testing.T) {
+	s := slackBridge{app: "A1234", team: "T1", channel: "C1234", self: "U1", botID: "B1", workspace: "https://example.slack.com"}
+	root := `{ "type":"app_mention", "channel":"C1234", "user":"U2", "text":"<@U1> check ~~~~", "ts":"1700000001.000001" }`
+	child := strings.TrimSuffix(root, " }") + `, "thread_ts":"1700000000.000000" }`
+	wrap := func(event string) slackEnvelope {
+		return slackEnvelope{Type: "events_api", Payload: json.RawMessage(`{"api_app_id":"A1234","team_id":"T1","event":` + event + `}`)}
+	}
+	for _, event := range []string{root, child} {
+		name, body := s.request(wrap(event))
+		if name != "mention-A1234-C1234-1700000001_000001.md" || string(body) != event ||
+			!strings.HasSuffix(s.permalink(s.mentionTime(name)), "/archives/C1234/p1700000001000001") {
+			t.Fatal(name, string(body))
+		}
+	}
+	for _, event := range []string{
+		strings.Replace(root, "C1234", "C2222", 1),
+		strings.Replace(root, "app_mention", "message", 1),
+		strings.Replace(root, "<@U1>", "<@U3>", 1),
+		strings.Replace(root, "U2", "U1", 1),
+		strings.Replace(root, "check", strings.Repeat("a", 33000), 1),
+		strings.Replace(root, "check", strings.Repeat("<", 11000), 1),
+		strings.Replace(root, "check", "\xff", 1),
+		strings.Replace(root, `"channel"`, `"CHANNEL"`, 1),
+		strings.Replace(root, `"ts"`, `"tſ"`, 1),
+		strings.TrimSuffix(root, " }") + `, "tſ":"1700000002.000001"}`,
+		strings.TrimSuffix(root, " }") + `, "text":"<@U1> ambiguous"}`,
+		`{"text":`,
+		`[]`,
+	} {
+		if name, _ := s.request(wrap(event)); name != "" {
+			t.Fatal("accepted a foreign, self, oversized, malformed, ambiguous, or ordinary event")
+		}
+	}
+}
+
+func TestSlackPostsOneAdapterLinkToAddressedMention(t *testing.T) {
+	for _, ts := range []string{"1700000000.000001", "1700000000.000002"} {
+		t.Run(ts, func(t *testing.T) {
+			f := newThreadedReportFixture(t)
+			calls := 0
+			s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, workspace: "https://example.slack.com"}
+			s.client = &http.Client{Transport: slackTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+				var payload map[string]any
+				if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if text, ok := payload["text"].(string); !ok ||
+					text != "<https://example.slack.com/archives/C1234/p"+strings.ReplaceAll(ts, ".", "")+"|↩︎ 返信先>\n\n"+f.body ||
+					strings.Count(text, "↩︎ 返信先") != 1 || len(payload) != 3 {
+					t.Fatalf("wrong addressed mention payload: %v", payload)
+				}
+				return fixtureSlackResponse("ok")
+			})}
+			r := Report{ID: f.Report.ID, State: "reply", Body: f.body}
+			for range 2 {
+				if err := s.sendReport(t.Context(), f.root, r, s.mentionReplyText(ts, r.Body)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if calls != 1 {
+				t.Fatalf("got %d posts", calls)
+			}
+		})
+	}
+}
+
+func TestSlackWebhookReceiptAndRestart(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+	}{
+		{"success", "ok", 200},
+		{"rate limit", "rate_limited", 429},
+		{"lost response", "", 0},
+		{"redirect", "", 307},
+		{"server error", "ok", 500},
+		{"nonplain receipt", `{"ok":true}`, 200},
+		{"extra bytes", "ok" + strings.Repeat(" ", 65) + "bad", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newThreadedReportFixture(t)
+			calls := 0
+			err := f.send(t, func(r *http.Request) (*http.Response, error) {
+				calls++
+				var payload map[string]any
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if r.URL.String() != fixtureWebhook || r.Method != http.MethodPost ||
+					len(payload) != 3 || payload["text"] != f.body ||
+					payload["unfurl_links"] != false || payload["unfurl_media"] != false || r.Header.Get("Authorization") != "" {
+					t.Fatal("unexpected webhook request")
+				}
+				expectFixtureFile(t, f.claim, f.digest())
+				if tc.status == 0 {
+					return nil, errors.New("client failure at " + fixtureWebhook)
+				}
+				return &http.Response{StatusCode: tc.status, Header: http.Header{"Location": []string{"https://example.invalid/"}}, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			})
+			if calls != 1 || (err == nil) != (tc.name == "success") || err != nil && strings.Contains(err.Error(), "FakeSecret") {
+				t.Fatal("unexpected webhook result")
+			}
+			switch tc.name {
+			case "success":
+				expectFixtureFile(t, f.sent, f.body)
+				expectNoFixtureFile(t, f.claim)
+				expectNoFixtureFile(t, f.source)
+			case "rate limit":
+				expectNoFixtureFile(t, f.claim)
+				expectFixtureFile(t, f.source, f.body)
+			default:
+				expectFixtureFile(t, f.claim, f.digest())
+				rotated := fixtureWebhook + "Rotation"
+				writeWebhookEvidence(t, f.root, rotated, "C1234")
+				s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: rotated, client: &http.Client{Transport: f.unexpectedPost(t)}}
+				if err := s.sendReport(t.Context(), f.root, f.Report, f.body); err != nil {
+					t.Fatal(err)
+				}
+				expectFixtureFile(t, f.source, f.body)
+				expectNoFixtureFile(t, f.sent)
+			}
+		})
+	}
+}
+
+func TestSlackWebhookInstallationMismatchDoesNotClaim(t *testing.T) {
 	f := newThreadedReportFixture(t)
-	calls := 0
-	s := slackBridge{team: "T1", channel: "C1234", bot: "test"}
-	s.client = &http.Client{Transport: slackTransport(func(r *http.Request) (*http.Response, error) {
-		calls++
-		var data map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
+	for _, change := range []func(){
+		func() {
+			if err := os.Remove(filepath.Join(f.root, webhookInstallationFile)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		func() { writeWebhookEvidence(t, f.root, fixtureWebhook, "C2222") },
+		func() { writeWebhookEvidence(t, f.root, fixtureWebhook+"Rotated", "C1234") },
+	} {
+		change()
+		if err := f.send(t, f.unexpectedPost(t)); !errors.Is(err, errWebhookInstallation) {
 			t.Fatal(err)
 		}
-		if r.URL.Path != "/api/chat.postMessage" || data["channel"] != "C1234" || data["thread_ts"] != "1700000000.000000" || data["text"] != "[done] result" {
-			t.Fatal(data)
-		}
-		if data["mrkdwn"] != true || data["blocks"] != nil {
-			t.Fatal(data)
-		}
-		result := `{"ok":true,"channel":"C1234","ts":"1700000001.000001","message":{"thread_ts":"1700000000.000000"}}`
-		if calls == 1 {
-			result = `{"ok":false,"error":"ratelimited"}`
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(result))}, nil
-	})}
-	reports := []Report{
-		{ID: "foreign", SourceFile: "slack-C2222-1700000000_000000-1700000001_000001.md"},
-		f.Report,
+		expectNoFixtureFile(t, f.claim)
+		expectFixtureFile(t, f.source, f.body)
 	}
-	for i := range 3 {
-		if err := s.sendReports(t.Context(), f.root, reports); (err != nil) != (i == 0) {
-			t.Fatal(i, err)
+}
+
+func TestSlackHoldsLegacyOutgoingReports(t *testing.T) {
+	f := newThreadedReportFixture(t)
+	s := slackBridge{app: "A1234", team: "T1", channel: "C1234", client: &http.Client{Transport: f.unexpectedPost(t)}}
+	for _, report := range []Report{f.Report, {ID: f.Report.ID, State: "reply", SourceFile: "mention-A1234-C1234-1700000001_000001.md", Body: f.body}, {ID: f.Report.ID, State: "reply", SourceFile: "local-old.md", Body: f.body}} {
+		if err := s.sendReports(t.Context(), f.root, []Report{report}); err != nil {
+			t.Fatal(err)
 		}
-		if i == 0 {
-			expectNoFixtureFile(t, f.claim)
-			expectFixtureFile(t, f.source, f.body)
-		}
-	}
-	if calls != 2 {
-		t.Fatal(calls)
 	}
 	expectNoFixtureFile(t, f.claim)
-	expectFixtureFile(t, f.sent, f.body)
-	expectNoFixtureFile(t, f.source)
+	expectFixtureFile(t, f.source, f.body)
 }
-
-func TestSlackFreshMrkdwn(t *testing.T) {
-	text := "*Results*\n• A: OK"
-	calls := 0
-	s := slackBridge{team: "T1", channel: "C1234"}
-	s.client = &http.Client{Transport: slackTransport(func(r *http.Request) (*http.Response, error) {
-		calls++
-		var data struct {
-			Text   string
-			Thread string `json:"thread_ts"`
-			Blocks json.RawMessage
-			Mrkdwn bool
-		}
-		if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
-			t.Fatal(err)
-		}
-		if data.Thread != "" || data.Text != text {
-			t.Fatal(data)
-		}
-		result := fixtureSlackAck
-		if !data.Mrkdwn || data.Blocks != nil {
-			t.Fatal(data)
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(result))}, nil
-	})}
-	r := Report{ID: fixtureReportID, Fresh: true, State: "message", Body: text}
-	f := newReportFixture(t, r, text, "T1-C1234")
-	if err := s.sendReports(t.Context(), f.root, []Report{r}); err != nil || calls != 1 {
-		t.Fatal(err, calls)
-	}
-}
-
-const (
-	fixtureReportID = "m-20261228T150000.000000000Z-AbCd12"
-	fixtureSlackAck = `{"ok":true,"channel":"C1234","ts":"1700000001.000001"}`
-)
 
 type reportFixture struct {
 	root, source, claim, sent string
@@ -173,6 +213,7 @@ func newReportFixture(t *testing.T, r Report, body, destination string) reportFi
 		t.Fatal(err)
 	}
 	writeFixtureFile(t, filepath.Join(root, "binding.json"), string(binding))
+	writeWebhookEvidence(t, root, fixtureWebhook, "C1234")
 	f := reportFixture{
 		root: root, source: filepath.Join(root, "outbox", r.ID+".md"),
 		claim: filepath.Join(root, "outbox", "."+r.ID+".claim"),
@@ -184,8 +225,8 @@ func newReportFixture(t *testing.T, r Report, body, destination string) reportFi
 
 func newThreadedReportFixture(t *testing.T) reportFixture {
 	t.Helper()
-	r := Report{ID: fixtureReportID, SourceFile: "slack-C1234-1700000000_000000-1700000001_000001.md", State: "done", Body: "result"}
-	return newReportFixture(t, r, "# done\n\nExchange: "+r.ID+"\nReport: "+r.ID+"\nState: done\n\nresult", "T1-C1234")
+	r := Report{ID: fixtureReportID, State: "message", Fresh: true, Body: "result"}
+	return newReportFixture(t, r, r.Body, "T1-C1234")
 }
 
 func writeFixtureFile(t *testing.T, path, text string) {
@@ -238,58 +279,8 @@ func (f reportFixture) digest() string { return fmt.Sprintf("%x\n", sha256.Sum25
 
 func (f reportFixture) send(t *testing.T, transport slackTransport) error {
 	t.Helper()
-	s := slackBridge{team: "T1", channel: "C1234", client: &http.Client{Transport: transport}}
-	return s.sendReports(t.Context(), f.root, []Report{f.Report})
-}
-
-func TestSlackReportAmbiguousDeliveryStaysHeld(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		response string
-	}{
-		{"timeout", ""},
-		{"malformed acknowledgment", `{"ok":true`},
-		{"trailing response data", fixtureSlackAck + `{"ok":true}`},
-		{"missing acknowledgment fields", `{"ok":true}`},
-		{"wrong channel acknowledgment", `{"ok":true,"channel":"C2222","ts":"1700000001.000001"}`},
-		{"wrong returned thread", `{"ok":true,"channel":"C1234","ts":"1700000001.000001","message":{"thread_ts":"1700000000.000002"}}`},
-		{"split post", `{"ok":true,"channel":"C1234","ts":"1700000001.000001","split_message_timestamps":["1700000001.000000","1700000001.000001"]}`},
-		{"malformed split indication", `{"ok":true,"channel":"C1234","ts":"1700000001.000001","split_message_timestamps":null}`},
-		{"truncation warning", `{"ok":true,"channel":"C1234","ts":"1700000001.000001","response_metadata":{"warnings":["message_truncated"]}}`},
-		{"top-level truncation warning", `{"ok":true,"channel":"C1234","ts":"1700000001.000001","warning":"message_truncated"}`},
-		{"trailing provider bytes beyond cutoff", fixtureSlackAck + strings.Repeat(" ", maxSlackResponseBytes) + `{"ok":false}`},
-		{"oversized response even with whitespace", fixtureSlackAck + strings.Repeat(" ", maxSlackResponseBytes)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newThreadedReportFixture(t)
-			calls := 0
-			err := f.send(t, func(_ *http.Request) (*http.Response, error) {
-				calls++
-				lock := lockFixture(t, f.root)
-				defer closeFixtureLock(t, lock)
-				expectFixtureFile(t, f.claim, f.digest())
-				expectFixtureFile(t, f.source, f.body)
-				expectNoFixtureFile(t, f.sent)
-				if tc.response == "" {
-					return nil, context.DeadlineExceeded
-				}
-				return fixtureSlackResponse(tc.response)
-			})
-			if err == nil || calls != 1 {
-				t.Fatal(calls, err)
-			}
-			old := time.Unix(1, 0)
-			if err := os.Chtimes(f.claim, old, old); err != nil {
-				t.Fatal(err)
-			}
-			if err := f.send(t, f.unexpectedPost(t)); err != nil {
-				t.Fatal(err)
-			}
-			expectFixtureFile(t, f.claim, f.digest())
-			expectFixtureFile(t, f.source, f.body)
-			expectNoFixtureFile(t, f.sent)
-		})
-	}
+	s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, client: &http.Client{Transport: transport}}
+	return s.sendReport(t.Context(), f.root, f.Report, f.body)
 }
 
 func (f reportFixture) unexpectedPost(t *testing.T) slackTransport {
@@ -333,7 +324,7 @@ func TestSlackReportFailsClosedBeforePost(t *testing.T) {
 }
 
 func TestSlackReportKeepsNewClaimAfterIdenticalReplacement(t *testing.T) {
-	for _, response := range []string{fixtureSlackAck, `{"ok":false,"error":"ratelimited"}`} {
+	for _, response := range []string{"ok", "ratelimited"} {
 		t.Run(response, func(t *testing.T) {
 			f := newThreadedReportFixture(t)
 			err := f.send(t, func(_ *http.Request) (*http.Response, error) {
@@ -344,6 +335,9 @@ func TestSlackReportKeepsNewClaimAfterIdenticalReplacement(t *testing.T) {
 					t.Fatal(err)
 				}
 				writeFixtureFile(t, f.claim, f.digest())
+				if response == "ratelimited" {
+					return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(response))}, nil
+				}
 				return fixtureSlackResponse(response)
 			})
 			if err == nil || !strings.Contains(err.Error(), "claim owner changed") {
@@ -353,96 +347,6 @@ func TestSlackReportKeepsNewClaimAfterIdenticalReplacement(t *testing.T) {
 			expectFixtureFile(t, f.source, f.body)
 			expectNoFixtureFile(t, f.sent)
 		})
-	}
-}
-
-func TestSlackSharedNativeFixture(t *testing.T) {
-	const (
-		id     = "m-20260101T000000.000000000Z-Ab12Cd"
-		body   = "PanePals synthetic report.\n"
-		digest = "c19e7b012c86c1d6a513cdbe9d6d65bd4ef6bed382bb6ac05249624bcd195429\n"
-	)
-	r := Report{ID: id, State: "message", Body: body, Fresh: true}
-	a := newReportFixture(t, r, body, "synthetic-slack-a")
-	b := newReportFixture(t, r, body, "synthetic-slack-b")
-	if len(body) != 27 || a.digest() != digest || len(digest) != 65 {
-		t.Fatal("native fixture bytes changed")
-	}
-	calls := map[string]int{}
-	s := slackBridge{team: "synthetic"}
-	s.client = &http.Client{Transport: slackTransport(func(request *http.Request) (*http.Response, error) {
-		var post struct {
-			Channel string
-			Text    string
-		}
-		if err := json.NewDecoder(request.Body).Decode(&post); err != nil {
-			t.Fatal(err)
-		}
-		if post.Text != body {
-			t.Fatal(post)
-		}
-		f := a
-		if post.Channel == "slack-b" {
-			f = b
-		}
-		calls[post.Channel]++
-		lock := lockFixture(t, f.root)
-		defer closeFixtureLock(t, lock)
-		expectFixtureFile(t, f.claim, digest)
-		ack, err := json.Marshal(struct {
-			OK      bool
-			Channel string
-			TS      string
-		}{true, post.Channel, "1700000001.000001"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return fixtureSlackResponse(string(ack))
-	})}
-	s.channel = "slack-b"
-	if err := s.sendReports(t.Context(), a.root, []Report{r}); err == nil {
-		t.Fatal("different destination accepted at the same root")
-	}
-	expectNoFixtureFile(t, a.claim)
-	expectNoFixtureFile(t, b.claim)
-
-	heartbeat := Report{ID: id, State: "done", Body: body}
-	if err := s.sendReports(t.Context(), b.root, []Report{heartbeat}); err != nil {
-		t.Fatal(err)
-	}
-	expectNoFixtureFile(t, b.claim)
-	if len(calls) != 0 {
-		t.Fatal(calls)
-	}
-	for _, target := range []struct {
-		fixture reportFixture
-		channel string
-	}{{a, "slack-a"}, {b, "slack-b"}} {
-		f := target.fixture
-		s.channel = target.channel
-		before, err := os.Stat(f.source)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for range 2 {
-			if err := s.sendReports(t.Context(), f.root, []Report{r}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		after, err := os.Stat(f.sent)
-		if err != nil || !os.SameFile(before, after) {
-			t.Fatal("archive did not preserve the original file", err)
-		}
-		expectNoFixtureFile(t, f.source)
-		expectFixtureFile(t, f.sent, body)
-		expectNoFixtureFile(t, f.claim)
-		entries, err := os.ReadDir(filepath.Dir(f.sent))
-		if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(f.sent) {
-			t.Fatal(entries, err)
-		}
-	}
-	if calls["slack-a"] != 1 || calls["slack-b"] != 1 || len(calls) != 2 {
-		t.Fatal(calls)
 	}
 }
 

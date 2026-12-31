@@ -1,11 +1,29 @@
 # config — file-first workspace topology
 
 The active workspace commands read one
-panepals.md. Default path:
+PANEPALS.md. Default path:
 
 ```sh
-$XDG_CONFIG_HOME/panepals/panepals.md
-~/.config/panepals/panepals.md when XDG_CONFIG_HOME is unset
+$XDG_CONFIG_HOME/panepals/PANEPALS.md
+~/.config/panepals/PANEPALS.md when XDG_CONFIG_HOME is unset
+```
+
+At the upgrade, rename an existing lowercase `panepals.md` to `PANEPALS.md`
+and `heartbeat.md` to `HEARTBEAT.md` in the same XDG directory. On a
+case-insensitive filesystem, rename through a distinct temporary name.
+For Home Manager, update both the declared source and destination before
+applying the new generation during the approved cutover.
+
+For scheduled local reminders, create `HEARTBEAT.md` beside the team
+configuration. Omitting that file disables heartbeats. This example uses
+no external tools.
+
+```markdown
+---
+interval: 15m
+---
+
+現在の作業状況を報告してください。
 ```
 
 All panes use the same configuration file.
@@ -55,7 +73,7 @@ inert. See help launch-agents and `panepals help launching`.
 
 ## 1. Builtin standard team and complete overrides
 
-Configuration commands select `panepals/panepals.md` below absolute
+Configuration commands select `panepals/PANEPALS.md` below absolute
 `XDG_CONFIG_HOME`, or below `$HOME/.config` when XDG_CONFIG_HOME is empty.
 If that path has no directory entry, the binary uses the embedded
 standard team. A custom file replaces all default roles, routes, policy and
@@ -84,7 +102,7 @@ refuses to overwrite an existing destination.
 ```sh
 export XDG_CONFIG_HOME=/absolute/config-directory
 mkdir -p "$XDG_CONFIG_HOME/panepals"
-(set -C; panepals help config default > "$XDG_CONFIG_HOME/panepals/panepals.md")
+(set -C; panepals help config default > "$XDG_CONFIG_HOME/panepals/PANEPALS.md")
 ```
 
 A complete custom file may explicitly direct a role/common section to read an

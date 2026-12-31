@@ -38,23 +38,24 @@ type Message struct {
 	noticeCaller Binding
 	// noticeTarget is the exact native recipient from the committed scoped
 	// heartbeat. Like noticeCaller it exists only for this live attempt.
-	noticeTarget        Binding
-	External            *ExternalMessage `json:"external,omitempty"`
-	Context             *ArchiveContext  `json:"context,omitempty"`
-	Kind                string           `json:"kind,omitempty"`
-	Replies             []ReplyReference `json:"replies,omitempty"`
-	GuidanceVersion     int              `json:"guidance_version,omitempty"`
-	InputRequestID      string           `json:"input_request_id,omitempty"`
-	FillsInputRequestID string           `json:"fills_input_request_id,omitempty"`
-	ID                  string           `json:"id"`
-	From                string           `json:"from"`
-	FromSession         string           `json:"from_session,omitempty"`
-	To                  string           `json:"to"`
-	ToSession           string           `json:"to_session,omitempty"`
-	ReplyTo             string           `json:"reply_to,omitempty"`
-	NeedsReply          bool             `json:"needs_reply"`
-	CreatedAt           string           `json:"created_at"`
-	Body                string           `json:"-"`
+	noticeTarget          Binding
+	slackMentionAdmission bool
+	External              *ExternalMessage `json:"external,omitempty"`
+	Context               *ArchiveContext  `json:"context,omitempty"`
+	Kind                  string           `json:"kind,omitempty"`
+	Replies               []ReplyReference `json:"replies,omitempty"`
+	GuidanceVersion       int              `json:"guidance_version,omitempty"`
+	InputRequestID        string           `json:"input_request_id,omitempty"`
+	FillsInputRequestID   string           `json:"fills_input_request_id,omitempty"`
+	ID                    string           `json:"id"`
+	From                  string           `json:"from"`
+	FromSession           string           `json:"from_session,omitempty"`
+	To                    string           `json:"to"`
+	ToSession             string           `json:"to_session,omitempty"`
+	ReplyTo               string           `json:"reply_to,omitempty"`
+	NeedsReply            bool             `json:"needs_reply"`
+	CreatedAt             string           `json:"created_at"`
+	Body                  string           `json:"-"`
 }
 
 // ReplyReference closes one exact request in a single combined reply.
@@ -92,6 +93,11 @@ type Claimed struct {
 func messageID(id string) bool {
 	return messageid.Valid(id)
 }
+
+var (
+	errMailDurableRecordLimit = errors.New("message exceeds durable record limit")
+	errMailArchiveLimit       = errors.New("message with generated recipient context exceeds archive limit")
+)
 
 func validateMessage(msg Message) error {
 	if err := validateExternalMessage(msg); err != nil {
@@ -145,11 +151,11 @@ func validateMessage(msg Message) error {
 	tx := mailTransaction{Version: 1, Kind: "send", Message: msg, Body: msg.Body}
 	raw, err := json.Marshal(tx)
 	if err != nil || len(raw)+1 > 60*1024 {
-		return errors.New("message exceeds durable record limit")
+		return errMailDurableRecordLimit
 	}
 	wire, err := marshalMessage(msg)
 	if err != nil || len(wire) > 64*1024 {
-		return errors.New("message with generated recipient context exceeds archive limit")
+		return errMailArchiveLimit
 	}
 	return nil
 }
@@ -168,6 +174,11 @@ func readMessage(root *os.Root, name string) (Message, error) {
 		return msg, err
 	}
 	defer func(closeFn func() error) { _ = closeFn() }(f.Close)
+	return readMessageFile(f)
+}
+
+func readMessageFile(f *os.File) (Message, error) {
+	var msg Message
 	info, err := f.Stat()
 	if err != nil || !privateInfo(info, false) || info.Size() > 64*1024 {
 		return msg, errors.New("unsafe mail file")

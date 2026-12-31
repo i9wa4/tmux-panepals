@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ type ExternalMessage struct {
 	FreshIssue      string `json:"fresh_issue,omitempty"`
 	ParentIssue     string `json:"parent_issue,omitempty"`
 	Destination     string `json:"destination,omitempty"`
+	HeartbeatDueAt  string `json:"heartbeat_due_at,omitempty"`
 	GitHub          bool   `json:"github,omitempty"`
 	State           string `json:"state,omitempty"`
 	Scope           string `json:"scope,omitempty"`
@@ -82,6 +84,9 @@ func validateExternalMessage(m Message) error {
 	}
 	if x.Destination != "" && (x.GitHub || x.Direction != "in" || x.DecisionID != "") {
 		return errors.New("invalid external request")
+	}
+	if x.HeartbeatDueAt != "" && (x.Direction != "in" || x.Destination == "" || !validScheduledHeartbeat(x.Filename, x.HeartbeatDueAt)) {
+		return errors.New("invalid scheduled heartbeat correlation")
 	}
 	if x.GitHub && (x.Direction != "in" || x.DecisionID != "") {
 		return errors.New("GitHub mail must be an ordinary incoming request")
@@ -177,10 +182,26 @@ type ExternalPending struct {
 	AnswerMessageID string `json:"answer_message_id,omitempty"`
 }
 type ExternalSync struct {
+	Reports   []ExternalReport  `json:"-"`
 	Accepted  []ExternalIntake  `json:"accepted"`
 	Published []string          `json:"published"`
 	Pending   []ExternalPending `json:"pending"`
 	More      bool              `json:"more"`
+}
+
+func (out *ExternalSync) keepReport(r ExternalReport) {
+	at := sort.Search(len(out.Reports), func(i int) bool {
+		other := out.Reports[i]
+		return other.CreatedAt.After(r.CreatedAt) || other.CreatedAt.Equal(r.CreatedAt) && other.ID >= r.ID
+	})
+	if at >= 16 {
+		return
+	}
+	if len(out.Reports) < 16 {
+		out.Reports = append(out.Reports, ExternalReport{})
+	}
+	copy(out.Reports[at+1:], out.Reports[at:])
+	out.Reports[at] = r
 }
 
 func externalReports(ctx context.Context, ws *os.Root, b ExternalBinding) ([]Message, error) {
@@ -381,6 +402,19 @@ func externalNoticeAttempted(ws *os.Root, id, recipient string) (bool, error) {
 // SyncExternal scans the channel with fixed directory batches. A producer invokes
 // it after atomic file publication and again on startup/reconnect.
 func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding) (ExternalSync, error) {
+	return m.syncExternal(ctx, rt, b, nil)
+}
+
+// SyncAdapter retains just one page of routable, outstanding deliveries.
+// A nil filter is reserved for the one-shot filesystem protocol.
+func (m Mail) SyncAdapter(ctx context.Context, rt ExternalRuntime, b ExternalBinding, route func(ExternalReport) bool) (ExternalSync, error) {
+	if b.Destination == "" || len(b.Senders) != 0 || route == nil {
+		return ExternalSync{}, ErrUnknown
+	}
+	return m.syncExternal(ctx, rt, b, route)
+}
+
+func (m Mail) syncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBinding, route func(ExternalReport) bool) (ExternalSync, error) {
 	out := ExternalSync{Accepted: []ExternalIntake{}, Published: []string{}, Pending: []ExternalPending{}}
 	key := b.key()
 	initial, err := rt.Snapshot(ctx)
@@ -423,11 +457,71 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			}
 			// Validate both complete name sets before publishing reports or accepting
 			// any input. A malformed tail cannot cause a partial successful pass.
-			inboxNames, inboxOmitted, err := channelInputNames(ctx, inbox, nil)
+			inboxNames, inboxOmitted, err := channelInputNames(ctx, inbox, func(name string) (bool, error) {
+				// Reserved shared entries from older runtimes have no verified
+				// private publication. Leave them untouched and outside the page.
+				return !reservedLocalInput(name), nil
+			})
 			if err != nil {
 				return err
 			}
-			reports, err := externalReports(ctx, ws, b)
+			var localNames []string
+			var localOmitted bool
+			pending, err := privateDir(root, localPendingBox, false)
+			if err == nil {
+				defer func() { _ = pending.Close() }()
+				localNames, localOmitted, err = channelInputNames(ctx, pending, nil)
+				if err != nil {
+					return err
+				}
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			var reports []Message
+			if route == nil {
+				reports, err = externalReports(ctx, ws, b)
+			} else {
+				err = walkExternalSummaryBox(ctx, ws, b.Node, "sent", func(msg Message) error {
+					x := msg.External
+					if x == nil || x.Binding != key || x.Direction != "out" {
+						return nil
+					}
+					if err := projectExternalReport(root, outbox, b, msg.ID, []byte(externalReportText(msg))); err != nil {
+						return err
+					}
+					report := ExternalReport{ID: msg.ID, Body: msg.Body, State: x.State, Fresh: x.State == remoteMessageState, SourceFile: x.Filename}
+					if report.Fresh {
+						report.adapterFresh = verifiedAdapterFresh(root, msg)
+					} else if verifiedExternalReply(root, ws, b, msg) {
+						report.scheduledReply = strings.HasPrefix(x.Filename, scheduledHeartbeatPrefix)
+						report.localReply = strings.HasPrefix(x.Filename, "local-") && !report.scheduledReply
+						report.mentionReply = strings.HasPrefix(x.Filename, "mention-")
+					}
+					if !route(report) {
+						return nil
+					}
+					_, fileErr := outbox.Lstat(msg.ID + ".md")
+					_, claimErr := outbox.Lstat("." + msg.ID + ".claim")
+					if fileErr != nil && !errors.Is(fileErr, os.ErrNotExist) {
+						return fileErr
+					}
+					if claimErr != nil && !errors.Is(claimErr, os.ErrNotExist) {
+						return claimErr
+					}
+					// Both present means uncertain delivery. Only a claim means
+					// interrupted cleanup after moving the original to sent.
+					if (fileErr == nil) == (claimErr == nil) {
+						return nil
+					}
+					created, err := time.Parse(time.RFC3339Nano, msg.CreatedAt)
+					if err != nil {
+						return err
+					}
+					report.CreatedAt = created
+					out.keepReport(report)
+					return nil
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -435,12 +529,40 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			// streaming and reloaded only for selected inputs that need attention.
 			answered := map[string]string{}
 			acceptedByName := map[string]externalInputFact{}
+			var omitted bool
 			err = walkExternalSummaryBox(ctx, ws, externalRole(key), "sent", func(input Message) error {
 				if input.External == nil || input.External.Binding != key || input.External.Direction != "in" {
 					return nil
 				}
 				fact := externalInputFact{ID: input.ID, Filename: input.External.Filename, BodyDigest: sha256.Sum256([]byte(input.Body))}
 				nameKey := strings.ToLower(fact.Filename)
+				if route != nil && !slices.ContainsFunc(inboxNames, func(n string) bool { return strings.EqualFold(n, fact.Filename) }) {
+					attempted, err := externalNoticeAttempted(ws, input.ID, b.Node)
+					if err != nil || attempted {
+						return err
+					}
+					if claimed, openErr := openOwnBox(ws, b.Node, "read"); openErr == nil {
+						_, claimErr := claimed.Lstat(input.ID + ".md")
+						_ = claimed.Close()
+						if claimErr == nil {
+							return nil
+						}
+						if !errors.Is(claimErr, os.ErrNotExist) {
+							return claimErr
+						}
+					} else if !errors.Is(openErr, os.ErrNotExist) {
+						return openErr
+					}
+					if _, err = read.Lstat(fact.Filename); errors.Is(err, os.ErrNotExist) {
+						return nil
+					} else if err != nil {
+						return err
+					}
+					if len(acceptedByName) >= len(inboxNames)+17 {
+						omitted = true
+						return nil
+					}
+				}
 				if prior, exists := acceptedByName[nameKey]; exists && prior.ID != fact.ID {
 					return errors.New("multiple transport identities for one external input")
 				}
@@ -458,6 +580,9 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 			// retain only the earliest 17 actionable names for this pass.
 			readNames, readOmitted, err := channelInputNames(ctx, read, func(name string) (bool, error) {
 				prior, found := acceptedByName[strings.ToLower(name)]
+				if !found && (route != nil || reservedLocalInput(name)) {
+					return false, nil
+				}
 				if !found || prior.Filename != name {
 					return false, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
 				}
@@ -506,31 +631,59 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					out.Pending = append(out.Pending, pending)
 				}
 			}
-			// Fresh files take priority over historical read archives. Read
-			// archives still recover the accepted-but-not-notified crash gap.
+			// Interleave the bounded pages so no busy inbox can suppress a
+			// different source or the accepted-but-not-notified recovery lane.
+			// Keep ordinary-only fresh priority, including names beyond the
+			// scan window. Interleaving is needed when private work competes.
+			recoveryOffset := 0
+			if len(localNames) == 0 {
+				recoveryOffset = len(inboxNames)
+				if inboxOmitted {
+					readNames = nil
+				}
+			}
+			sources := []struct {
+				box    *os.Root
+				names  []string
+				fresh  bool
+				local  bool
+				offset int
+			}{{pending, localNames, true, true, 0}, {inbox, inboxNames, true, false, 0}, {read, readNames, false, false, recoveryOffset}}
 			seenAttention := map[string]bool{}
-			for _, source := range []struct {
-				box   *os.Root
-				names []string
-				fresh bool
-			}{{inbox, inboxNames, true}, {read, readNames, false}} {
-				box := source.box
-				for _, name := range source.names {
-					if err := ctx.Err(); err != nil {
-						return err
+			processed := 0
+			for row := range max(len(localNames), len(inboxNames), recoveryOffset+len(readNames)) {
+				for _, source := range sources {
+					index := row - source.offset
+					if index < 0 || index >= len(source.names) {
+						continue
 					}
-					if source.fresh && len(out.Accepted) >= 16 {
+					if processed == 16 {
 						out.More = true
 						return nil
 					}
-					raw, err := externalText(box, name)
-					if err != nil {
+					if err := ctx.Err(); err != nil {
 						return err
 					}
-					if len(raw) > 32*1024 {
-						return errors.New("external input exceeds 32768 bytes")
+					processed++
+					box, name := source.box, source.names[index]
+					var msg Message
+					var raw []byte
+					if source.local {
+						msg, err = m.acceptLocalExternal(ctx, ws, root, pending, read, b, name)
+						if err == nil && route != nil {
+							// Report selection ran before this publication acquired retained proof.
+							out.More = true
+						}
+						raw = []byte(msg.Body)
+					} else {
+						raw, err = externalText(box, name)
+						if err == nil {
+							if len(raw) > 32*1024 {
+								return errors.New("external input exceeds 32768 bytes")
+							}
+							msg, err = m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, source.fresh)
+						}
 					}
-					msg, err := m.acceptExternal(ctx, ws, s, b, name, string(raw), reports, acceptedByName, source.fresh)
 					if err != nil {
 						return err
 					}
@@ -544,7 +697,7 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 							}
 						}
 					}
-					if source.fresh {
+					if source.fresh && !source.local {
 						if err := m.step("external-accepted"); err != nil {
 							return err
 						}
@@ -601,14 +754,8 @@ func (m Mail) SyncExternal(ctx context.Context, rt ExternalRuntime, b ExternalBi
 					out.Accepted = append(out.Accepted, ExternalIntake{Filename: name, MessageID: msg.ID, message: msg})
 					seenAttention[msg.ID] = true
 				}
-				// Omitted fresh names may include the next actionable file even if
-				// all selected names were already accepted. Resume before old READ.
-				if source.fresh && inboxOmitted {
-					out.More = true
-					return nil
-				}
 			}
-			out.More = readOmitted
+			out.More = out.More || localOmitted || inboxOmitted || readOmitted || omitted
 			return nil
 		})
 	}()
@@ -670,6 +817,9 @@ func (m Mail) acceptExternal(ctx context.Context, ws *os.Root, s Snapshot, b Ext
 	}
 	if !published {
 		return Message{}, errors.New("external read archive has no durable accepted mail; restore mail state rather than replay it")
+	}
+	if reservedLocalInput(name) {
+		return Message{}, errors.New("shared inbox cannot publish reserved local input")
 	}
 	msg, err := externalInput(ws, b, name, body, reports)
 	if err != nil {

@@ -9,7 +9,7 @@ loop.
 
 ## 1. Configuration and preview
 
-The default `panepals.md` contains startup commands in its YAML `presets`,
+The default `PANEPALS.md` contains startup commands in its YAML `presets`,
 alongside routing edges and Markdown cooperation policy in the same file. Each
 preset has ordered `columns`, each containing top-to-bottom `panes`. An agent
 pane has an existing `role` and explicit shell `command`. A title-only pane has
@@ -111,7 +111,7 @@ use no model credentials or live user sessions. See
 ## 5. Builtin presets
 
 When no automatic user configuration exists, `launch-agents --list` lists three
-presets from the embedded default `panepals.md`:
+presets from the embedded default `PANEPALS.md`:
 
 - `dev`: the original two equal-width columns, with a focused `editor` shell
   on the left and one `agent` role on the right. Only the right pane runs the
@@ -130,6 +130,6 @@ the verified invoking session, or a dedicated session with valid `TMUX`
 context but no `TMUX_PANE`. It never rewrites an arbitrary existing window.
 Preview with `--dry-run` to inspect the exact declared commands.
 All presets are in that one default file;
-no separate preset configuration is needed. A custom `panepals.md` remains a
+no separate preset configuration is needed. A custom `PANEPALS.md` remains a
 complete replacement. See `help config` to inspect/export the default and
 `skill panepals-send-message` for first contact.

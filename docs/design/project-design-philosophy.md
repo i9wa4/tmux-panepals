@@ -19,7 +19,7 @@ sync nor shared ownership.
    or native agent capability first. Remove obsolete workarounds and consolidate
    duplicate instructions before introducing another mechanism.
 2. **Give each responsibility one canonical owner.** Go owns deterministic
-   transport, identity and approval guarantees. `panepals.md` owns topology,
+   transport, identity and approval guarantees. `PANEPALS.md` owns topology,
    authority and concise role contracts. Embedded HelpDocs own command
    contracts; canonical `skills/<name>/` packages own the installed procedures
    and discovery metadata. Optional consumers own local environment policy.

@@ -33,7 +33,7 @@ func (s Source) Load(ctx context.Context) (WorkspaceTopology, error) {
 }
 
 func builtinWorkspaceTopology(ctx context.Context) (WorkspaceTopology, error) {
-	raw, err := fs.ReadFile(helpdocs.Assets(), "config/panepals.md")
+	raw, err := fs.ReadFile(helpdocs.Assets(), "config/PANEPALS.md")
 	if err != nil {
 		return WorkspaceTopology{}, err
 	}

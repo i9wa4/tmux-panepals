@@ -61,6 +61,7 @@
         }:
         let
           ghWorkflowFiles = "^\\.github/workflows/.*\\.(yml|yaml)$";
+          heartbeatCustodyTests = "TestSlackNativeArchiveToWebhookRoundTrip|TestCollectHeartbeatMixedOutcomesAndCredentialBoundary|TestHeartbeatCommandRejectsAmbiguousShebangsBeforeLaunch|TestHeartbeatCommandCustodyChecksLookupAndInterpreter|TestReadHeartbeatTrustedSnapshotAndCase";
           # Fixture checks need the binary, but not the package's test result.
           # Build it independently so those checks can run alongside the full
           # checked package in checks.notification.
@@ -100,7 +101,7 @@
             root = ./.;
             fileset = pkgs.lib.fileset.unions [
               ./scripts/validation
-              ./config/panepals.md
+              ./config/PANEPALS.md
               ./internal/workspace/notification.go
               ./testdata
               ./help
@@ -286,9 +287,11 @@
               # subPackages limits the default check to the command. Exercise
               # recipient and launch behavior in the internal packages.
               postCheck = ''
-                go test -count=1 -v -timeout=15m \
-                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure' \
-                  ./internal/config ./internal/cli ./internal/workspace ./internal/app
+                # The required Linux package job runs the custody fixtures on the host.
+                # The broad Launch selector also matches a custody test, so skip exact names.
+                go test -count=1 -v -timeout=15m ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux "-skip '^(${heartbeatCustodyTests})$'"} \
+                  -run 'Recipient(Context|Layout|Markdown|Policy)|ArchiveContext|LegacyContext|HistoricalGuidanceArchive|OpaqueBody|BodyFile|LegacySendNotice|ExecutionContext|ConfiguredFooter|Launch|BuiltinDevStarts|BuiltinSourceIsPortable|Skill|InstalledHelp|WorkspacePop|ConfiguredApprovalNative|PresetChildDirectory|BuiltinPresetsInInvokingSession|ManualPaneRoles|PaneOptionAndNumeric|FirstRoleBindings|StatusKeepsDisplay|TmuxSnapshot|WorkspaceTopologyPathXDG|WorkspaceSourceFallback|Readable|WorkspaceNamesCannotCollide|OwnershipFailsClosed|MailSurvivesServerRestart|TmuxOwnership|TmuxUnknownServer|NamedPeerAmbiguity|DirectoryInterfacesVerify|DirectoryRouteCLI|ServerRefreshCadence|ServerRefreshPreservesLegacyHistory|SessionCaptureNativeHistory|WorkspaceCaptureFailure|^(${heartbeatCustodyTests}|TestHeartbeatRecoversTerminalMarkerBeforeRemovingCapture|TestAutomaticTeamConfigFilenameCase)$' \
+                  ./internal/config ./internal/cli ./internal/workspace ./internal/app ./internal/adapter
               '';
               ldflags = [
                 "-s"

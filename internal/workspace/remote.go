@@ -131,6 +131,11 @@ func (m Mail) publishRemote(ctx context.Context, rt ExternalRuntime, b ExternalB
 				return err
 			}
 		}
+		if sourceID == "" && b.Destination != "" {
+			if err := recordAdapterFresh(root, result); err != nil {
+				return err
+			}
+		}
 		return m.begin(ws, mailTransaction{Version: 1, Kind: "send", Message: result, Body: body})
 	})
 	if err != nil {

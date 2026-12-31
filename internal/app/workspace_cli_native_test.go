@@ -833,7 +833,7 @@ func TestWorkspaceCLIRetitleBeforeSendFailsClosed(t *testing.T) {
 			child := runTmux("new-session", "-d", "-s", "child", "-c", filepath.Join(home, "parent", "child"), "-P", "-F", "#{pane_id}", "exec sleep 120")
 			runTmux("select-pane", "-t", child, "-T", "worker")
 
-			config := filepath.Join(t.TempDir(), "panepals", "panepals.md")
+			config := filepath.Join(t.TempDir(), "panepals", "PANEPALS.md")
 			if err := os.MkdirAll(filepath.Dir(config), 0o700); err != nil {
 				t.Fatal(err)
 			}

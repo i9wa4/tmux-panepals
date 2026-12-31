@@ -28,7 +28,7 @@ def bench(binary, samples, history, concurrency):
         work = home / "work"
         work.mkdir(parents=True, mode=0o700)
         socket = str(root / "s")
-        config = home / ".config/panepals/panepals.md"
+        config = home / ".config/panepals/PANEPALS.md"
         config.parent.mkdir(parents=True, exist_ok=True)
         config.write_text("## `edges`\n```mermaid\ngraph LR\nbuilder --- peer\n```\n## `builder`\nWorker\n## `peer`\nPeer\n")
         def tmux(*args):

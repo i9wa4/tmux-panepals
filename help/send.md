@@ -27,7 +27,7 @@ The required file is read once as 1–61440 UTF-8 bytes. It must have an
 absolute path and be a regular file. The file itself cannot be a symlink.
 Directories on its path may be symlinks. The resolved file must be inside
 /tmp or the user's absolute TMPDIR by default. Set body_file_dirs in the
-panepals.md frontmatter to replace those allowed directories. PanePals never
+PANEPALS.md frontmatter to replace those allowed directories. PanePals never
 reads a body from stdin and never moves, deletes, or rewrites the file.
 JSON escaping and recovery metadata must also fit the durable-record limit,
 so some bodies have a smaller limit.
