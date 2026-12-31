@@ -169,7 +169,87 @@ jobs:
 
       - name: Run gitleaks history scan
         if: matrix.lane == 'package'
-        run: nix develop .#ci --command gitleaks detect --verbose --redact
+        run: |
+          nix develop '.#ci' --command bash -s <<'SCAN'
+          set -euo pipefail
+          set +o posix
+          export LC_ALL=C GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+          unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
+          if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != false ]]; then
+            echo 'Secret scan requires full history.' >&2
+            exit 1
+          fi
+          if [[ -e .gitleaks.toml || -L .gitleaks.toml ||
+                -e .gitleaksignore || -L .gitleaksignore ]]; then
+            echo 'Secret scan requires the pinned default config and no ignore file.' >&2
+            exit 1
+          fi
+          if ! revision=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null); then
+            echo 'Secret scan could not resolve the checkout.' >&2
+            exit 1
+          fi
+          log_options=(--full-history --diff-merges=first-parent --root
+            --no-renames --no-ext-diff --no-textconv "$revision")
+          if ! expected=$(
+            git log "${log_options[@]}" --diff-filter=d --numstat --format=format:commit 2>/dev/null |
+              awk '
+                $0 == "commit" { if (changed) count++; changed=0; next }
+                $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && ($1+$2)>0 { changed=1 }
+                END { print count+changed+0 }
+              ' 2>/dev/null
+          ); then
+            echo 'Secret scan could not count expected commits.' >&2
+            exit 1
+          fi
+          if [[ "$expected" -eq 0 ]]; then
+            echo 'Secret scan has no expected commits.' >&2
+            exit 1
+          fi
+          umask 077
+          capture=$(mktemp)
+          trap 'rm -f -- "$capture"' EXIT
+          capture_blocks=256
+          capture_limit=$((capture_blocks * 1024))
+          scan_status=0
+          {
+            (
+              ulimit -c 0 || exit 1
+              ulimit -f "$capture_blocks" || exit 1
+              gitleaks git --redact=100 --no-color --no-banner --log-level=debug \
+                --exit-code=1 --max-archive-depth=0 --ignore-gitleaks-allow=false \
+                --gitleaks-ignore-path=/dev/null --log-opts="${log_options[*]}"
+            ) > "$capture" 2>&1
+          } 2>/dev/null || scan_status=$?
+          if ! capture_bytes=$(wc -c < "$capture" 2>/dev/null) ||
+            (( capture_bytes >= capture_limit )); then
+            printf 'Secret scan expected=%s reported=missing exit=%s\n' "$expected" "$scan_status"
+            exit 1
+          fi
+          # Gitleaks logs child Git failures at debug level even after partial output.
+          if ! reported=$(
+            awk '
+              /command aborted|(^|[[:space:]])(ERR|FTL)([[:space:]]|$)/ { invalid=1 }
+              tolower($0) ~ /commits?[[:space:]]+scann/ {
+                if ($0 ~ /^([1-9]|1[0-2]):[0-5][0-9](AM|PM) INF [1-9][0-9]* commits scanned\.$/) {
+                  summaries++
+                  commits=$3
+                } else {
+                  invalid=1
+                }
+              }
+              END {
+                if (invalid || summaries!=1) exit 1
+                print commits
+              }
+            ' "$capture" 2>/dev/null
+          ); then
+            reported=missing
+          fi
+          printf 'Secret scan expected=%s reported=%s exit=%s\n' "$expected" "$reported" "$scan_status"
+          if [[ "$scan_status" -ne 0 || "$reported" != "$expected" ]]; then
+            exit 1
+          fi
+          SCAN
 
   security:
     runs-on: ubuntu-latest
