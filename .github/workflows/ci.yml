@@ -79,6 +79,54 @@ jobs:
             go mod verify
             go mod vendor -o "$RUNNER_TEMP/vendor"
             diff -r vendor "$RUNNER_TEMP/vendor"
+            if [[ "$(uname -s)" == Linux ]]; then
+              # Nix's Linux build namespace remaps the owner of /, which these fixtures verify.
+              set -o pipefail
+              custody_tests=(
+                cli/TestSlackNativeArchiveToWebhookRoundTrip
+                adapter/TestCollectHeartbeatMixedOutcomesAndCredentialBoundary
+                adapter/TestHeartbeatCommandRejectsAmbiguousShebangsBeforeLaunch
+                adapter/TestHeartbeatCommandCustodyChecksLookupAndInterpreter
+                adapter/TestReadHeartbeatTrustedSnapshotAndCase
+              )
+              custody_names=("${custody_tests[@]#*/}")
+              selector=$(IFS='|'; printf '^(%s)$' "${custody_names[*]}")
+              events=$(mktemp "$RUNNER_TEMP/heartbeat-custody.XXXXXXXX")
+              trap 'rm -f -- "$events"' EXIT
+              go test -count=1 -timeout=5m -json -run "$selector" ./internal/adapter ./internal/cli | tee "$events"
+              python3 - "$events" "${custody_tests[@]}" <<'PY'
+          import json
+          import sys
+
+          prefix = "github.com/i9wa4/tmux-panepals/internal/"
+          expected = {}
+          for spec in sys.argv[2:]:
+              package, name = spec.split("/", 1)
+              expected[prefix + package, name] = []
+          if len(expected) != 5:
+              sys.exit("Expected exactly five named Heartbeat custody tests")
+
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              for line in stream:
+                  event = json.loads(line)
+                  action = event["Action"]
+                  name = event.get("Test", "")
+                  key = (event.get("Package"), name)
+                  if action in ("skip", "fail"):
+                      sys.exit(f"Heartbeat custody fixture skipped or failed: {name or event.get('Package')}")
+                  if name == "TestReadHeartbeatTrustedSnapshotAndCase" and "case-insensitive filesystem" in event.get("Output", ""):
+                      sys.exit("Heartbeat lowercase-only control requires case-sensitive storage")
+                  if action in ("run", "pass") and name and "/" not in name:
+                      if key not in expected:
+                          sys.exit(f"Unexpected Heartbeat custody test: {name}")
+                      expected[key].append(action)
+
+          for (_, name), actions in expected.items():
+              if actions != ["run", "pass"]:
+                  sys.exit(f"Missing exact Heartbeat custody run/pass: {name}")
+          print(f"Verified run and pass for {len(expected)} Heartbeat custody tests")
+          PY
+            fi
           EOF
 
       - name: Evaluate nix flake checks

@@ -6,10 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -41,17 +39,14 @@ func TestReadHeartbeatTrustedSnapshotAndCase(t *testing.T) {
 	if err := os.Symlink(managed, upper); err != nil {
 		t.Fatal(err)
 	}
-	read := func(managedLink bool) {
+	read := func() {
 		t.Helper()
 		snapshot, err := ReadHeartbeat(upper)
-		if err != nil && managedLink {
-			logHeartbeatFixtureCustody(t, dir, upper, managed)
-		}
 		if err != nil || snapshot.Interval != 15*time.Minute || snapshot.Body != "\nexact prompt\n\n" || len(snapshot.Commands) != 0 {
 			t.Fatalf("wrong snapshot: %+v %v", snapshot, err)
 		}
 	}
-	read(true)
+	read()
 	if err := os.Remove(managed); err != nil {
 		t.Fatal(err)
 	}
@@ -64,145 +59,12 @@ func TestReadHeartbeatTrustedSnapshotAndCase(t *testing.T) {
 	if err := os.WriteFile(upper, []byte(input), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	read(false)
+	read()
 	if err := os.Chmod(upper, 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ReadHeartbeat(upper); err == nil {
 		t.Fatal("world-writable heartbeat was accepted")
-	}
-}
-
-func logHeartbeatFixtureCustody(t *testing.T, dir, link, target string) {
-	t.Helper()
-	tempRoot := filepath.Clean(os.TempDir())
-	rel, err := filepath.Rel(tempRoot, dir)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		logHeartbeatFixtureRejection(t, "fixture", nil)
-		return
-	}
-	physical, ok := traceHeartbeatFixtureDirectory(t, tempRoot, dir, os.Lstat)
-	if !ok {
-		return
-	}
-	physicalLink := filepath.Join(physical, filepath.Base(link))
-	info, err := os.Lstat(physicalLink)
-	if err != nil || !ownedHeartbeatInfo(info) || info.Mode()&os.ModeSymlink == 0 {
-		logHeartbeatFixtureRejection(t, "fixture", info)
-		return
-	}
-	text, err := os.Readlink(physicalLink)
-	if err != nil || text != target {
-		logHeartbeatFixtureRejection(t, "fixture", info)
-		return
-	}
-	info, err = os.Lstat(filepath.Join(physical, filepath.Base(target)))
-	if err != nil || !trustedHeartbeatInfo(info) || !info.Mode().IsRegular() {
-		logHeartbeatFixtureRejection(t, "fixture", info)
-	}
-}
-
-func traceHeartbeatFixtureDirectory(t *testing.T, tempRoot, dir string, lstat func(string) (os.FileInfo, error)) (string, bool) {
-	t.Helper()
-	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || dir == "/" {
-		logHeartbeatFixtureRejection(t, "fixture", nil)
-		return "", false
-	}
-	components := strings.Split(dir[1:], "/")
-	if len(components) > 30 {
-		logHeartbeatFixtureRejection(t, "fixture", nil)
-		return "", false
-	}
-	physical, lexical := "/", "/"
-	rootInfo, err := lstat(physical)
-	if err != nil || !trustedHeartbeatDirectory(rootInfo, true) {
-		logHeartbeatFixtureRejection(t, "root", rootInfo)
-		return "", false
-	}
-	for index, component := range components {
-		physical = filepath.Join(physical, component)
-		lexical = filepath.Join(lexical, component)
-		stage := "fixture"
-		if lexical == tempRoot || strings.HasPrefix(tempRoot, lexical+"/") {
-			stage = "temp"
-		}
-		ancestor := index < len(components)-1
-		info, err := lstat(physical)
-		if err == nil && trustedHeartbeatDirectory(info, ancestor) {
-			continue
-		}
-		if err != nil || runtime.GOOS != "darwin" || index != 0 || (component != "tmp" && component != "var") ||
-			!ownedHeartbeatInfo(info) || info.Mode()&os.ModeSymlink == 0 {
-			logHeartbeatFixtureRejection(t, stage, info)
-			return "", false
-		}
-		// Darwin exposes these fixed roots as aliases; do not walk any other link.
-		canonical := filepath.Join("/private", component)
-		text, err := os.Readlink(physical)
-		if err != nil || (text != canonical && text != "private/"+component) {
-			logHeartbeatFixtureRejection(t, stage, info)
-			return "", false
-		}
-		info, err = lstat("/private")
-		if err != nil || !trustedHeartbeatDirectory(info, true) {
-			logHeartbeatFixtureRejection(t, stage, info)
-			return "", false
-		}
-		info, err = lstat(canonical)
-		if err != nil || !trustedHeartbeatDirectory(info, ancestor) {
-			logHeartbeatFixtureRejection(t, stage, info)
-			return "", false
-		}
-		physical = canonical
-	}
-	return physical, true
-}
-
-func logHeartbeatFixtureRejection(t *testing.T, stage string, info os.FileInfo) {
-	t.Helper()
-	if info == nil {
-		t.Logf("heartbeat custody rejected: %s owner=unavailable mode=unavailable sticky=unavailable", stage)
-		return
-	}
-	owner := "unavailable"
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok {
-		switch {
-		case stat.Uid == 0:
-			owner = "root"
-		case stat.Uid == uint32(os.Geteuid()):
-			owner = "effective-user"
-		default:
-			owner = "other"
-		}
-	}
-	t.Logf("heartbeat custody rejected: %s owner=%s mode=%04o sticky=%t", stage, owner, info.Mode().Perm(), info.Mode()&os.ModeSticky != 0)
-}
-
-func TestHeartbeatFixtureCustodyStopsBeforeUnexpectedLink(t *testing.T) {
-	fixture := t.TempDir()
-	outside := t.TempDir()
-	if err := os.WriteFile(filepath.Join(outside, "sentinel"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(fixture, "redirect")
-	if err := os.Symlink(outside, link); err != nil {
-		t.Fatal(err)
-	}
-	var lookups []string
-	lstat := func(path string) (os.FileInfo, error) {
-		lookups = append(lookups, path)
-		return os.Lstat(path)
-	}
-	if _, ok := traceHeartbeatFixtureDirectory(t, filepath.Clean(os.TempDir()), filepath.Join(link, "sentinel"), lstat); ok {
-		t.Fatal("unexpected redirect accepted")
-	}
-	if len(lookups) == 0 || filepath.Base(lookups[len(lookups)-1]) != "redirect" {
-		t.Fatal("walk did not stop at the unexpected redirect")
-	}
-	for _, path := range lookups {
-		if path == outside || filepath.Dir(path) == outside || filepath.Base(path) == "sentinel" {
-			t.Fatal("walk looked up a path beyond the redirect")
-		}
 	}
 }
 
