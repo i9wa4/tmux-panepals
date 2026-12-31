@@ -23,10 +23,8 @@ type slackTransport func(*http.Request) (*http.Response, error)
 
 func (f slackTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func writeWebhookEvidence(t *testing.T, root, endpoint, channel string) {
-	t.Helper()
-	writeFixtureFile(t, filepath.Join(root, webhookInstallationFile),
-		fmt.Sprintf(`{"version":1,"app_id":"A1234","team_id":"T1","channel_id":%q,"credential_sha256":"%x"}`, channel, sha256.Sum256([]byte(endpoint))))
+func fixtureInstallation(endpoint string) webhookInstallation {
+	return webhookInstallation{App: "A1234", Team: "T1", Channel: "C1234", URLSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(endpoint)))}
 }
 
 func TestSlackMentionRoutingUsesExactEvent(t *testing.T) {
@@ -69,7 +67,7 @@ func TestSlackPostsOneAdapterLinkToAddressedMention(t *testing.T) {
 		t.Run(ts, func(t *testing.T) {
 			f := newThreadedReportFixture(t)
 			calls := 0
-			s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, workspace: "https://example.slack.com"}
+			s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, installation: fixtureInstallation(fixtureWebhook), workspace: "https://example.slack.com"}
 			s.client = &http.Client{Transport: slackTransport(func(req *http.Request) (*http.Response, error) {
 				calls++
 				var payload map[string]any
@@ -143,8 +141,7 @@ func TestSlackWebhookReceiptAndRestart(t *testing.T) {
 			default:
 				expectFixtureFile(t, f.claim, f.digest())
 				rotated := fixtureWebhook + "Rotation"
-				writeWebhookEvidence(t, f.root, rotated, "C1234")
-				s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: rotated, client: &http.Client{Transport: f.unexpectedPost(t)}}
+				s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: rotated, installation: fixtureInstallation(rotated), client: &http.Client{Transport: f.unexpectedPost(t)}}
 				if err := s.sendReport(t.Context(), f.root, f.Report, f.body); err != nil {
 					t.Fatal(err)
 				}
@@ -156,22 +153,39 @@ func TestSlackWebhookReceiptAndRestart(t *testing.T) {
 }
 
 func TestSlackWebhookInstallationMismatchDoesNotClaim(t *testing.T) {
-	f := newThreadedReportFixture(t)
-	for _, change := range []func(){
-		func() {
-			if err := os.Remove(filepath.Join(f.root, webhookInstallationFile)); err != nil {
-				t.Fatal(err)
-			}
-		},
-		func() { writeWebhookEvidence(t, f.root, fixtureWebhook, "C2222") },
-		func() { writeWebhookEvidence(t, f.root, fixtureWebhook+"Rotated", "C1234") },
+	for _, tc := range []struct {
+		name   string
+		change func(*slackBridge)
+	}{
+		{"missing app", func(s *slackBridge) { s.installation.App = "" }},
+		{"missing team", func(s *slackBridge) { s.installation.Team = "" }},
+		{"missing channel", func(s *slackBridge) { s.installation.Channel = "" }},
+		{"missing digest", func(s *slackBridge) { s.installation.URLSHA256 = "" }},
+		{"wrong app", func(s *slackBridge) { s.installation.App = "A9999" }},
+		{"wrong team", func(s *slackBridge) { s.installation.Team = "T2" }},
+		{"wrong channel", func(s *slackBridge) { s.installation.Channel = "C2222" }},
+		{"wrong digest", func(s *slackBridge) { s.installation = fixtureInstallation(fixtureWebhook + "Rotated") }},
+		{"noncanonical URL with matching digest", func(s *slackBridge) {
+			s.webhook += "?credential=FakeSecret"
+			s.installation = fixtureInstallation(s.webhook)
+		}},
 	} {
-		change()
-		if err := f.send(t, f.unexpectedPost(t)); !errors.Is(err, errWebhookInstallation) {
-			t.Fatal(err)
-		}
-		expectNoFixtureFile(t, f.claim)
-		expectFixtureFile(t, f.source, f.body)
+		t.Run(tc.name, func(t *testing.T) {
+			f := newThreadedReportFixture(t)
+			s := slackBridge{
+				app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook,
+				installation: fixtureInstallation(fixtureWebhook), client: &http.Client{Transport: f.unexpectedPost(t)},
+			}
+			tc.change(&s)
+			err := s.sendReport(t.Context(), f.root, f.Report, f.body)
+			if !errors.Is(err, errWebhookInstallation) || strings.Contains(err.Error(), "FakeSecret") ||
+				s.installation.URLSHA256 != "" && strings.Contains(err.Error(), s.installation.URLSHA256) {
+				t.Fatal("expected sanitized webhook installation refusal")
+			}
+			expectNoFixtureFile(t, f.claim)
+			expectNoFixtureFile(t, f.sent)
+			expectFixtureFile(t, f.source, f.body)
+		})
 	}
 }
 
@@ -213,7 +227,6 @@ func newReportFixture(t *testing.T, r Report, body, destination string) reportFi
 		t.Fatal(err)
 	}
 	writeFixtureFile(t, filepath.Join(root, "binding.json"), string(binding))
-	writeWebhookEvidence(t, root, fixtureWebhook, "C1234")
 	f := reportFixture{
 		root: root, source: filepath.Join(root, "outbox", r.ID+".md"),
 		claim: filepath.Join(root, "outbox", "."+r.ID+".claim"),
@@ -279,7 +292,7 @@ func (f reportFixture) digest() string { return fmt.Sprintf("%x\n", sha256.Sum25
 
 func (f reportFixture) send(t *testing.T, transport slackTransport) error {
 	t.Helper()
-	s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, client: &http.Client{Transport: transport}}
+	s := slackBridge{app: "A1234", team: "T1", channel: "C1234", webhook: fixtureWebhook, installation: fixtureInstallation(fixtureWebhook), client: &http.Client{Transport: transport}}
 	return s.sendReport(t.Context(), f.root, f.Report, f.body)
 }
 

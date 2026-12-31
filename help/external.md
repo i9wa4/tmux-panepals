@@ -26,13 +26,18 @@ outgoing message confirms local publication only.
 
 ## 1. Slack adapter
 
-Run `panepals adapter slack` in a separate pane of the interface session.
-The adapter handles both directions and reconnects until stopped with
-Ctrl-C. See [Slack setup](../docs/setup/slack.md) for credentials and migration.
+Export the Slack credentials and the four webhook installation variables in the
+adapter's environment. Follow the [Slack setup and upgrade guide][slack-setup]
+for their sources. Run `panepals adapter slack` in a separate pane of the
+interface session. The adapter handles both directions and reconnects until
+stopped with Ctrl-C. Missing or mismatched webhook installation values leave
+outbound replies queued.
 
 For local reminders pipe UTF-8 text to `panepals external` after binding. No
 Slack credentials are needed for reminders. Reply to the claimed reminder ID to
 post the response in the bound Slack channel. The reminder itself stays local.
+
+[slack-setup]: ../docs/setup/slack.md
 
 ## 2. Storage
 

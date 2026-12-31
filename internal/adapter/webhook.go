@@ -10,12 +10,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"time"
 )
-
-const webhookInstallationFile = "slack-webhook-installation.json"
 
 var (
 	slackAppID             = regexp.MustCompile("^A[A-Z0-9]{3,24}$")
@@ -26,33 +23,12 @@ var (
 )
 
 type webhookInstallation struct {
-	Version          int    `json:"version"`
-	App              string `json:"app_id"`
-	Team             string `json:"team_id"`
-	Channel          string `json:"channel_id"`
-	CredentialSHA256 string `json:"credential_sha256"`
+	App, Team, Channel, URLSHA256 string
 }
 
-// The operator installs this evidence from the Slack installation that issued
-// the URL. Neither bot auth nor the webhook's response attests its channel.
-func installedWebhook(root, rawURL, app, team, channel string) (string, error) {
-	box, err := os.OpenRoot(root)
-	if err != nil {
-		return "", errWebhookInstallation
-	}
-	defer func() { _ = box.Close() }()
-	info, err := box.Stat(".")
-	if err != nil || !privateOutboxEntry(info, true) {
-		return "", errWebhookInstallation
-	}
-	data, err := readPrivateOutbox(box, webhookInstallationFile, 4096)
-	if err != nil {
-		return "", errWebhookInstallation
-	}
-	return validateWebhookInstallation(data, rawURL, app, team, channel)
-}
-
-func validateWebhookInstallation(data []byte, rawURL, app, team, channel string) (string, error) {
+// The operator gets this evidence from the installation that issued the URL.
+// Bot authentication and webhook receipts cannot attest a channel.
+func (i webhookInstallation) endpoint(rawURL, app, team, channel string) (string, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" ||
@@ -60,14 +36,8 @@ func validateWebhookInstallation(data []byte, rawURL, app, team, channel string)
 		return "", errWebhookInstallation
 	}
 	digest := sha256.Sum256([]byte(rawURL))
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var record webhookInstallation
-	if !slackJSONObject(data, &record, "version", "app_id", "team_id", "channel_id", "credential_sha256") ||
-		dec.Decode(&record) != nil || dec.Decode(new(json.RawMessage)) != io.EOF ||
-		record.Version != 1 || !slackAppID.MatchString(app) || !teamID.MatchString(team) ||
-		!slackChannel.MatchString(channel) || record.App != app || record.Team != team ||
-		record.Channel != channel || record.CredentialSHA256 != hex.EncodeToString(digest[:]) {
+	if !slackAppID.MatchString(app) || !teamID.MatchString(team) || !slackChannel.MatchString(channel) ||
+		i.App != app || i.Team != team || i.Channel != channel || i.URLSHA256 != hex.EncodeToString(digest[:]) {
 		return "", errWebhookInstallation
 	}
 	return rawURL, nil

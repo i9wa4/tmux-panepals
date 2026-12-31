@@ -51,8 +51,8 @@ settings:
 
 ## 2. Configure the adapter
 
-Set these variables in the pane that runs the adapter. Keep tokens and the
-webhook URL out of Git, messages, and logs.
+Export these variables in the environment that starts the adapter. Keep tokens
+and the webhook URL out of Git, messages, and logs.
 
 | Variable            | Source                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------- |
@@ -62,32 +62,35 @@ webhook URL out of Git, messages, and logs.
 | `SLACK_CHANNEL_ID`  | The dedicated private channel ID from the same webhook installation.                        |
 | `SLACK_WEBHOOK_URL` | The secret Incoming Webhook URL issued for that app and channel.                            |
 
-The installer or credential operator supplies the binding evidence. Use the app,
-team, and channel recorded by the same Slack installation that issued the URL.
-Slack's OAuth installation result includes the webhook channel ID. The bot
-identity check and a successful webhook post cannot verify that destination.
+Set the following values from the same installation that issued the webhook
+URL. Slack's OAuth installation result includes the webhook channel ID.
+
+| Variable                   | Value                                                    |
+| -------------------------- | -------------------------------------------------------- |
+| `SLACK_WEBHOOK_APP_ID`     | App ID for the installation that issued the webhook.     |
+| `SLACK_WEBHOOK_TEAM_ID`    | Team ID of that installation.                            |
+| `SLACK_WEBHOOK_CHANNEL_ID` | Channel ID authorized for that webhook.                  |
+| `SLACK_WEBHOOK_URL_SHA256` | Lowercase SHA-256 digest of the exact webhook URL bytes. |
+
+Compute the digest locally from the URL in your secret store without a trailing
+newline. Keep the URL and digest private. Update the URL and its installation
+values together when rotating the webhook. The adapter compares the
+installation values with the configured app and channel, the authenticated
+Slack team, and the exact webhook URL. Missing or mismatched values hold
+outbound replies before a delivery claim.
+
 [Slack Incoming Webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
 
-Place `slack-webhook-installation.json` in the session's bound external mailbox,
-beside `binding.json`. Set its permissions to `0600`. The adapter creates the
-session mailbox on first startup. The example uses placeholder IDs and a
-placeholder digest.
+### 2.1. Upgrade from v0.35.0
 
-```json
-{
-  "version": 1,
-  "app_id": "A0123456789",
-  "team_id": "T0123456789",
-  "channel_id": "C0123456789",
-  "credential_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
-}
-```
-
-Compute the lowercase SHA-256 digest of the exact webhook URL bytes without a
-newline. Use a local credential-handling tool that takes the URL from the
-secret store or environment and writes the record privately. Rotate the URL
-and its matching evidence together. Missing or mismatched evidence holds
-outbound messages.
+Keep your existing App, channel, credentials and mailbox. Add the four webhook
+installation variables above to your existing environment configuration using
+values from the installation that issued the URL. The adapter reads these values
+from its process environment. Stop the old listener and start the new adapter
+with that environment. Leave the existing mailbox, queued replies and delivery
+claims in place. Check the original queued replies in Slack before trying
+another send. Follow the verification below to confirm that a new reply links to
+its source mention.
 
 ## 3. Start the adapter and verify delivery
 

@@ -6,9 +6,10 @@ get a response tied to the original request. Keep your clients, models and
 tool permissions. PanePals handles the mail and routes. Agents decide when to
 send a request, assess evidence and close the work.
 
-The optional Slack route, scheduled heartbeat, and uppercase XDG filenames
-`PANEPALS.md` and `HEARTBEAT.md` are still under review. Use the adapter
-behavior and paths documented for your installed version.
+The optional Slack adapter uses environment variables for credentials and
+webhook installation details. Follow the [Slack setup and upgrade guide]
+before starting the adapter. Scheduled heartbeat and the uppercase XDG
+filenames `PANEPALS.md` and `HEARTBEAT.md` remain under review.
 [Current review]
 
 ```mermaid
@@ -190,6 +191,7 @@ server snapshot. A delivered message or visible session alone does not
 establish that work is complete. Private Backlog and OKF material remain in
 the operator’s own tools.
 
+[Slack setup and upgrade guide]: docs/setup/slack.md
 [Current review]: https://github.com/i9wa4/tmux-panepals/pull/1385
 
 ## 2. Small commands, durable files
@@ -203,7 +205,6 @@ archive when you need to verify what happened.
 Use your existing panes or open a configured team with
 [`launch-agents`](help/launch-agents.md). The launcher starts the configured
 roles and exits. The local workflow runs through tmux and the PanePals CLI.
-See [Slack setup](docs/setup/slack.md) to configure the optional adapter.
 
 ## 3. Install and try
 

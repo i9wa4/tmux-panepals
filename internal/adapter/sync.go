@@ -28,6 +28,7 @@ type slackBridge struct {
 	app, bot, channel, self, team, botID string
 	workspace                            string
 	webhook                              string
+	installation                         webhookInstallation
 	client                               *http.Client
 }
 
@@ -418,7 +419,7 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text
 		if archivedErr == nil {
 			return nil
 		}
-		endpoint, err = installedWebhook(root, s.webhook, s.app, s.team, s.channel)
+		endpoint, err = s.installation.endpoint(s.webhook, s.app, s.team, s.channel)
 		if err != nil {
 			return err
 		}
@@ -485,7 +486,19 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text
 }
 
 func newBridge(ctx context.Context) (slackBridge, error) {
-	s := slackBridge{app: os.Getenv("SLACK_APP_ID"), webhook: os.Getenv("SLACK_WEBHOOK_URL"), bot: os.Getenv("SLACK_BOT_TOKEN"), channel: os.Getenv("SLACK_CHANNEL_ID"), client: &http.Client{Timeout: 15 * time.Second}}
+	s := slackBridge{
+		app:     os.Getenv("SLACK_APP_ID"),
+		bot:     os.Getenv("SLACK_BOT_TOKEN"),
+		channel: os.Getenv("SLACK_CHANNEL_ID"),
+		webhook: os.Getenv("SLACK_WEBHOOK_URL"),
+		installation: webhookInstallation{
+			App:       os.Getenv("SLACK_WEBHOOK_APP_ID"),
+			Team:      os.Getenv("SLACK_WEBHOOK_TEAM_ID"),
+			Channel:   os.Getenv("SLACK_WEBHOOK_CHANNEL_ID"),
+			URLSHA256: os.Getenv("SLACK_WEBHOOK_URL_SHA256"),
+		},
+		client: &http.Client{Timeout: 15 * time.Second},
+	}
 	if !slackAppID.MatchString(s.app) || !strings.HasPrefix(s.bot, "xoxb-") || !slackChannel.MatchString(s.channel) {
 		return s, errors.New("set SLACK_APP_ID, SLACK_BOT_TOKEN (xoxb-), and SLACK_CHANNEL_ID")
 	}
