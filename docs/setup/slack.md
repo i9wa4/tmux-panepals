@@ -138,20 +138,23 @@ commands use bounded status text.
 
 If no mention arrives, check the app ID, channel ID, bot membership, active
 Socket Mode connection, and **Event Subscriptions → Subscribe to bot events
-→ app_mention**. If the mention arrives but the reply does not, check that
-the URL and installation record refer to the same app, workspace and private
-channel. Leave uncertain delivery claims in place.
+→ app_mention**. If the mention arrives but the reply stays queued, verify the
+four webhook installation variables against the app, workspace, private
+channel and exact webhook URL. Leave uncertain delivery claims in place.
 PanePals preserves events it already received and
 accepts Slack retries. Events missed while offline cannot be recovered from
 channel history.
 
-## 4. Upgrade an existing adapter
+## 4. Change the Slack app or permissions
+
+For the environment-only v0.35.0 upgrade with the same app and credentials,
+follow [Upgrade from v0.35.0](#21-upgrade-from-v0350).
 
 Stop the old listener before changing the app subscription or credentials.
 Remove obsolete bot scopes and event subscriptions. Reinstall from **OAuth
-& Permissions**, check the granted scopes, and refresh the bot token and
-webhook installation evidence from the same installation. Remove the old
-user token from the adapter environment.
+& Permissions**, check the granted scopes, and update the bot token, webhook
+URL and webhook installation variables from the same installation. Remove the
+old user token from the adapter environment.
 An existing token may retain removed permissions. Have the authorized
 operator revoke the superseded credentials or uninstall the old app
 installation as appropriate. Verify the newly granted scopes and the
