@@ -81,9 +81,10 @@ MAX_CLI_BYTES = 2_000_000
 MAX_TRACE_BYTES = 64_000_000
 MAX_TRACE_FILES = 3_000
 SELECTED_FILE_OPS = {
-    "openat", "creat", "mkdir", "mkdirat", "rename", "renameat",
+    "openat", "openat2", "creat", "mkdir", "mkdirat", "rename", "renameat",
     "renameat2", "unlink", "unlinkat", "rmdir",
 }
+TRACED_SYSCALLS = SELECTED_FILE_OPS | {"close", "execve", "exit", "exit_group", "write", "writev", "pwrite64"}
 
 
 class DiagnosticError(Exception):
@@ -170,7 +171,7 @@ def events_from(path: Path, retained_bytes: int):
                         yield float(seconds), None, pid, f"exec={match[1]}", None
                 case = case_name(args)
                 if call in SELECTED_FILE_OPS and case:
-                    if call == "openat" and not CREATE.search(args):
+                    if call in {"openat", "openat2"} and not CREATE.search(args):
                         continue
                     name = KNOWN_FILE.search(args)
                     target = name[1] if name else "fixture-entry"
@@ -179,7 +180,7 @@ def events_from(path: Path, retained_bytes: int):
                         continue
                     errno = re.search(r"^\s*-1\s+(E[A-Z0-9]+)\b", outcome)
                     result = errno[1] if errno else returned[0]
-                    if call in {"openat", "creat"} and int(returned[0]) >= 0:
+                    if call in {"openat", "openat2", "creat"} and int(returned[0]) >= 0:
                         tracked_fds[int(returned[0])] = (case, target)
                     removed = removed_home(call, args)
                     if not name and removed:
@@ -237,7 +238,7 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
         for stamp, pid, event in sorted(rows):
             if (stamp, pid, event) == failure_rows.get(case):
                 continue
-            if written >= 140:
+            if written >= 48:
                 loss["public_output_discarded"] += 1
                 continue
             print(f"lane={lane} case={case} time={stamp:.6f} pid={pid} {event}")
@@ -301,9 +302,7 @@ def run_bounded(command, env, lane_root, lane):
         return process.returncode, output.decode(errors="replace"), traces
 
 
-def execute_lane(root: Path, binary: Path, lane: str, count: int):
-    lane_root = root / lane
-    lane_root.mkdir()
+def execute_lane(lane_root: Path, binary: Path, lane: str, count: int):
     for name in ("tmp", "home", "config", "data", "cache", "state"):
         (lane_root / name).mkdir()
     env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TZ") if key in os.environ}
@@ -314,7 +313,7 @@ def execute_lane(root: Path, binary: Path, lane: str, count: int):
         XDG_DATA_HOME=str(lane_root / "data"),
         XDG_CACHE_HOME=str(lane_root / "cache"),
         XDG_STATE_HOME=str(lane_root / "state"),
-        TASK_220_WAIT="1" if lane == "wait" else "0",
+        TASK_220_WAIT="1" if lane.startswith("wait-") else "0",
         TERM="xterm",
     )
     command = [str(binary), "-test.run", TEST, "-test.count", str(count), "-test.v", "-test.timeout=180s"]
@@ -322,7 +321,7 @@ def execute_lane(root: Path, binary: Path, lane: str, count: int):
         command = [
             shutil.which("strace"), "--kill-on-exit", "-ff", "-ttt", "-y", "-q", "-s", "384",
             "-o", str(lane_root / "trace"),
-            "-e", "trace=%file,%process,kill,write,writev,pwrite64,close",
+            "-e", "trace=" + ",".join(sorted(TRACED_SYSCALLS)),
             "-e", "raw=write,writev,pwrite64",
             *command,
         ]
@@ -379,12 +378,16 @@ def main():
         root = Path(tmp)
         original = compile_test(root, False)
         instrumented = compile_test(root, True)
-        codes = [
-            execute_lane(root, binary, lane, 24)
-            for lane, binary in (("baseline", original), ("observe", instrumented), ("wait", instrumented))
-        ]
+        codes = {}
+        lanes = [("baseline", original, 24)]
+        lanes += [(f"{lane}-{batch}", instrumented, 8)
+                  for lane in ("observe", "wait") for batch in range(1, 4)]
+        for lane, binary, count in lanes:
+            # Keep the same case count while retiring trace files between batches.
+            with tempfile.TemporaryDirectory(prefix=f"{lane}-", dir=root) as directory:
+                codes[lane] = execute_lane(Path(directory), binary, lane, count)
         print(f"lane_exit_codes={codes}", flush=True)
-        sys.exit(int(any(codes)))
+        sys.exit(int(any(codes.values())))
 
 
 if __name__ == "__main__":
