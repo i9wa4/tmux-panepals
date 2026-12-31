@@ -85,6 +85,7 @@ SELECTED_FILE_OPS = {
     "renameat2", "unlink", "unlinkat", "rmdir",
 }
 TRACED_SYSCALLS = SELECTED_FILE_OPS | {"close", "execve", "exit", "exit_group", "write", "writev", "pwrite64"}
+MUTATION_OPS = {"openat", "openat2", "creat", "mkdir", "mkdirat", "rename", "renameat", "renameat2", "write", "writev", "pwrite64"}
 
 
 class DiagnosticError(Exception):
@@ -154,6 +155,8 @@ def events_from(path: Path, retained_bytes: int):
             event = EVENT.match(line)
             if event:
                 seconds, call, args, outcome = event.groups()
+                elapsed = re.search(r" <(\d+\.\d+)>$", outcome)
+                duration = f" elapsed_seconds={elapsed[1]}" if elapsed else ""
                 if call in {"write", "writev", "pwrite64", "close"}:
                     raw_fd = re.match(r"(?:0x[0-9a-f]+|\d+)", args)
                     if raw_fd:
@@ -164,7 +167,7 @@ def events_from(path: Path, retained_bytes: int):
                         elif record:
                             case, target = record
                             size = int(outcome.split()[0], 0)
-                            yield float(seconds), case, pid, f"op={call} target={target} bytes={size}", None
+                            yield float(seconds), case, pid, f"op={call} target={target} bytes={size}{duration}", None
                 if call == "execve":
                     match = re.match(r'"[^"]*/(tmux|bash|zsh|sleep|sh)"', args)
                     if match:
@@ -185,7 +188,7 @@ def events_from(path: Path, retained_bytes: int):
                     removed = removed_home(call, args)
                     if not name and removed:
                         target = "fixture-home"
-                    yield float(seconds), case, pid, f"op={call} target={target} result={result}", removed if result == "ENOTEMPTY" else None
+                    yield float(seconds), case, pid, f"op={call} target={target} result={result}{duration}", removed if result == "ENOTEMPTY" else None
             else:
                 process = PROCESS.match(line)
                 if process and "+++" in line:
@@ -200,6 +203,7 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
     matched = set()
     case_actors = collections.defaultdict(set)
     unrelated_events = collections.defaultdict(lambda: collections.deque(maxlen=4))
+    interval_writes = collections.defaultdict(lambda: collections.deque(maxlen=16))
     for trace, size in traces:
         for stamp, case, pid, event, failed in events_from(trace, size):
             if case is None:
@@ -213,6 +217,16 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
                 loss["case_events_discarded"] += 1
             row = (stamp, pid, event)
             per_case[case].append(row)
+            if case in go_failures:
+                start, end = (
+                    markers[case][phase][0] / 1e9
+                    for phase in ("cleanup_start", "after_tempdir_removal")
+                )
+                operation = event.partition(" ")[0].removeprefix("op=")
+                if start <= stamp <= end and operation in MUTATION_OPS:
+                    if len(interval_writes[case]) == interval_writes[case].maxlen:
+                        loss["cleanup_interval_mutations_discarded"] += 1
+                    interval_writes[case].append(row)
             if failed:
                 trace_failures[case] += 1
                 before, after = (
@@ -227,6 +241,16 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
     for case, (stamp, pid, event) in sorted(failure_rows.items()):
         print(f"lane={lane} case={case} time={stamp:.6f} pid={pid} {event} matched_go_cleanup=true")
         written += 1
+    reserved_writes = collections.defaultdict(set)
+    for case in sorted(interval_writes):
+        for stamp, pid, event in sorted(interval_writes[case]):
+            if written >= 48:
+                loss["cleanup_interval_public_rows_discarded"] += 1
+                continue
+            row = (stamp, pid, event)
+            reserved_writes[case].add(row)
+            print(f"lane={lane} case={case} time={stamp:.6f} pid={pid} {event} cleanup_interval_mutation=true")
+            written += 1
     for case in sorted(markers, key=lambda key: (key not in matched, key)):
         stages = markers[case]
         print(f"lane={lane} case={case} go_cleanup_failure={case in go_failures} " +
@@ -236,7 +260,8 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
         for pid in actors:
             rows.update(unrelated_events.get(pid, []))
         for stamp, pid, event in sorted(rows):
-            if (stamp, pid, event) == failure_rows.get(case):
+            row = (stamp, pid, event)
+            if row == failure_rows.get(case) or row in reserved_writes[case]:
                 continue
             if written >= 48:
                 loss["public_output_discarded"] += 1
@@ -248,6 +273,7 @@ def trace_timeline(lane, traces, markers, case_pids, go_failures, unkeyed_failur
         f"lane={lane} traced_processes={len(traces)} trace_home_failures={sum(trace_failures.values())} "
         f"matched_failure_cases={len(matched)} incomplete_failure_attribution={incomplete} "
         f"matched_case_rows_retained={len(failure_rows)} "
+        f"matched_mutation_evidence_cases={len(matched & interval_writes.keys())} "
         f"truncation={dict(loss)}", flush=True,
     )
 
@@ -319,7 +345,7 @@ def execute_lane(lane_root: Path, binary: Path, lane: str, count: int):
     command = [str(binary), "-test.run", TEST, "-test.count", str(count), "-test.v", "-test.timeout=180s"]
     if lane != "baseline":
         command = [
-            shutil.which("strace"), "--kill-on-exit", "-ff", "-ttt", "-y", "-q", "-s", "384",
+            shutil.which("strace"), "--kill-on-exit", "-ff", "-ttt", "-T", "-y", "-q", "-s", "384",
             "-o", str(lane_root / "trace"),
             "-e", "trace=" + ",".join(sorted(TRACED_SYSCALLS)),
             "-e", "raw=write,writev,pwrite64",
