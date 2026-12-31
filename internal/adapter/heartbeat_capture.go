@@ -193,10 +193,11 @@ func verifiedHeartbeatExecutable(path string, allowScript bool) bool {
 		return false
 	}
 	for _, c := range line {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
-			c == '/' || c == '.' || c == '_' || c == '-' || c == '+') {
-			return false
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '/' || c == '.' || c == '_' || c == '-' || c == '+' {
+			continue
 		}
+		return false
 	}
 	name := string(line)
 	if filepath.Base(name) == "env" {

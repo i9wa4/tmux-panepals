@@ -118,7 +118,7 @@ func (m Mail) DeliverLocalExternalInput(ctx context.Context, rt ExternalRuntime,
 }
 
 // ErrSlackMentionArchiveLimit indicates a verified event cannot fit the native archive.
-var ErrSlackMentionArchiveLimit = errors.New("Slack mention exceeds the native archive limit")
+var ErrSlackMentionArchiveLimit = errors.New("Slack mention exceeds the native archive limit") //nolint:staticcheck // Slack is a proper name.
 
 // ErrScheduledHeartbeatArchiveLimit is returned only when size validation
 // rejects a scheduled heartbeat before a publication stage exists.

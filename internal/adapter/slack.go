@@ -121,7 +121,7 @@ func Slack(ctx context.Context, dir string, heartbeat HeartbeatDriver, run func(
 		cancel()
 		<-done
 		if collecting != nil {
-			<-collecting
+			<-collecting //nolint:errcheck // Wait for collector shutdown after cancellation. The result does not affect teardown.
 		}
 	}()
 	go func() {

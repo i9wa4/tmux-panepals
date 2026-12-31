@@ -88,7 +88,8 @@ func runHeartbeatCommand(ctx context.Context, executable, directory string, env 
 		stderrPipe
 	)
 	worker := exec.Command(workerPath, "adapter", "slack", executable)
-	worker.Env = append(env, HeartbeatCommandWorkerEnv+"=1")
+	worker.Env = env
+	worker.Env = append(worker.Env, HeartbeatCommandWorkerEnv+"=1")
 	worker.Dir = directory
 	worker.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	worker.ExtraFiles = []*os.File{write[statusPipe]}

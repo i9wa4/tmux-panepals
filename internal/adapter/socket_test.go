@@ -269,20 +269,20 @@ func TestSocketAndSyncContinueDuringHeartbeatCollection(t *testing.T) {
 	case err := <-acknowledged:
 		if err != nil {
 			cancel()
-			<-done
+			<-done //nolint:errcheck // Join the adapter after cancellation. The acknowledgment error is reported below.
 			t.Fatal(err)
 		}
 	case err := <-done:
 		cancel()
 		t.Fatalf("adapter exited before Socket Mode acknowledgment: %v", err)
 	case <-ctx.Done():
-		<-done
+		<-done //nolint:errcheck // Join the adapter after the context expires. Report the acknowledgment timeout below.
 		t.Fatal("timed out waiting for Socket Mode acknowledgment")
 	}
 	select {
 	case <-synced:
 	case <-ctx.Done():
-		<-done
+		<-done //nolint:errcheck // Join the adapter after the context expires. Report the sync and webhook timeout below.
 		t.Fatal("timed out waiting for ordinary sync and webhook post while collection was held")
 	}
 	if connections.Load() != 2 || starts.Load() != 1 {
