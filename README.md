@@ -66,6 +66,11 @@ exits, the prompt remains available in the same pane. The launcher sends no
 initial role message and runs no supervisor. Start the optional Slack connection
 in another pane with `panepals adapter slack`. See [setup](docs/slack.md).
 
+**Using Microsoft Teams?** We'd love to support Microsoft Teams, but we don't
+currently have access to a Teams environment for testing. If you're interested
+in helping us test the integration, please
+[open an issue](https://github.com/i9wa4/tmux-panepals/issues/new).
+
 ```mermaid
 ---
 config:
