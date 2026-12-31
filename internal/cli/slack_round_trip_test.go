@@ -60,10 +60,10 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 	t.Setenv("SLACK_BOT_TOKEN", "xoxb-synthetic")
 	t.Setenv("SLACK_CHANNEL_ID", "C1234")
 	t.Setenv("SLACK_WEBHOOK_URL", endpoint)
-	evidence := fmt.Sprintf(`{"version":1,"app_id":"A1234","team_id":"T1","channel_id":"C1234","credential_sha256":"%x"}`, sha256.Sum256([]byte(endpoint)))
-	if err := os.WriteFile(filepath.Join(binding.Root, "slack-webhook-installation.json"), []byte(evidence), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("SLACK_WEBHOOK_APP_ID", "")
+	t.Setenv("SLACK_WEBHOOK_TEAM_ID", "")
+	t.Setenv("SLACK_WEBHOOK_CHANNEL_ID", "")
+	t.Setenv("SLACK_WEBHOOK_URL_SHA256", "")
 	var posts []string
 	original := http.DefaultTransport
 	http.DefaultTransport = slackFixtureHTTP(func(req *http.Request) (*http.Response, error) {
@@ -95,9 +95,8 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 	if err := os.MkdirAll(queue, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	pass := func() {
-		t.Helper()
-		err := adapter.SyncSlack(ctx, dir, binding.Destination, func(route func(adapter.Report) bool) adapter.Exchange {
+	sync := func() error {
+		return adapter.SyncSlack(ctx, dir, binding.Destination, func(route func(adapter.Report) bool) adapter.Exchange {
 			return func(ctx context.Context, name string, body []byte) (adapter.Batch, error) {
 				if name != "" {
 					_, err := mail.DeliverSlackMentionInput(ctx, rt, binding, name, body)
@@ -107,11 +106,14 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 				return adapter.Batch{Root: binding.Root, Reports: out.Reports}, err
 			}
 		})
-		if err != nil {
+	}
+	pass := func() {
+		t.Helper()
+		if err := sync(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, event := range []struct{ ts, thread, answer string }{
+	for i, event := range []struct{ ts, thread, answer string }{
 		{"1700000000.000001", "", "root answer"},
 		{"1700000000.000002", `,"thread_ts":"1700000000.000000"`, "child answer"},
 	} {
@@ -137,6 +139,16 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 			reply.Replies[0].MessageID != claimed.Message.ID ||
 			reply.Replies[0].InputRequestID != claimed.Message.InputRequestID {
 			t.Fatalf("exact native reply: %+v %v", reply, err)
+		}
+		if i == 0 {
+			if err := sync(); err == nil || !strings.Contains(err.Error(), "Slack webhook installation is missing or does not match") ||
+				strings.Contains(err.Error(), endpoint) || len(posts) != 0 {
+				t.Fatal("old environment should queue replies without a webhook request")
+			}
+			t.Setenv("SLACK_WEBHOOK_APP_ID", "A1234")
+			t.Setenv("SLACK_WEBHOOK_TEAM_ID", "T1")
+			t.Setenv("SLACK_WEBHOOK_CHANNEL_ID", "C1234")
+			t.Setenv("SLACK_WEBHOOK_URL_SHA256", fmt.Sprintf("%x", sha256.Sum256([]byte(endpoint))))
 		}
 	}
 	if _, err := mail.DeliverLocalExternalInput(ctx, rt, binding, []byte("heartbeat")); err != nil {
