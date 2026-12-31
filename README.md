@@ -24,26 +24,27 @@ config:
 ---
 flowchart TB
     You(["You"])
-    LocalRequester["Terminal (tmux)"] <-->|"Request / response"| RootInterface
-    SlackRequester["Optional Slack direct mention"] -.-> RootInterface
-    You <--> LocalRequester
-    You -.-> SlackRequester
-    subgraph RootSession["Root session"]
-        RootInterface["Interface node"]
+    SlackRequester["Slack"]
+    subgraph Tmux["tmux"]
+        subgraph RootSession["Root session"]
+            RootInterface["Interface node"]
+        end
     end
-    classDef local_ingress fill:aliceblue,stroke:steelblue,color:midnightblue
+
+    You <-->|"Type directly into the AI agent's prompt"| RootInterface
+    You <-.-> SlackRequester
+    SlackRequester <-.->|"Inbound @mention / outbound new post via fixed webhook"| RootInterface
+
     classDef slack_ingress fill:lavender,stroke:slateblue,color:indigo
     classDef interface_node fill:aliceblue,stroke:steelblue,color:midnightblue
     classDef requester fill:whitesmoke,stroke:slategray,color:midnightblue
     class You requester
-    class LocalRequester local_ingress
     class SlackRequester slack_ingress
     class RootInterface interface_node
     style RootSession fill:aliceblue,stroke:steelblue,color:midnightblue
+    style Tmux fill:#F2FBF3,stroke:#1BB91F,color:darkgreen
     linkStyle 0 stroke:steelblue,stroke-width:2px
-    linkStyle 1 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
-    linkStyle 2 stroke:steelblue,stroke-width:2px
-    linkStyle 3 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
+    linkStyle 1,2 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
 ```
 
 ## 1. Configure the organization
@@ -55,6 +56,10 @@ Cross-session mail goes through the interface node in each session. The
 as Coordinator. Builder, Reviewer and Approver are example assignments.
 
 ### 1.1. Example workspace hierarchy
+
+For example, Home asks two GitHub owner sessions to coordinate a change across
+their repository sessions. Home follows up on their results and records tasks
+and decisions separately in Backlog.
 
 ```mermaid
 ---
@@ -73,110 +78,107 @@ config:
     rankSpacing: 30
 ---
 flowchart TB
-    subgraph Bundled["Repo A1 expanded · verified bundled configuration"]
-        direction LR
-        agent --- coordinator
-        messenger --- coordinator
-        coordinator --- builder
-        coordinator --- builder-alt
-        coordinator --- review-lead
-        coordinator --- approver
-        builder --- approver
-        builder-alt --- approver
-        review-lead --- review-peer
-        review-peer --- approver
-        owner --- coordinator
-        class owner external_node
-        class coordinator interface_node
-        class approver command_approver_node
-    end
-
     You(["You"])
-    LocalRequester["Terminal (tmux)"]
-    SlackRequester["Optional Slack direct mention"]
-    subgraph HomeSession["Home"]
-        HomeInterface["~"]
-    end
-    subgraph BacklogSession["Backlog"]
-        Backlog["~/backlog"]
-    end
-    subgraph OwnerSessionA["GitHub owner session A"]
-        OwnerA["~/ghq/github.com/<br/>owner-a"]
-    end
-    subgraph OwnerSessionB["GitHub owner session B"]
-        OwnerB["~/ghq/github.com/<br/>owner-b"]
-    end
-    subgraph OwnerSessionC["GitHub owner session C"]
-        OwnerC["~/ghq/github.com/<br/>owner-c"]
-    end
-    subgraph RepoA1["Repo session A1"]
-        A1["~/ghq/github.com/<br/>owner-a/repo-1"]
-    end
-    subgraph RepoA2["Repo session A2"]
-        A2["~/ghq/github.com/<br/>owner-a/repo-2"]
-    end
-    subgraph RepoB1["Repo session B1"]
-        B1["~/ghq/github.com/<br/>owner-b/repo-1"]
-    end
-    subgraph RepoB2["Repo session B2"]
-        B2["~/ghq/github.com/<br/>owner-b/repo-2"]
-    end
-    subgraph RepoC1["Repo session C1"]
-        C1["~/ghq/github.com/<br/>owner-c/repo-1"]
-    end
-    subgraph RepoC2["Repo session C2"]
-        C2["~/ghq/github.com/<br/>owner-c/repo-2"]
+    SlackRequester["Slack"]
+    subgraph Tmux["tmux"]
+        subgraph Bundled["Repo A1 expanded · verified bundled configuration"]
+            direction LR
+            agent <--> coordinator
+            messenger <--> coordinator
+            coordinator <--> builder
+            coordinator <--> builder-alt
+            coordinator <--> review-lead
+            coordinator <--> approver
+            builder <--> approver
+            builder-alt <--> approver
+            review-lead <--> review-peer
+            review-peer <--> approver
+            owner <-.-> coordinator
+            class owner external_node
+            class coordinator interface_node
+            class approver command_approver_node
+        end
+
+        subgraph HomeSession["Home"]
+            HomeInterface["~"]
+        end
+        subgraph BacklogSession["Backlog"]
+            Backlog["~/backlog"]
+        end
+        subgraph OwnerSessionA["GitHub owner session A"]
+            OwnerA["~/ghq/github.com/<br/>owner-a"]
+        end
+        subgraph OwnerSessionB["GitHub owner session B"]
+            OwnerB["~/ghq/github.com/<br/>owner-b"]
+        end
+        subgraph OwnerSessionC["GitHub owner session C"]
+            OwnerC["~/ghq/github.com/<br/>owner-c"]
+        end
+        subgraph RepoA1["Repo session A1"]
+            A1["~/ghq/github.com/<br/>owner-a/repo-1"]
+        end
+        subgraph RepoA2["Repo session A2"]
+            A2["~/ghq/github.com/<br/>owner-a/repo-2"]
+        end
+        subgraph RepoB1["Repo session B1"]
+            B1["~/ghq/github.com/<br/>owner-b/repo-1"]
+        end
+        subgraph RepoB2["Repo session B2"]
+            B2["~/ghq/github.com/<br/>owner-b/repo-2"]
+        end
+        subgraph RepoC1["Repo session C1"]
+            C1["~/ghq/github.com/<br/>owner-c/repo-1"]
+        end
+        subgraph RepoC2["Repo session C2"]
+            C2["~/ghq/github.com/<br/>owner-c/repo-2"]
+        end
     end
 
-    LocalRequester <-->|"Request / response"| HomeInterface
-    SlackRequester -.-> HomeInterface
-    You <--> LocalRequester
-    You -.-> SlackRequester
-    HomeInterface -.-> OwnerSessionA
-    HomeInterface -.-> OwnerSessionB
-    HomeInterface -.-> OwnerSessionC
+    You <-->|"Type directly into the AI agent's prompt"| HomeInterface
+    You <-.-> SlackRequester
+    SlackRequester <-.->|"Inbound @mention / outbound new post via fixed webhook"| HomeInterface
+    HomeInterface <-.-> OwnerSessionA
+    HomeInterface <-.-> OwnerSessionB
+    HomeInterface <-.-> OwnerSessionC
     HomeInterface <-->|"Tasks, decision records, OKF"| Backlog
-    OwnerSessionA -.-> RepoA1
-    OwnerSessionA -.-> RepoA2
-    OwnerSessionB -.-> RepoB1
-    OwnerSessionB -.-> RepoB2
-    OwnerSessionC -.-> RepoC1
-    OwnerSessionC -.-> RepoC2
-    RepoA1 -.->|"Expanded view"| Bundled
+    OwnerSessionA <-.-> RepoA1
+    OwnerSessionA <-.-> RepoA2
+    OwnerSessionB <-.-> RepoB1
+    OwnerSessionB <-.-> RepoB2
+    OwnerSessionC <-.-> RepoC1
+    OwnerSessionC <-.-> RepoC2
+    RepoA1 -.-|"Expanded view"| Bundled
     RepoA1 ~~~ RepoA2
     RepoB1 ~~~ RepoB2
     RepoC1 ~~~ RepoC2
     RepoA2 ~~~ Bundled
 
-    classDef local_ingress fill:aliceblue,stroke:steelblue,color:midnightblue
     classDef slack_ingress fill:lavender,stroke:slateblue,color:indigo
     classDef interface_node fill:aliceblue,stroke:steelblue,color:midnightblue
     classDef requester fill:whitesmoke,stroke:slategray,color:midnightblue
     classDef external_node fill:floralwhite,stroke:saddlebrown,color:maroon
     classDef command_approver_node fill:honeydew,stroke:seagreen,color:darkgreen
-    class LocalRequester local_ingress
     class SlackRequester slack_ingress
     class You requester
     class HomeInterface,Backlog interface_node
     style HomeSession fill:aliceblue,stroke:steelblue,color:midnightblue
     style BacklogSession fill:aliceblue,stroke:steelblue,color:midnightblue
+    style Tmux fill:#F2FBF3,stroke:#1BB91F,color:darkgreen
     linkStyle 10 stroke:saddlebrown,stroke-dasharray:6 3
     linkStyle 11 stroke:steelblue,stroke-width:2px
-    linkStyle 12 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
-    linkStyle 13 stroke:steelblue,stroke-width:2px
-    linkStyle 14 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
-    linkStyle 15,16,17,19,20,21,22,23,24,25 stroke:slategray,stroke-width:2px
-    linkStyle 18 stroke:steelblue,stroke-width:2px
+    linkStyle 12,13 stroke:slateblue,stroke-width:2px,stroke-dasharray:4 3
+    linkStyle 14,15,16,18,19,20,21,22,23,24 stroke:slategray,stroke-width:2px
+    linkStyle 17 stroke:steelblue,stroke-width:2px
 ```
 
 In the overview, both branches lead from you to the interface node in the
 root session. Blue double arrows carry local requests and responses. Dashed
 purple arrows mark optional Slack entry.
 
-In the workspace example, dotted arrows show optional Slack entry,
-illustrative hierarchy, and the expanded view. The blue double arrow links
-the Home and Backlog interface nodes. Cross-session routes use the nearest
-active interfaces.
+In the workspace example, dotted arrows show the optional Slack route and
+illustrative hierarchy. The dotted Expanded view connector has no arrowheads.
+The blue double arrow links the Home and Backlog interface nodes.
+Cross-session routes use the nearest active interfaces.
 Only the expanded repository shows the bundled configuration. Its solid
 lines are declared internal routes. Its brown dashed line joins the external
 `owner` role to the `coordinator` interface. [Bundled graph]
