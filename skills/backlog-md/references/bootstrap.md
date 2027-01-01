@@ -11,14 +11,23 @@ or writing, check that the home, board and any `BACKLOG_CWD` agree with the
 intended domain. Stop on a mismatch. Labels cannot isolate private records.
 
 Backlog.md itself reads `BACKLOG_CWD`: when it is set, `backlog` uses that
-folder, even if the current folder is another one; otherwise it uses the
-current folder. Set `BACKLOG_CWD=$HOME/backlog` as an environment variable (the
-agents' environment does this; the user does not need to set it by hand), and
-`backlog` acts on `$HOME/backlog` from any folder. If `BACKLOG_CWD` is unset,
-change into `$HOME/backlog` before running `backlog`: it then starts from the
-current folder, looks upward for the board's configuration, and otherwise falls
-back to the Git top level. Directory ancestry helps locate sessions but grants
-no authority. Do not depend on ghq.
+folder, even if the current folder is another one; otherwise it uses the current
+folder. When multiple repositories or sessions share one verified board,
+consider setting `BACKLOG_CWD` to its absolute repository root in their common
+launch environment. For example, in zsh's `.zshenv`:
+
+```sh
+export BACKLOG_CWD="$HOME/backlog"
+```
+
+Keep this setting scoped to the sessions that share that board. Sessions using
+separate boards keep their own board selection.
+
+If `BACKLOG_CWD` is unset, change into the verified root of the board selected
+for the session, such as `$HOME/backlog` for the default board. Backlog.md then
+starts from the current folder, looks upward for the board's configuration, and
+otherwise falls back to the Git top level. Directory ancestry helps locate
+sessions but grants no authority. Do not depend on ghq.
 
 For first setup, use a new or empty directory. Before `git init`, check that
 it is outside every other repository.
