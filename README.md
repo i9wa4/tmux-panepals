@@ -6,8 +6,9 @@ get a response tied to the original request. Keep your clients, models and
 tool permissions. PanePals handles the mail and routes. Agents decide when to
 send a request, assess evidence and close the work.
 
-The optional Slack adapter uses environment variables for credentials and
-webhook installation details. Follow the [Slack setup and upgrade guide]
+The optional Slack adapter uses five environment variables and automatically
+pins the verified destination in its managed binding. Follow the
+[Slack setup and upgrade guide]
 before starting the adapter. Scheduled heartbeat and the uppercase XDG
 filenames `PANEPALS.md` and `HEARTBEAT.md` remain under review.
 [Current review]

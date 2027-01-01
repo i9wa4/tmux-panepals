@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,13 +21,14 @@ import (
 // ExternalBinding is provisioned locally, never by message text.
 // Its persistent identity deliberately excludes replaceable tmux pane IDs.
 type ExternalBinding struct {
-	Root        string   `json:"root"`
-	Workspace   string   `json:"workspace"`
-	Session     string   `json:"session"`
-	Node        string   `json:"node"`
-	Destination string   `json:"destination,omitempty"`
-	GitHub      bool     `json:"github,omitempty"`
-	Senders     []string `json:"-"`
+	Root         string          `json:"root"`
+	Workspace    string          `json:"workspace"`
+	Session      string          `json:"session"`
+	Node         string          `json:"node"`
+	Destination  string          `json:"destination,omitempty"`
+	GitHub       bool            `json:"github,omitempty"`
+	SlackWebhook json.RawMessage `json:"slack_webhook,omitempty"`
+	Senders      []string        `json:"-"`
 }
 
 type ExternalMessage struct {

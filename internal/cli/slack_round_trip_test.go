@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,10 +59,6 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 	t.Setenv("SLACK_BOT_TOKEN", "xoxb-synthetic")
 	t.Setenv("SLACK_CHANNEL_ID", "C1234")
 	t.Setenv("SLACK_WEBHOOK_URL", endpoint)
-	t.Setenv("SLACK_WEBHOOK_APP_ID", "")
-	t.Setenv("SLACK_WEBHOOK_TEAM_ID", "")
-	t.Setenv("SLACK_WEBHOOK_CHANNEL_ID", "")
-	t.Setenv("SLACK_WEBHOOK_URL_SHA256", "")
 	var posts []string
 	original := http.DefaultTransport
 	http.DefaultTransport = slackFixtureHTTP(func(req *http.Request) (*http.Response, error) {
@@ -113,7 +108,7 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i, event := range []struct{ ts, thread, answer string }{
+	for _, event := range []struct{ ts, thread, answer string }{
 		{"1700000000.000001", "", "root answer"},
 		{"1700000000.000002", `,"thread_ts":"1700000000.000000"`, "child answer"},
 	} {
@@ -140,16 +135,7 @@ func TestSlackNativeArchiveToWebhookRoundTrip(t *testing.T) {
 			reply.Replies[0].InputRequestID != claimed.Message.InputRequestID {
 			t.Fatalf("exact native reply: %+v %v", reply, err)
 		}
-		if i == 0 {
-			if err := sync(); err == nil || !strings.Contains(err.Error(), "Slack webhook installation is missing or does not match") ||
-				strings.Contains(err.Error(), endpoint) || len(posts) != 0 {
-				t.Fatal("old environment should queue replies without a webhook request")
-			}
-			t.Setenv("SLACK_WEBHOOK_APP_ID", "A1234")
-			t.Setenv("SLACK_WEBHOOK_TEAM_ID", "T1")
-			t.Setenv("SLACK_WEBHOOK_CHANNEL_ID", "C1234")
-			t.Setenv("SLACK_WEBHOOK_URL_SHA256", fmt.Sprintf("%x", sha256.Sum256([]byte(endpoint))))
-		}
+
 	}
 	if _, err := mail.DeliverLocalExternalInput(ctx, rt, binding, []byte("heartbeat")); err != nil {
 		t.Fatal(err)

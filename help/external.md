@@ -26,12 +26,12 @@ outgoing message confirms local publication only.
 
 ## 1. Slack adapter
 
-Export the Slack credentials and the four webhook installation variables in the
-adapter's environment. Follow the [Slack setup and upgrade guide][slack-setup]
+Export the five Slack variables from the same installation in the adapter's
+environment. Follow the [Slack setup and upgrade guide][slack-setup]
 for their sources. Run `panepals adapter slack` in a separate pane of the
 interface session. The adapter handles both directions and reconnects until
-stopped with Ctrl-C. Missing or mismatched webhook installation values leave
-outbound replies queued.
+stopped with Ctrl-C. An invalid webhook URL or a mismatch with the pinned
+destination holds new outbound claims. Keep existing delivery claims in place.
 
 For local reminders pipe UTF-8 text to `panepals external` after binding. No
 Slack credentials are needed for reminders. Reply to the claimed reminder ID to

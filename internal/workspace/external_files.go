@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -227,4 +228,54 @@ func ExternalDestination(dir, workspace, session, node string) (string, error) {
 		return "", errors.New("external destination does not match this interface")
 	}
 	return b.Destination, nil
+}
+
+// SlackWebhookBinding is the operator-attested installation pinned to an
+// existing managed external binding. It contains no credential bytes.
+type SlackWebhookBinding struct {
+	App         string `json:"app"`
+	Team        string `json:"team"`
+	Channel     string `json:"channel"`
+	Destination string `json:"destination"`
+	URLSHA256   string `json:"url_sha256"`
+}
+
+// PinExternalSlackWebhook verifies or atomically initializes the webhook pin.
+// The caller holds the existing verified external root lock throughout.
+func PinExternalSlackWebhook(root *os.Root, expected []byte, pin SlackWebhookBinding) ([]byte, error) {
+	const name = "binding.json"
+	current, err := externalText(root, name)
+	if err != nil || !bytes.Equal(current, expected) {
+		return nil, errors.New("Slack external binding changed or does not match")
+	}
+	var binding ExternalBinding
+	if err := decodeWorkspaceJSON(current, &binding); err != nil {
+		return nil, err
+	}
+	if binding.GitHub || binding.Destination != pin.Destination {
+		return nil, errors.New("Slack external binding changed or does not match")
+	}
+	raw, err := json.Marshal(pin)
+	if err != nil {
+		return nil, err
+	}
+	if len(binding.SlackWebhook) != 0 {
+		if !bytes.Equal(binding.SlackWebhook, raw) {
+			return nil, errors.New("Slack webhook does not match its pinned destination")
+		}
+		if err := syncDirectory(root); err != nil {
+			return nil, err
+		}
+		return current, nil
+	}
+	binding.SlackWebhook = raw
+	if err := replaceJSON(root, name, binding); err != nil {
+		return nil, err
+	}
+	saved, err := externalText(root, name)
+	want, marshalErr := json.Marshal(binding)
+	if err != nil || marshalErr != nil || !bytes.Equal(saved, append(want, '\n')) {
+		return nil, errors.New("Slack webhook pin could not be verified")
+	}
+	return saved, nil
 }

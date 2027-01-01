@@ -62,35 +62,30 @@ and the webhook URL out of Git, messages, and logs.
 | `SLACK_CHANNEL_ID`  | The dedicated private channel ID from the same webhook installation.                        |
 | `SLACK_WEBHOOK_URL` | The secret Incoming Webhook URL issued for that app and channel.                            |
 
-Set the following values from the same installation that issued the webhook
-URL. Slack's OAuth installation result includes the webhook channel ID.
-
-| Variable                   | Value                                                    |
-| -------------------------- | -------------------------------------------------------- |
-| `SLACK_WEBHOOK_APP_ID`     | App ID for the installation that issued the webhook.     |
-| `SLACK_WEBHOOK_TEAM_ID`    | Team ID of that installation.                            |
-| `SLACK_WEBHOOK_CHANNEL_ID` | Channel ID authorized for that webhook.                  |
-| `SLACK_WEBHOOK_URL_SHA256` | Lowercase SHA-256 digest of the exact webhook URL bytes. |
-
-Compute the digest locally from the URL in your secret store without a trailing
-newline. Keep the URL and digest private. Update the URL and its installation
-values together when rotating the webhook. The adapter compares the
-installation values with the configured app and channel, the authenticated
-Slack team, and the exact webhook URL. Missing or mismatched values hold
-outbound replies before a delivery claim.
+Verify in Slack that the webhook URL and channel ID are from the same
+installation for the intended channel. That operator verification establishes
+the webhook's destination. On the first eligible outbound report, the adapter
+pins the app, authenticated team, configured channel, mailbox destination and
+a digest of the exact HTTPS webhook URL in its existing managed binding. It
+holds new outbound claims if the tuple changes. Keep the mailbox and its
+binding intact when reconciling a changed installation.
 
 [Slack Incoming Webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
 
-### 2.1. Upgrade from v0.35.0
+`BACKLOG_CWD` is optional for the adapter. If the scheduled heartbeat is
+configured to run `backlog-status`, supply the canonical Backlog directory
+as an absolute path. The command reads that setting for Backlog reporting.
+Slack transport does not depend on it.
 
-Keep your existing App, channel, credentials and mailbox. Add the four webhook
-installation variables above to your existing environment configuration using
-values from the installation that issued the URL. The adapter reads these values
-from its process environment. Stop the old listener and start the new adapter
-with that environment. Leave the existing mailbox, queued replies and delivery
-claims in place. Check the original queued replies in Slack before trying
-another send. Follow the verification below to confirm that a new reply links to
-its source mention.
+### 2.1. Upgrade from an existing installation
+
+Keep the same app, channel, credentials and mailbox. Use the five variables
+above. Upgrade the adapter and any PanePals CLI that receives or replies
+through this mailbox before starting the new adapter. Older versions cannot
+read the managed binding once it contains a webhook pin. The adapter
+records the installation in its existing managed binding
+before making a new delivery claim. Keep queued replies and delivery claims
+in place. Leave uncertain deliveries held for reconciliation.
 
 ## 3. Start the adapter and verify delivery
 
@@ -105,15 +100,21 @@ Keep one listener per app. Slack distributes events across its open
 connections. Use a distinct app for each concurrent session.
 [Slack Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/)
 
-1. Mention the bot directly in the private channel. Repeat from a thread.
-   Both mentions should arrive as requests.
-2. Reply to a claimed request ID. The reply should appear at channel level
-   with a `↩︎ 返信先` link to the exact mention, including for a thread reply.
-3. Send a local heartbeat with
-   `printf '%s\n' 'Please confirm' | panepals external`. Claim it in the
-   interface pane and reply to its PanePals ID. The reply should appear in the
-   channel with its body alone. A fresh message to the configured external node
-   should also post with its body alone.
+1. **Inbound mention and POP.** Mention the bot in the private channel, then
+   repeat from a thread. Claim each request in the interface pane and confirm
+   it matches the originating mention.
+2. **Exact Slack delivery.** Reply to a claimed request ID. Confirm the reply
+   is visible at channel level with a `↩︎ 返信先` link to that exact mention,
+   including for a threaded mention.
+3. **Scheduled heartbeat.** If configured, wait for one natural due tick.
+   Claim the resulting request in the interface pane and check its occurrence
+   and command results. A reply to that exact request ID should appear as a
+   channel message with the reply body alone.
+
+For a separate manual reminder check, pipe `printf '%s\n' 'Please confirm'`
+into `panepals external`. A manual reminder does not establish scheduled
+collection or admission. A fresh message to the configured external node
+should post with its body alone.
 
 ### 3.1. Schedule a heartbeat
 
@@ -139,18 +140,18 @@ commands use bounded status text.
 If no mention arrives, check the app ID, channel ID, bot membership, active
 Socket Mode connection, and **Event Subscriptions → Subscribe to bot events
 → app_mention**. If the mention arrives but the reply does not, check that
-the URL and installation record refer to the same app, workspace and private
-channel. Leave uncertain delivery claims in place.
+the URL and channel are from the same Slack installation and match the
+adapter's pinned destination. Leave uncertain delivery claims in place.
 PanePals preserves events it already received and
 accepts Slack retries. Events missed while offline cannot be recovered from
 channel history.
 
-## 4. Upgrade an existing adapter
+## 4. Change the Slack app or permissions
 
 Stop the old listener before changing the app subscription or credentials.
 Remove obsolete bot scopes and event subscriptions. Reinstall from **OAuth
 & Permissions**, check the granted scopes, and refresh the bot token and
-webhook installation evidence from the same installation. Remove the old
+webhook URL from the same installation. Remove the old
 user token from the adapter environment.
 An existing token may retain removed permissions. Have the authorized
 operator revoke the superseded credentials or uninstall the old app
@@ -159,8 +160,9 @@ installation's workspace, private channel and webhook URL generation before
 starting the adapter.
 [Slack app lifecycle](https://docs.slack.dev/app-management/distribution/)
 
-Keep the existing mailbox root, binding, sent files, and claims. The new
-adapter holds legacy pending input and outbox items without verified origin.
+Preserve the existing mailbox root, binding, sent files, and claims. A changed
+installation needs authorized reconciliation before outbound work can resume.
+The adapter holds legacy pending input and outbox items without verified origin.
 A historical item needs an authorized reconciliation of its exact identity,
 eligibility, and proof that it did not post. See the
 [delivery and recovery design](../design/slack-adapter.md).

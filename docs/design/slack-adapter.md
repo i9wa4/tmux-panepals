@@ -156,11 +156,12 @@ releases that lock before network I/O. It checks the route, original bytes
 and claim ownership again before moving the file. The session lock remains
 held throughout.
 
-The installation operator supplies private evidence for the exact app,
-workspace, channel and issued webhook credential. The worker compares the
-digest with the configured URL before obtaining a new claim. A missing or
-mismatched record holds delivery. The webhook accepts no redirect and its
-acknowledgment contains no channel or message timestamp.
+The installation operator verifies that the issued webhook URL belongs to the
+intended app, workspace and channel. Before the first new claim, the worker
+pins the configured app and channel, authenticated team, mailbox destination
+and a digest of the exact URL in the existing managed binding under its lock.
+A later mismatch or pin write failure holds new claims. The webhook accepts no
+redirect and its acknowledgment contains no channel or message timestamp.
 
 All posts are top-level. A verified reply to a Slack mention prepends a link
 to that exact event. Verified replies to local reminders and fresh owner
