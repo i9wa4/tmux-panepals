@@ -28,7 +28,6 @@ type slackBridge struct {
 	app, bot, channel, self, team, botID string
 	workspace                            string
 	webhook                              string
-	installation                         webhookInstallation
 	client                               *http.Client
 }
 
@@ -367,7 +366,6 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text
 	sent := "sent/" + r.ID + ".md"
 	claimName := "outbox/." + r.ID + ".claim"
 	var claim *os.File
-	var endpoint string
 	var reportBytes, claimBytes []byte
 	defer func() {
 		if claim != nil {
@@ -419,9 +417,13 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text
 		if archivedErr == nil {
 			return nil
 		}
-		endpoint, err = s.installation.endpoint(s.webhook, s.app, s.team, s.channel)
+		pin, err := s.webhookBinding(outbox.destination)
 		if err != nil {
 			return err
+		}
+		outbox.binding, err = workspace.PinExternalSlackWebhook(outbox.root, outbox.binding, pin)
+		if err != nil {
+			return errWebhookInstallation
 		}
 		claim, err = outbox.root.OpenFile(claimName, os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 		if err != nil {
@@ -436,7 +438,7 @@ func (s slackBridge) sendReport(ctx context.Context, root string, r Report, text
 		return err
 	}
 
-	postErr := postSlackWebhook(ctx, s.client.Transport, endpoint, text)
+	postErr := postSlackWebhook(ctx, s.client.Transport, s.webhook, text)
 	rejected := errors.Is(postErr, errWebhookNoPost)
 	if postErr != nil && !rejected {
 		return postErr
@@ -491,13 +493,7 @@ func newBridge(ctx context.Context) (slackBridge, error) {
 		bot:     os.Getenv("SLACK_BOT_TOKEN"),
 		channel: os.Getenv("SLACK_CHANNEL_ID"),
 		webhook: os.Getenv("SLACK_WEBHOOK_URL"),
-		installation: webhookInstallation{
-			App:       os.Getenv("SLACK_WEBHOOK_APP_ID"),
-			Team:      os.Getenv("SLACK_WEBHOOK_TEAM_ID"),
-			Channel:   os.Getenv("SLACK_WEBHOOK_CHANNEL_ID"),
-			URLSHA256: os.Getenv("SLACK_WEBHOOK_URL_SHA256"),
-		},
-		client: &http.Client{Timeout: 15 * time.Second},
+		client:  &http.Client{Timeout: 15 * time.Second},
 	}
 	if !slackAppID.MatchString(s.app) || !strings.HasPrefix(s.bot, "xoxb-") || !slackChannel.MatchString(s.channel) {
 		return s, errors.New("set SLACK_APP_ID, SLACK_BOT_TOKEN (xoxb-), and SLACK_CHANNEL_ID")

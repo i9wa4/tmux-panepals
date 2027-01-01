@@ -4,43 +4,42 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"time"
+
+	"github.com/i9wa4/tmux-panepals/internal/workspace"
 )
 
 var (
 	slackAppID             = regexp.MustCompile("^A[A-Z0-9]{3,24}$")
 	webhookPath            = regexp.MustCompile("^/services/[A-Za-z0-9]+/[A-Za-z0-9]+/[A-Za-z0-9]+$")
-	errWebhookInstallation = errors.New("Slack webhook installation is missing or does not match the configured credential and destination")
+	errWebhookInstallation = errors.New("Slack webhook is missing, invalid, or does not match its pinned destination")
 	errWebhookNoPost       = errors.New("Slack webhook was rate limited before posting")
 	errWebhookUnknown      = errors.New("Slack webhook delivery outcome is unknown")
 )
 
-type webhookInstallation struct {
-	App, Team, Channel, URLSHA256 string
-}
-
-// The operator gets this evidence from the installation that issued the URL.
-// Bot authentication and webhook receipts cannot attest a channel.
-func (i webhookInstallation) endpoint(rawURL, app, team, channel string) (string, error) {
-	u, err := url.Parse(rawURL)
+// The operator attests the installed URL's destination. Slack token
+// authentication and a successful webhook receipt do not attest that channel.
+func (s slackBridge) webhookBinding(destination string) (workspace.SlackWebhookBinding, error) {
+	u, err := url.Parse(s.webhook)
 	if err != nil || u.Scheme != "https" || u.Host != "hooks.slack.com" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" ||
-		!webhookPath.MatchString(u.Path) || rawURL != "https://hooks.slack.com"+u.Path {
-		return "", errWebhookInstallation
+		!webhookPath.MatchString(u.Path) || s.webhook != "https://hooks.slack.com"+u.Path ||
+		!slackAppID.MatchString(s.app) || !teamID.MatchString(s.team) || !slackChannel.MatchString(s.channel) ||
+		destination != s.team+"-"+s.channel {
+		return workspace.SlackWebhookBinding{}, errWebhookInstallation
 	}
-	digest := sha256.Sum256([]byte(rawURL))
-	if !slackAppID.MatchString(app) || !teamID.MatchString(team) || !slackChannel.MatchString(channel) ||
-		i.App != app || i.Team != team || i.Channel != channel || i.URLSHA256 != hex.EncodeToString(digest[:]) {
-		return "", errWebhookInstallation
-	}
-	return rawURL, nil
+	digest := sha256.Sum256([]byte(s.webhook))
+	return workspace.SlackWebhookBinding{
+		App: s.app, Team: s.team, Channel: s.channel, Destination: destination,
+		URLSHA256: fmt.Sprintf("%x", digest),
+	}, nil
 }
 
 func postSlackWebhook(ctx context.Context, transport http.RoundTripper, endpoint, text string) error {

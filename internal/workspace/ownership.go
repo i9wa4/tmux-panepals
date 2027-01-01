@@ -363,6 +363,10 @@ func readJSON(root *os.Root, name string, value any) error {
 	if err != nil || len(data) > 64*1024 {
 		return errors.New("cannot read workspace record")
 	}
+	return decodeWorkspaceJSON(data, value)
+}
+
+func decodeWorkspaceJSON(data []byte, value any) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
