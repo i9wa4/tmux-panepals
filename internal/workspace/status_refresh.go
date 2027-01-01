@@ -305,9 +305,8 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 	if !sameStatusNative(snapshot, last) {
 		return result, errors.New("server layout/process identities changed during refresh; previous snapshot retained")
 	}
-	// automatic-rename can change a window's display name as a console starts
-	// or runs a tool. It is not a routing/process identity. Use closing-frame
-	// names after all native IDs, roles, directories and geometry still match.
+	// Use closing-frame display names and titles only after verifying native
+	// identity and that any changed title was not needed for role attribution.
 	for si := range snapshot.Sessions {
 		for wi := range snapshot.Sessions[si].Windows {
 			window := &snapshot.Sessions[si].Windows[wi]
@@ -315,6 +314,7 @@ func (m Mail) RefreshServerStatus(parent context.Context, server ServerContext, 
 			window.Name = final.Name
 			for pi := range window.Panes {
 				window.Panes[pi].CurrentCommand = final.Panes[pi].CurrentCommand
+				window.Panes[pi].Title = final.Panes[pi].Title
 			}
 		}
 	}
@@ -350,6 +350,17 @@ func sameStatusNative(a, b ServerStatus) bool {
 		if s.ID != other.ID || s.Name != other.Name || len(s.Windows) != len(other.Windows) {
 			return false
 		}
+		type roleScope struct{ workspace, role string }
+		roleCounts := make(map[roleScope]int)
+		// Match the native population used for attribution before resolving
+		// bindings. A fallback title can compete with an explicit role.
+		for _, w := range s.Windows {
+			for _, p := range w.Panes {
+				if role := p.role(); p.Workspace != "" && role != "" && !p.Dead && !p.Linked {
+					roleCounts[roleScope{p.Workspace, role}]++
+				}
+			}
+		}
 		for j, w := range s.Windows {
 			ow := other.Windows[j]
 			if w.ID != ow.ID || w.Index != ow.Index || w.Layout != ow.Layout || len(w.Panes) != len(ow.Panes) {
@@ -357,7 +368,10 @@ func sameStatusNative(a, b ServerStatus) bool {
 			}
 			for k, p := range w.Panes {
 				op := ow.Panes[k]
-				if p.ID != op.ID || p.PID != op.PID || p.Title != op.Title || p.RoleOption != op.RoleOption || p.Workspace != op.Workspace || p.Top != op.Top || p.Left != op.Left || p.Dead != op.Dead || p.Linked != op.Linked {
+				if p.ID != op.ID || p.PID != op.PID || p.RoleOption != op.RoleOption || p.Workspace != op.Workspace || p.Top != op.Top || p.Left != op.Left || p.Dead != op.Dead || p.Linked != op.Linked {
+					return false
+				}
+				if p.Title != op.Title && (p.RoleOption == "" || p.Dead || p.Linked || roleCounts[roleScope{p.Workspace, p.RoleOption}] != 1) {
 					return false
 				}
 			}

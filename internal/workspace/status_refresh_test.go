@@ -732,3 +732,109 @@ func TestStatusKeepsDisplayTitleSeparateFromRole(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestServerRefreshAllowsOnlyUnambiguousDisplayTitleChange(t *testing.T) {
+	f := newTmuxFixture(t)
+	m := mailFixture(t)
+	configuredStatusFixture(t, f, m)
+	f.run(t, "set-option", "-p", "-t", f.pane, "@panepals_role", "worker")
+	f.run(t, "select-pane", "-t", f.pane, "-T", "opening title")
+	at := time.Now().UTC()
+	before := refreshFixture(t, m, f, at)
+	server := ServerContext{Socket: f.socket}
+	titleChanged := false
+	changeTitle := func(title string, when time.Time) (RefreshResult, error) {
+		titleChanged = false
+		return m.RefreshServerStatus(t.Context(), server, f.home, RefreshOptions{
+			now: func() time.Time { return when },
+			phaseStarted: func(phase string) {
+				if phase == "capture" {
+					f.run(t, "select-pane", "-t", f.pane, "-T", title)
+					titleChanged = true
+				}
+			},
+		})
+	}
+	result, err := changeTitle("closing title", at.Add(time.Second))
+	if !titleChanged || err != nil || result.Status != "updated" {
+		t.Fatal(titleChanged, result, err)
+	}
+	_, after, err := m.Store.ReadServerStatus(server)
+	if err != nil || after.AsOf != at.Add(time.Second).Format(time.RFC3339Nano) || after.Graph == nil {
+		t.Fatal("refresh did not publish the new graph", after.AsOf, err)
+	}
+	old, pane := firstStatusPane(t, before), firstStatusPane(t, after)
+	if pane.Title != "closing title" || pane.role() != "worker" || pane.Scope == nil ||
+		pane.Capture == nil || old.Capture == nil || pane.Capture.Fingerprint != old.Capture.Fingerprint {
+		t.Fatal("display title change altered capture or attribution", pane)
+	}
+	verified := false
+	for _, node := range after.Graph.Nodes {
+		if node.Pane == f.pane && node.Role == "worker" && node.Verified && node.Session == after.Sessions[0].ID {
+			verified = true
+			break
+		}
+	}
+	if !verified {
+		t.Fatal("fresh graph did not contain verified fixture role")
+	}
+
+	// An unregistered pane in another window can claim a fallback title in
+	// the same workspace. It still participates in the opening census.
+	duplicate := f.run(t, "new-window", "-d", "-P", "-F", "#{pane_id}", "-c", f.repo, "exec sleep 120")
+	f.run(t, "select-pane", "-t", duplicate, "-T", "worker")
+	if result, err := m.RefreshServerStatus(t.Context(), server, f.home, RefreshOptions{
+		now: func() time.Time { return at.Add(2 * time.Second) },
+	}); err != nil && result.Status != "partial" {
+		t.Fatal(result, err)
+	}
+	saved, _, err := m.Store.ReadServerStatus(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err = changeTitle("changed with duplicate", at.Add(3*time.Second))
+	if !titleChanged || result.Status != "error" || err == nil ||
+		err.Error() != "server layout/process identities changed during refresh; previous snapshot retained" {
+		t.Fatal("ambiguous role title change did not reach the final-frame rejection", titleChanged, result, err)
+	}
+	retained, _, err := m.Store.ReadServerStatus(server)
+	if err != nil || string(retained) != string(saved) {
+		t.Fatal("ambiguous role title change overwrote the prior snapshot", err)
+	}
+}
+
+func TestSameStatusNativeRetainsRoleAndIdentityGuards(t *testing.T) {
+	frame := func() ServerStatus {
+		return ServerStatus{Sessions: []StatusSession{{ID: "$1", Windows: []StatusWindow{{
+			ID: "@1", Layout: "initial", Panes: []StatusPane{
+				{ID: "%1", PID: "100", Workspace: "/fixture", RoleOption: "worker", Title: "worker"},
+				{ID: "%2", PID: "101", Workspace: "/fixture", RoleOption: "reviewer", Title: "reviewer"},
+			},
+		}}}}}
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(opening, closing *StatusWindow)
+	}{
+		{"fallback title", func(a, b *StatusWindow) {
+			a.Panes[0].RoleOption, b.Panes[0].RoleOption, b.Panes[0].Title = "", "", "new fallback"
+		}},
+		{"explicit option removed", func(_, b *StatusWindow) { b.Panes[0].RoleOption = "" }},
+		{"explicit option added", func(a, _ *StatusWindow) { a.Panes[0].RoleOption = "" }},
+		{"explicit role", func(_, b *StatusWindow) { b.Panes[0].RoleOption = "builder" }},
+		{"PID", func(_, b *StatusWindow) { b.Panes[0].PID = "102" }},
+		{"layout", func(_, b *StatusWindow) { b.Layout = "changed" }},
+		{"normalized pane order", func(_, b *StatusWindow) { b.Panes[0], b.Panes[1] = b.Panes[1], b.Panes[0] }},
+		{"explicit duplicate", func(a, b *StatusWindow) {
+			a.Panes[1].RoleOption, b.Panes[1].RoleOption, b.Panes[0].Title = "worker", "worker", "new display"
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := frame(), frame()
+			tc.change(&a.Sessions[0].Windows[0], &b.Sessions[0].Windows[0])
+			if sameStatusNative(a, b) {
+				t.Fatal("changed frame was accepted")
+			}
+		})
+	}
+}
