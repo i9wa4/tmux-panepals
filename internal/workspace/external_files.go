@@ -246,14 +246,14 @@ func PinExternalSlackWebhook(root *os.Root, expected []byte, pin SlackWebhookBin
 	const name = "binding.json"
 	current, err := externalText(root, name)
 	if err != nil || !bytes.Equal(current, expected) {
-		return nil, errors.New("Slack external binding changed or does not match")
+		return nil, errors.New("external binding for Slack changed or does not match")
 	}
 	var binding ExternalBinding
 	if err := decodeWorkspaceJSON(current, &binding); err != nil {
 		return nil, err
 	}
 	if binding.GitHub || binding.Destination != pin.Destination {
-		return nil, errors.New("Slack external binding changed or does not match")
+		return nil, errors.New("external binding for Slack changed or does not match")
 	}
 	raw, err := json.Marshal(pin)
 	if err != nil {
@@ -261,7 +261,7 @@ func PinExternalSlackWebhook(root *os.Root, expected []byte, pin SlackWebhookBin
 	}
 	if len(binding.SlackWebhook) != 0 {
 		if !bytes.Equal(binding.SlackWebhook, raw) {
-			return nil, errors.New("Slack webhook does not match its pinned destination")
+			return nil, errors.New("configured Slack webhook does not match its pinned destination")
 		}
 		if err := syncDirectory(root); err != nil {
 			return nil, err
@@ -275,7 +275,7 @@ func PinExternalSlackWebhook(root *os.Root, expected []byte, pin SlackWebhookBin
 	saved, err := externalText(root, name)
 	want, marshalErr := json.Marshal(binding)
 	if err != nil || marshalErr != nil || !bytes.Equal(saved, append(want, '\n')) {
-		return nil, errors.New("Slack webhook pin could not be verified")
+		return nil, errors.New("could not verify the Slack webhook pin")
 	}
 	return saved, nil
 }
