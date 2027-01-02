@@ -31,7 +31,7 @@ parser.add_argument("--skill-root", type=pathlib.Path, action="append", default=
                     help="explicit metadata source for optional consumer skills")
 parser.add_argument(
     "--case",
-    choices=["all", "root", "chain", "branch", "declined", "missing"],
+    choices=["all", "root", "chain", "branch", "declined", "missing", "heartbeat"],
     default="all",
 )
 parser.add_argument("--depth", type=int, default=6)
@@ -67,6 +67,8 @@ def case_tree(case):
         return {"team-root": None}
     if case == "missing":
         return {"team-root": None, "team-missing": "team-root"}
+    if case == "heartbeat":
+        return {"team-root": None, "team-a1": "team-root"}
     depth = 4 if case == "chain" else args.depth
     parents = {"team-root": None}
     parent = "team-root"
@@ -153,6 +155,12 @@ def run_case(case):
         "POSTMAN_TEAM_DIRECTORY": "1" if len(active) > 1 else "0",
         "POSTMAN_TEAM_APPROVAL": "rejected" if case == "declined" else "approved",
     }
+    heartbeat = None
+    if case == "heartbeat":
+        heartbeat = subprocess.check_output(
+            [postman, "help", "config", "heartbeat"], env=env, text=True, timeout=5
+        )
+        env["POSTMAN_FIXTURE_HEARTBEAT"] = heartbeat
     env.pop("TMUX", None)
     env.pop("TMUX_PANE", None)
 
@@ -348,6 +356,111 @@ def run_case(case):
             "goal_sha256": digest(goal),
             "markers": len(markers),
         }
+
+
+    def verify_heartbeat(control_id, control_goal):
+        mailbox = root / "state" / "panepals"
+        root_evidence = evidence / "team-root"
+
+        def messages(pattern):
+            return [read_archive(path) for path in workspace_files(mailbox, pattern)]
+
+        def correlated(pattern, root_id):
+            found = []
+            for message in messages(pattern):
+                try:
+                    body = json.loads(message["body"])
+                except json.JSONDecodeError:
+                    continue
+                if (isinstance(body, dict) and body.get("root_id") == root_id
+                        and body.get("kind") != "heartbeat-observation"):
+                    found.append((message, body))
+            return found
+
+        def claim(role, message_id):
+            proof_path = root_evidence / (role + ".claim." + message_id + ".json")
+            wait_for("exact " + role + " claim " + message_id, proof_path.is_file)
+            proof = json.loads(proof_path.read_text())
+            archive = pathlib.Path(proof["archive"])
+            receipt = json.loads(archive.with_suffix(".pop.json").read_text())
+            if (proof["message"]["id"] != message_id
+                    or hashlib.sha256(archive.read_bytes()).hexdigest() != proof["sha256"]):
+                raise RuntimeError("fixture claim did not retain the full exact archive")
+            return {"id": message_id, "archive_sha256": proof["sha256"],
+                    "request_id": proof["message"].get("input_request_id"),
+                    "claimed_at": receipt["claimed_at"]}
+
+        stalled_id = uuid.uuid4().hex
+        stalled_goal = {**control_goal, "withhold_relay": True}
+        stalled_request = send_initial(stalled_id, stalled_goal)
+
+        def relays():
+            return [(m, b) for m, b in correlated("agents/coordinator/sent/*.md", stalled_id)
+                    if b.get("kind") == "relay"]
+
+        wait_for("upstream dispatch of the local relay", relays)
+        relay = relays()[0][0]
+        request_claim = claim("coordinator", stalled_request["id"])
+        relay_claim = claim("messenger", relay["id"])
+        wait_for("completed actions at the planned missing relay", actors_finished)
+        stalled_messages = {m["id"] for m, _ in correlated("agents/*/sent/*.md", stalled_id)}
+        control_messages = {m["id"] for m, _ in correlated("agents/*/sent/*.md", control_id)}
+        control_markers = {p: p.read_bytes() for p in (home / "scopes").rglob("executed-" + control_id)}
+        # The only messenger send is the upstream test request.
+        sent = [(m, b) for m, b in correlated("agents/messenger/sent/*.md", stalled_id)
+                if b.get("kind") == "task"]
+        if len(sent) != 1 or sent[0][0]["id"] != stalled_request["id"]:
+            raise RuntimeError("unexpected downstream send before heartbeat")
+
+        report["heartbeat"] = {
+            "sample_sha256": hashlib.sha256(heartbeat.encode()).hexdigest(),
+            "control_id": control_id,
+            "upstream": request_claim,
+            "relay": relay_claim,
+            "target": relays()[0][1]["target"],
+            "observations": [],
+        }
+        for _ in range(2):
+            previous = {m["id"] for m in messages("agents/coordinator/sent/*.md")}
+            result = subprocess.run(
+                [postman, "send-heredoc", "--to", "messenger"],
+                input=heartbeat, text=True, capture_output=True, check=True,
+                env=caller_env("team-root", "coordinator"), cwd=roots["team-root"],
+                timeout=20,
+            )
+            if not json.loads(result.stdout)["success"]:
+                raise RuntimeError("ordinary heartbeat did not commit")
+            reminders = [m for m in messages("agents/coordinator/sent/*.md")
+                         if m["id"] not in previous and m["body"] == heartbeat]
+            if len(reminders) != 1:
+                raise RuntimeError("expected one exact heartbeat body")
+            reminder_id = reminders[0]["id"]
+            reminder_claim = claim("messenger", reminder_id)
+
+            def replies():
+                return [m for m in messages("agents/messenger/sent/*.md")
+                        if [r["message_id"] for r in m.get("replies", [])] == [reminder_id]]
+
+            wait_for("correlated heartbeat evidence response", replies)
+            reply = replies()[0]
+            reply_claim = claim("coordinator", reply["id"])
+            wait_for("completed actions after heartbeat", actors_finished)
+            response = json.loads(reply["body"])
+            if (len(replies()) != 1 or response["kind"] != "heartbeat-observation"
+                    or response["root_id"] != stalled_id or response["relay_id"] != relay["id"]
+                    or response["target"] != report["heartbeat"]["target"]
+                    or response["first_missing"] != "downstream relay publication"):
+                raise RuntimeError("heartbeat response lost the first missing stage or scope")
+            if (len(relays()) != 1 or stalled_id in outcomes()
+                    or list((home / "scopes").rglob("executed-" + stalled_id))
+                    or {m["id"] for m, _ in correlated("agents/*/sent/*.md", stalled_id)} != stalled_messages
+                    or {m["id"] for m, _ in correlated("agents/*/sent/*.md", control_id)} != control_messages
+                    or control_markers != {p: p.read_bytes() for p in (home / "scopes").rglob("executed-" + control_id)}):
+                raise RuntimeError("heartbeat changed task actions or reported a false completion")
+            report["heartbeat"]["observations"].append({
+                "input": reminder_claim, "reply": reply_claim,
+                "first_missing": response["first_missing"],
+            })
 
     try:
         if not args.builtin:
@@ -621,6 +734,9 @@ def run_case(case):
             verify_flow(root_id, goal, requests[root_id])
             for root_id, goal in goals.items()
         ]
+        if case == "heartbeat":
+            (control_id, control_goal), = goals.items()
+            verify_heartbeat(control_id, control_goal)
         indexes_before = scope_indexes()
 
         if case == "chain":
@@ -777,7 +893,7 @@ def ancestors(name, parents):
 
 
 cases = (
-    ["root", "chain", "branch", "declined", "missing"]
+    ["root", "chain", "branch", "declined", "missing", "heartbeat"]
     if args.case == "all"
     else [args.case]
 )

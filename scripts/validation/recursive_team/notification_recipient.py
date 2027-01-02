@@ -388,6 +388,16 @@ def handle(msg, body):
                 ),
             )
         elif body["kind"] == "relay":
+            if (os.environ.get("POSTMAN_FIXTURE_HEARTBEAT")
+                    and session == "team-root" and body["goal"].get("withhold_relay")):
+                scope = interface_scope(cli(["get-status"]))
+                if body["target"] not in [child["session"] for child in scope["children"]]:
+                    raise RuntimeError("fixture relay target is outside the verified scope")
+                if "withheld_relay" in state:
+                    raise RuntimeError("fixture tried to repeat the known pending relay")
+                state["withheld_relay"] = {"id": msg["id"], "body": body}
+                save()
+                return
             try:
                 send(
                     body["target"] + ":messenger",
@@ -579,6 +589,26 @@ def receive():
         )
         proof["decision"] = cli(
             [action, "--to", msg["id"], "--reason", "fixed fixture decision"]
+        )
+    elif (
+        role == "messenger"
+        and session == "team-root"
+        and msg["from"] == "coordinator"
+        and msg["needs_reply"]
+        and msg["body"] == os.environ.get("POSTMAN_FIXTURE_HEARTBEAT")
+    ):
+        # This fixed actor reports fixture state. The driver independently
+        # checks durable delivery and effects; this does not test model policy.
+        relay = state["withheld_relay"]
+        answer(
+            msg["id"],
+            packet(
+                relay["body"],
+                "heartbeat-observation",
+                relay_id=relay["id"],
+                target=relay["body"]["target"],
+                first_missing="downstream relay publication",
+            ),
         )
     else:
         handle(msg, json.loads(msg["body"]))
