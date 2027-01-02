@@ -21,6 +21,10 @@ type tmuxFixture struct {
 }
 
 func newTmuxFixture(t *testing.T) tmuxFixture {
+	return newTmuxFixtureWithProcessWait(t, false)
+}
+
+func newTmuxFixtureWithProcessWait(t *testing.T, waitForExit bool) tmuxFixture {
 	t.Helper()
 	if _, err := exec.LookPath("tmux"); err != nil {
 		t.Skip("tmux unavailable")
@@ -45,9 +49,13 @@ func newTmuxFixture(t *testing.T) tmuxFixture {
 	}
 	f.repo = filepath.Join(f.home, "repo")
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_, _ = tmuxOutput(ctx, f.socket, "kill-server")
+		if waitForExit {
+			f.shutdownAndWait(t)
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_, _ = tmuxOutput(ctx, f.socket, "kill-server")
+		}
 		if err := os.RemoveAll(dir); err != nil {
 			t.Error(err)
 		}
@@ -61,6 +69,62 @@ func newTmuxFixture(t *testing.T) tmuxFixture {
 	t.Logf("owned fixture identity: %q", f.run(t, "display-message", "-p", "-t", f.pane,
 		"#{socket_path}\t#{pid}\t#{start_time}\t#{session_id}\t#{pane_id}\t#{session_path}\t#{pane_dead}"))
 	return f
+}
+
+func (f tmuxFixture) shutdownAndWait(t *testing.T) {
+	t.Helper()
+	// This socket belongs to the fixture. Record its server and remaining
+	// pane processes before shutdown so cleanup never scans other processes.
+	discovery, cancelDiscovery := context.WithTimeout(context.Background(), 2*time.Second)
+	listing, listErr := tmuxOutput(discovery, f.socket,
+		"display-message", "-p", "#{pid}", ";", "list-panes", "-a", "-F", "#{pane_pid}")
+	cancelDiscovery()
+	// Discovery can time out. Give the owned server shutdown its own budget.
+	shutdown, cancelShutdown := context.WithTimeout(context.Background(), 2*time.Second)
+	_, killErr := tmuxOutput(shutdown, f.socket, "kill-server")
+	cancelShutdown()
+	if listErr != nil || killErr != nil {
+		t.Errorf("shut down owned tmux fixture: identify processes: %v, kill-server: %v", listErr, killErr)
+		return
+	}
+	ids := strings.Fields(listing)
+	if len(ids) < 2 {
+		t.Errorf("expected a server and remaining pane processes on the fixture socket")
+		return
+	}
+	pids := make([]int, 0, len(ids))
+	for _, id := range ids {
+		pid, err := strconv.Atoi(id)
+		if err != nil || pid <= 1 {
+			t.Errorf("invalid owned tmux fixture process ID %q", id)
+			return
+		}
+		pids = append(pids, pid)
+	}
+
+	// A shell can still write history after kill-server returns. Wait for
+	// the fixture processes to exit before Go removes the temporary home.
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		remaining := 0
+		for _, pid := range pids {
+			switch processLiveness(pid) {
+			case Alive:
+				remaining++
+			case Unknown:
+				t.Errorf("could not observe exit of owned tmux fixture process %d", pid)
+				return
+			}
+		}
+		if remaining == 0 {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			t.Errorf("%d owned tmux fixture processes did not exit after shutdown", remaining)
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func (f tmuxFixture) run(t *testing.T, args ...string) string {
